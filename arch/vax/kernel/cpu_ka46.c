@@ -79,7 +79,6 @@ void ka46_pre_vm_init(void)
    mv_ka46.sidex = *(unsigned int *)RIGEL_SIDEX_ADDR;
 
   __mtpr(PR_ACCS,2); /* Enable floating points */
-  printk("ka46: enabled floating point\n");
 }
 
 void ka46_post_vm_init(void)
