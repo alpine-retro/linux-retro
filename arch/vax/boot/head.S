@@ -69,38 +69,38 @@ codestart:
 	subl2 $PAGE_OFFSET, MV_PRE_VM_INIT(%r2)
 
 	# print the cpu type
-	jsb crlf
-	movab msg_cpu_type, %r10
-	jsb printstr
+	calls $0, boot_crlf
+	pushab msg_cpu_type
+	calls $1, boot_printstr
 
 	movl mv, %r10
 	calls $0, *MV_CPU_TYPE_STR(%r10)
-	movl %r0, %r10
-	jsb printstr
-	jsb crlf
+	pushl %r0
+	calls $1, boot_printstr
+	calls $0, boot_crlf
 
 	# print first line of debug diagnostics
-	movab  msg_loaded, %r10			# ascii string
-	jsb printstr
-	moval start, %r10			# where we were loaded
-	jsb printint
-	jsb crlf
-	movab msg_registers, %r10		# ascii string
-	jsb printstr
-	jsb space
+	pushab  msg_loaded			# ascii string
+	calls $1, boot_printstr
+	pushal start	 			# where we were loaded
+	calls $1, boot_printint
+	calls $0, boot_crlf
+	pushab msg_registers			# ascii string
+	calls $1, boot_printstr
+	calls $0, boot_printspace
 	movl boot_r11, %r11
-	movl %r11,%r10				# r11 (holds the rpb base address, usually 0x0)
-	jsb printint
-	jsb space
-	movl 48(%r11), %r10			# saved r5 in RPB (argument to BOOT command)
-	jsb printint
-	jsb space
-	movl %ap, %r10				# argument pointer (struct arglist)
-	jsb printint
-	jsb space
-	movl %sp, %r10				# stack pointer
-	jsb printint
-	jsb crlf
+	pushl %r11				# r11 (holds the rpb base address, usually 0x0)
+	calls $1, boot_printint
+	calls $0, boot_printspace
+	pushl 48(%r11)				# saved r5 in RPB (argument to BOOT command)
+	calls $1, boot_printint
+	calls $0, boot_printspace
+	pushl %ap				# argument pointer (struct arglist)
+	calls $1, boot_printint
+	calls $0, boot_printspace
+	pushl %sp				# stack pointer
+	calls $1, boot_printint
+	calls $0, boot_crlf
 
 	# Save off the current machine vector address in boot_mv, because it
 	# lies in the .bss section and it will get clobbered real soon...
@@ -186,11 +186,11 @@ reloc:
 	addl2 %r2, MV_PRE_VM_GETCHAR(%r3)
 	addl2 %r2, MV_CPU_TYPE_STR(%r3)
 
-	movab msg_relocated, %r10		# debugging line no 2
-	jsb printstr
-	moval reloc, %r10			# where we are now (physical)
-	jsb printint
-	jsb crlf
+	pushab msg_relocated			# debugging line no 2
+	calls $1, boot_printstr
+	pushal reloc				# where we are now (physical)
+	calls $1, boot_printint
+	calls $0, boot_crlf
 
 	# Grab stuff we need between ioremaps in setup_arch/paging_init and
 	# start of virtual memory
@@ -290,9 +290,9 @@ sparefill2:
 
 	# no need to TBIA - memory mapping not enabled
 	# ready to turn on VM
-	moval msg_starting_vm, %r10
-	jsb printstr
-	jsb crlf
+	moval msg_starting_vm, -(%sp)
+	calls $1, boot_printstr
+	calls $0, boot_crlf
 	calls $0, VAX_start_mm			# do that ole black magic
 	# made it
 
@@ -352,11 +352,11 @@ cpu_id:
 	clrl prom_sidex
 	clrl cpu_type
 	mfpr $PR_SID, cpu_type
-	movab msg_cpu_type, %r10
-	jsb printstr
-	movl cpu_type, %r10
-	jsb printint
-	jsb space
+	pushab msg_cpu_type
+	calls $1, boot_printstr
+	pushl cpu_type
+	calls $1, boot_printint
+	calls $0, boot_printspace
 	movl cpu_type, %r7
 	extv $24, $8, %r7, %r6
 	cmpl %r6, $0x0A
@@ -364,13 +364,13 @@ cpu_id:
 	# note - we may not need to do this here. Is the board type used 
 	#        before we remap prom?
 	movl 0x20040004, prom_sidex		# FIXME: This looks bogus... Do all VAXen have sidex at this address, if they have it at all?
-	movab msg_sidex, %r10
-	jsb printstr
-	movl prom_sidex, %r10
-	jsb printint
+	pushab msg_sidex
+	calls $1, boot_printstr
+	pushl prom_sidex
+	calls $1, boot_printint
 no_sidex:
-	jsb crlf
-	jsb crlf
+	calls $0, boot_crlf
+	calls $0, boot_crlf
 	rsb
 
 msg_cpu_type:

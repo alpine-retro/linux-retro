@@ -13,32 +13,33 @@ hexdump:
 #	movl $0x0, r4
 	movl %r10,%r4
 	movl %r9,%r11
-	jsb printint
-	jsb space
-        movl (%r4),%r10
-	jsb printint
-	jsb space
-	movl %r11,%r10
-	jsb printint
-	jsb crlf
+	pushl %r10
+	calls $1, boot_printint
+	calls $1, boot_printspace
+        pushl (%r4)
+	calls $1, boot_printint
+	calls $1, boot_printspace
+        pushl %r11
+	calls $1, boot_printint
+	calls $0, boot_crlf
 	clrl %r3
 	clrl %r9
 LOOP:	
-	movl %r11, %r10
-	jsb printint 
-	jsb space
-	movl %r3, %r10
-	jsb printint 
-	jsb space
-	movl %r4, %r10 
-	jsb printint
-	jsb space
-	movl (%r4), %r10 
-	jsb printint
-	jsb space
+	pushl %r11
+	calls $1, boot_printint 
+	calls $1, boot_printspace
+	pushl %r3
+	calls $1, boot_printint  
+	calls $1, boot_printspace
+	pushl %r4
+	calls $1, boot_printint 
+	calls $1, boot_printspace
+	pushl (%r4)
+	calls $1, boot_printint 
+	calls $1, boot_printspace
 	jmp PASC
 	
-LRET:	jsb crlf
+LRET:	calls $1, boot_crlf
 	incl %r3
 	incl %r9
 # page length on my uvax is about 0x1f lines	
@@ -51,27 +52,27 @@ LRET2:	addl2 $4, %r4
 	rsb
 	
 PASC:	movl %r4, %r6
-	movl %r6, %r10
-	jsb printchar
+	pushl (%r6)
+	calls $1, boot_printchar
 	incl %r6
-	movl %r6, %r10
-	jsb printchar
+	pushl (%r6)
+	calls $1, boot_printchar
 	incl %r6
-	movl %r6, %r10
-	jsb printchar
+	pushl (%r6)
+	calls $1, boot_printchar
 	incl %r6
-	movl %r6, %r10
-	jsb printchar
+	pushl (%r6)
+	calls $1, boot_printchar
 	jmp LRET
 
 pause:
-	movab more, %r10
-	jsb printstr
+	pushab more
+	calls $1, boot_printstr
 GCLOOP: jsb     0x20040044  
         tstl    %r0          
 	beql    GCLOOP 
 	clrl %r9
-	jsb crlf
+	calls $1, boot_crlf
 	jmp LRET2
 
 more:
