@@ -41,6 +41,7 @@ TOOLSDIR := arch/vax/tools
 MKBOOTBLK := $(obj)/$(TOOLSDIR)/mkbootblk
 SETCMDLINE := $(obj)/$(TOOLSDIR)/setcmdline
 SHOWCMDLINE := $(obj)/$(TOOLSDIR)/showcmdline
+DEFAULT_CMDLINE := "$(CONFIG_CMDLINE)"
 
 # Default target if none specified is to make both MOP and disk images
 all: mopboot diskboot
