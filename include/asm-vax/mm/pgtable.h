@@ -8,15 +8,11 @@
 #ifndef __ASSEMBLY__
 #include <linux/config.h>
 #include <linux/types.h>
+#include <asm/mm/virtmap.h> 
 #endif  /* !__ASSEMBLY__ */
 
 #include <asm/mtpr.h>
 
-#ifndef __ASSEMBLY__
-
-# include <asm/mm/virtmap.h> 
-
-#endif /* !assembly */
 
 /*  the pagelet stuff */
 #include <asm/mm/pgtable_pagelet.h>
