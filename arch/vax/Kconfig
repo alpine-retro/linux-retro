@@ -48,6 +48,10 @@ config I2C_ALGOBIT
 	default n
 # End I2C placeholders
 
+config GENERIC_CALIBRATE_DELAY
+	bool
+	default y
+
 config PREEMPT
 	bool "Preemptible kernel (currently broken)"
 	default n
