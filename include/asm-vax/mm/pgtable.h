@@ -28,17 +28,19 @@
 #define KERNEL_START_PHYS 0x00100000
 #define KERNEL_START_VIRT (KERNEL_START_PHYS + PAGE_OFFSET)
 
-/* How many extra entries in the system page table for I/O space
- *  and vmalloc mappings?  The SPT_MAX_xxx macros define the max
- *  space (in kB) that we'll allocate for each purpose.  The 
- *  SPT_ENTRIES_xxx macros are then calculated accordingly.
+/*
+ * How many extra entries in the system page table for I/O space
+ * and vmalloc mappings?  The SPT_MAX_xxx macros define the max
+ * space (in kB) that we'll allocate for each purpose.  The 
+ * SPT_ENTRIES_xxx macros are then calculated accordingly.
  *
- *  The IOMAP limit isn't necessarily a hard limit.  Once we run out
- *  of IOMAP entries in the SPT, we could use get_free_page() to 
- *  alloc a real page of RAM and hijack its SPTE. */
+ * The IOMAP limit isn't necessarily a hard limit.  Once we run out
+ * of IOMAP entries in the SPT, we could use get_free_page() to 
+ * alloc a real page of RAM and hijack its SPTE.
+ */
 
-#define SPT_MAX_IOMAP 1024
-#define SPT_MAX_VMALLOC 4096
+#define SPT_MAX_IOMAP	(16 * 1024)
+#define SPT_MAX_VMALLOC	4096
 /* entries is (1024 * 1024) >> PAGELET_SIZE */
 #define SPT_HWPTES_IOMAP (SPT_MAX_IOMAP<<1)
 #define SPT_PTES_IOMAP (SPT_MAX_IOMAP >> 2)
@@ -187,5 +189,6 @@ extern unsigned long max_pfn;
 #define pgtable_cache_init()	do { } while (0)
 #define check_pgt_cache()	do { } while (0)
 
+#define io_remap_page_range remap_page_range
 
 #endif
