@@ -1,7 +1,7 @@
 
 
 host-progs := mkbootblk setcmdline
-extra-y := showcmdline
+extra-y := mkbootblk setcmdline showcmdline
 
 $(obj)/showcmdline: $(obj)/setcmdline
 	ln -f $< $@
