@@ -70,6 +70,9 @@ static inline void release_thread(struct task_struct *p)
 	/* nothing to do on VAX */
 }
 
+/* Prepare to copy thread state - unlazy all lazy status */
+#define prepare_to_copy(tsk)   do { } while (0)
+
 
 extern int kernel_thread(int (*fn)(void *), void * arg, unsigned long flags);
 
