@@ -65,9 +65,17 @@ struct vax_mv {
 #ifndef __ASSEMBLY__
 extern struct vax_mv *mv;		/* Points to the applicable MV */
 
-extern struct vax_mv mv_ka43;		/* All others may be available, or not */
+extern struct vax_mv mv_ka42;		/* All others may be available, or not */
+extern struct vax_mv mv_ka43;
 extern struct vax_mv mv_ka46;
 extern struct vax_mv mv_ka55;
+extern struct vax_mv mv_ka410;
+extern struct vax_mv mv_ka630;
+extern struct vax_mv mv_ka640;
+extern struct vax_mv mv_ka650;
+extern struct vax_mv mv_ka660;
+extern struct vax_mv mv_vxt;
+
 
 
 /* These functions are implemented in arch/vax/kernel/cpu_generic.c.
