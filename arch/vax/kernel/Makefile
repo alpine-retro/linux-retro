@@ -14,3 +14,5 @@ obj-y   := ptrace.o process.o setup.o regdump.o interrupt.o entry.o time.o \
 		cpu_ka410.o cpu_ka42.o cpu_ka43.o cpu_ka46.o cpu_ka55.o \
 		cpu_vxt.o clock.o
 
+obj-$(CONFIG_MODULES)	+= module.o
+
