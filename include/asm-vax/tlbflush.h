@@ -1,6 +1,8 @@
 #ifndef __VAX_TLBFLUSH_H 
 #define __VAX_TLBFLUSH_H
 
+#include <linux/mm.h>
+
 /* FIXME: update to 2.4 - clever_smp_invalidate has gone. 
  */
 
