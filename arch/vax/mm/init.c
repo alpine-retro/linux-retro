@@ -13,6 +13,7 @@
 #include <asm/pgtable.h>
 #include <asm/pgalloc.h>
 #include <asm/rpb.h>
+#include <asm/tlb.h>
 #include <asm/tlbflush.h>
 
 #define VAX_INIT_DEBUG
@@ -27,7 +28,10 @@ pte_t *pg0;
 
 struct pgd_cache pgd_free_list;
 
+/* We don't use the TLB shootdown stuff yet, but we need this to keep 
+   the generic TLB shootdown code happy */
 
+mmu_gather_t mmu_gathers[NR_CPUS];
 
 /* This is task 0's PGD structure.  Entries 4 and 5 will be filled with
    the system page table base and size by head.S.  The remaining
