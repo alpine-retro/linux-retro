@@ -222,6 +222,11 @@ struct uvax2_mcheck_info {
 #define RIGEL_SIDEX_ADDR	0x20040004
 
 /*****************************************************************************/
+/* Definitions for RIGEL family CPUs */
+
+#define MARIAH_SIDEX_ADDR	0x20040004
+
+/*****************************************************************************/
 /* stuff for KA4xx series CPU's */
 
 /* offsets into prom-space for useful routines */
