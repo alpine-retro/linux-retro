@@ -24,8 +24,7 @@ CFLAGS := $(subst -O2,-O1,$(CFLAGS) )
 		
 # These flags are used by the top-level makefile when linking
 # the kernel
-LDFLAGS_vmlinux=-T arch/vax/vmlinux.lds \
-          -N -nostartfiles -nostdlib \
+LDFLAGS_vmlinux=-N -nostartfiles -nostdlib \
           -noinhibit-exec -warn-once \
           -Map vmlinux.map -cref
 
