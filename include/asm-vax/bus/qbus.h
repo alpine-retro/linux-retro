@@ -29,6 +29,7 @@ struct qbus_driver {
 #define QBUS_DEV(_d)	container_of((_d), struct qbus_device, dev)
 #define QBUS_DRV(_d)	container_of((_d), struct qbus_driver, drv)
 
+int qbus_register_device(struct qbus_device *);
 int qbus_register_driver(struct qbus_driver *);
 void qbus_unregister_driver(struct qbus_driver *);
 
