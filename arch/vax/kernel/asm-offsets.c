@@ -4,6 +4,7 @@
  * to extract and format the required data.
  */
 
+#include <stddef.h>
 #include <asm/mv.h>
 
 #define DEFINE(sym, val) \
