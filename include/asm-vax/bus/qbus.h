@@ -4,6 +4,9 @@
 
 #include <linux/interrupt.h>
 #include <asm/dma.h>
+#include <linux/device.h>
+
+extern struct bus_type qbus_bus_type;
 
 /* Soon these functions will be moved to a bus_ops structure */
 
