@@ -1,5 +1,6 @@
 #ifndef _VAX_MM_PAGELET_PTE_H
 #define _VAX_MM_PAGELET_PTE_H
+
 /* 
  * pagelet_pte.h 
  *  
@@ -231,6 +232,12 @@ static inline pte_t pte_mkyoung(pte_t pte)
 { 
    pte_val(pte) |= _PAGE_ACCESSED; 
    return pte; 
+}
+
+static inline int pte_read(pte_t pte)
+{
+	/* If the page protection is non-zero, page is always kernel readable */
+	return (pte_val(pte) & PAGE_PROT_MASK);
 }
 
 static inline int pte_write(pte_t pte)          
