@@ -38,8 +38,8 @@ extern __inline__ int get_order(unsigned long size)
 #define clear_page(page)	memset((void *)(page), 0, PAGE_SIZE)
 #define copy_page(to,from)	memcpy((void *)(to), (void *)(from), PAGE_SIZE)
 
-#define clear_user_page(page, vaddr)     clear_page(page)
-#define copy_user_page(to, from, vaddr)  copy_page(to, from)
+#define clear_user_page(page, vaddr, pg)     clear_page(page)
+#define copy_user_page(to, from, vaddr, pg)  copy_page(to, from)
 
 
 /* The hardware pushes this info on the stack when an access violation
