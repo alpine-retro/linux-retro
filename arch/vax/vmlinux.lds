@@ -2,6 +2,13 @@
  * Written for i386 by Martin Mares <mj@atrey.karlin.mff.cuni.cz>
  * Modified by Kenn Humborg <kenn@linux.ie>
  */
+
+/* As of 2.5.16, the jiffy counter is 64-bit and is called jiffies_64.
+   For backward-compatibility, a symbol 'jiffies' needs to be aliased
+   to the low 32-bits of jiffies_64 */
+
+jiffies = jiffies_64;
+
 SECTIONS
 {
 
