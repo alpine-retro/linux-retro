@@ -19,8 +19,11 @@
 
 static int __init vsbus_ka4x_probe(struct device *busdev)
 {
-	/* Probe the area where we expect to find our device
-	   registers and map it if they are there */
+	/*
+	 * Map the area where we expect to find our device
+	 * interrupt vectors and copy them somewhere more
+	 * convenient
+	 */
 
 	unsigned int *rom_vectors;
 
