@@ -272,7 +272,7 @@ do { \
   /* return (_sc_ret ? errno = _sc_ret, _sc_ret = -1L : 0), (type) _sc_ret */
 
 #define _syscall_clobbers						\
-	"r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8",	       	\
+        "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8",			\
 	"r9", "r10", "r11"			 			
 
 #define _syscall0(type, name)						\
@@ -305,7 +305,7 @@ type name(type1 arg1)							\
                               "movl %%sp, %%ap\n\t"                     \
                               "chmk %%r0 # %0 %1 %2\n\t"      	        \
 			: "=r"(_sc_0)            			\
-			: "0"(_sc_0), "m"((long)arg1)                   \
+			: "0"(_sc_0), "m"(arg1)                   \
 			: _syscall_clobbers);	                        \
 	         _sc_ret = _sc_0;                                       \
 	}								\
@@ -325,7 +325,7 @@ type name(type1 arg1,type2 arg2)					\
                               "movl %%sp, %%ap\n\t"                     \
                               "chmk %%r0 # %0 %1 %2 %3\n\t"       	\
 			: "=r"(_sc_0)           			\
-			: "0"(_sc_0), "m"((long)arg1), "m"((long)arg2)	\
+			: "0"(_sc_0), "m"(arg1), "m"(arg2)	\
 			: _syscall_clobbers);	                        \
 		_sc_ret = _sc_0;                			\
 	}								\
@@ -339,17 +339,16 @@ type name(type1 arg1,type2 arg2,type3 arg3)				\
 {									\
 	long _sc_ret;					            	\
         {								\
-		register long _sc_0 __asm__("r0");			\
-      		_sc_0 = __NR_##name;					\
+ 	        register long _sc_0 __asm__("r0") = __NR_##name;	\
 		__asm__ __volatile__ ("pushl %4\n\t"                    \
                         "pushl %3\n\t"                                  \
                         "pushl %2\n\t"                                  \
                         "pushl $0x3\n\t"                                \
                         "movl %%sp, %%ap\n\t"                           \
-                        "chmk %%r0 # %0 %1 %2 %3 %4\n\t"      		\
+                        "chmk %0 # %0 %1 %2 %3 %4\n\t"      		\
 			: "=r"(_sc_0)            			\
-			: "0"(_sc_0), "m"((long)arg1), "m"((long)arg2),	\
-			  "m"((long)arg3)     				\
+			: "0"(_sc_0), "m"(arg1), "m"(arg2),	\
+			  "m"(arg3)     				\
 			: _syscall_clobbers);				\
 		_sc_ret = _sc_0;                			\
 	}								\
@@ -371,8 +370,8 @@ type name (type1 arg1, type2 arg2, type3 arg3, type4 arg4)		 \
                               "movl %%sp, %%ap\n\t"                     \
                               "chmk %%r0 # %0 %1 %2 %3 %4 %5\n\t"       \
 			: "=r"(_sc_0)            			\
-			: "0"(_sc_0), "m"((long)arg1), "m"((long)arg2),	\
-			  "m"((long) arg3), "m"((long) arg4)            \
+			: "0"(_sc_0), "m"(arg1), "m"(arg2),	\
+			  "m"( arg3), "m"( arg4)            \
                  	: _syscall_clobbers);	                        \
 		_sc_ret = _sc_0;                  			\
 	}								\
@@ -396,9 +395,9 @@ type name (type1 arg1,type2 arg2,type3 arg3,type4 arg4,type5 arg5)	\
                         "movl %%sp, %%ap\n\t"                           \
                         "chmk %%r0 # %0 %1 %2 %3 %4 %5 %6\n\t"      	\
 			: "=r"(_sc_0)                   		\
-			: "0"(_sc_0), "m"((long)arg1), "m"((long)arg2),	\
-			  "m"((long)arg3), "m"((long)arg4),             \
-                          "m"((long)arg5)     				\
+			: "0"(_sc_0), "m"(arg1), "m"(arg2),	\
+			  "m"(arg3), "m"(arg4),             \
+                          "m"(arg5)     				\
 			: _syscall_clobbers);	                        \
 			_sc_ret = _sc_0;                 		\
 	}								\
@@ -423,9 +422,9 @@ type name (type1 arg1,type2 arg2,type3 arg3,type4 arg4,type5 arg5,type6 arg6) \
                         "movl %%sp, %%ap\n\t"                           \
                         "chmk %%r0 # %0 %1 %2 %3 %4 %5 %6 %7\n\t"      	\
 			: "=r"(_sc_0)                   		\
-			: "0"(_sc_0), "m"((long)arg1), "m"((long)arg2),	\
-			  "m"((long)arg3), "m"((long)arg4),             \
-                          "m"((long)arg5), "m"((long)arg6)     		\
+			: "0"(_sc_0), "m"(arg1), "m"(arg2),	\
+			  "m"(arg3), "m"(arg4),             \
+                          "m"(arg5), "m"(arg6)     		\
 			: _syscall_clobbers);	                        \
 			_sc_ret = _sc_0;                 		\
 	}								\
@@ -475,7 +474,7 @@ static inline _syscall1(int,dup,int,fd)
 static inline _syscall3(int,execve,const char *,file,char **,argv,char **,envp)
 static inline _syscall3(int,open,const char *,file,int,flag,int,mode)
 static inline _syscall1(int,close,int,fd)
-static inline _syscall1(int,_exit,int,exitcode)
+//static inline _syscall1(int,_exit,int,exitcode)
 static inline _syscall3(pid_t,waitpid,pid_t,pid,int *,wait_stat,int,options)
 static inline _syscall1(int,delete_module,const char *,name)
 
