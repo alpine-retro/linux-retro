@@ -45,14 +45,9 @@ config PREEMPT
 	bool "Preemptible kernel (currently broken)"
 	default n
 
-config NET
-	bool "Networking support"
-	default y
-
-
 source "init/Kconfig"
 
-menu "Bus support"
+menu "VAX Bus support"
 
 config QBUS
 	bool "Support for Q-bus"
@@ -71,92 +66,10 @@ endmenu
 
 source "drivers/block/Kconfig"
 
-if NET
 source "net/Kconfig"
-endif
-
-
-menu "SCSI support"
-
-config SCSI
-	bool "SCSI support"
-	default n
-
-if SCSI
-
-comment "SCSI support type (disk, tape, CDROM)"
-
-config BLK_DEV_SD
-	bool "SCSI disk support"
-	default y
-
-config CHR_DEV_ST
-	bool "SCSI tape support"
-	default y
-
-config BLK_DEV_SR
-	bool "SCSI CDROM support"
-	default y
-
-config CHR_DEV_SG
-	bool "SCSI generic device support"
-	default y
-
-comment "Some SCSI devices (e.g. CD jukebox) support multiple LUNs"
-
-config SCSI_MULTI_LUN
-	bool "Probe all LUNs on each SCSI device"
-	default n
-
-config SCSI_CONSTANTS
-	bool "Verbose SCSI error reporting"
-	default y
-
-comment "SCSI low-level drivers"
-
-config SCSI_VAX_5380
-	bool "NCR53C80 Scsi Driver (used in VAXstation/MicroVAX 3100 family)"
-	default n
-
-config SCSI_VAX_53C94
-	bool "NCR53C94 Scsi Driver (used in VAXstation 4000 family) (NOT WORKING)"
-	default n
-
-endif
-
-endmenu
-
-if NET
-menu "Network device support"
-
-config NETDEVICES
-	bool "Network device support"
 
 if NETDEVICES
-config DUMMY
-	bool "Dummy net driver support"
-	default n
-
-config SLIP
-	bool "SLIP (serial line) support"
-	default n
-
-config SLIP_COMPRESSED
-	bool " CSLIP compressed headers"
-	depends SLIP
-	default y
-
-config SLIP_SMART
-	bool " Keepalive and linefill"
-	depends SLIP
-	default n
-
-config PPP
-	bool "PPP (point-to-point) support"
-	default n
-
-comment "CCP compressors for PPP are only built as modules."
-	depends PPP
+menu "VAX Network device support"
 
 config VAX_LANCE
 	bool "LANCE ethernet controller support"
@@ -171,10 +84,33 @@ config DELQA
 	depends QBUS
 	default n
 
+endmenu
+endif
+
+
+menu "SCSI support"
+
+config SCSI
+	bool "SCSI support"
+	default n
+
+if SCSI
+
+source "drivers/scsi/Kconfig"
+
+comment "VAX SCSI low-level drivers"
+
+config SCSI_VAX_5380
+	bool "NCR53C80 Scsi Driver (used in VAXstation/MicroVAX 3100 family)"
+	default n
+
+config SCSI_VAX_53C94
+	bool "NCR53C94 Scsi Driver (used in VAXstation 4000 family) (NOT WORKING)"
+	default n
+
 endif
 
 endmenu
-endif
 
 source "fs/Kconfig"
 
