@@ -170,10 +170,7 @@ static int __init ka49_platform_device_init(void)
 	retval = platform_device_register (&ka49_vsbus_device);
 	if (!retval) {
 #ifdef CONFIG_VSBUS
-#if 0
-		/* No lance, but SGEC instead */
-		vsbus_add_fixed_device(&ka49_vsbus_device.dev, "lance", 0x200e0000, 1);
-#endif
+		vsbus_add_fixed_device(&ka49_vsbus_device.dev, "sgec", 0x20008000, 1);
 		vsbus_add_fixed_device(&ka49_vsbus_device.dev, "dz", 0x25000000, 4);
 #endif
 	}
