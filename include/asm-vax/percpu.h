@@ -4,4 +4,3 @@
 #include <asm-generic/percpu.h>
 
 #endif /* _VAX_PERCPU_H */
-
