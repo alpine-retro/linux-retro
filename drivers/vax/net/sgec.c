@@ -982,7 +982,7 @@ err_out:
 
 
 /* Find all the SGEC cards on the system and initialize them */
-int __init vax_sgec_probe(struct vsbus_device *vsbus_dev)
+static int __init vax_sgec_probe (struct vsbus_device *vsbus_dev)
 {
 	struct net_device *netdev;
 	int retval;
