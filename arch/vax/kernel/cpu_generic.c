@@ -172,3 +172,39 @@ void init_dz11_console(unsigned long dz11_phys_addr, unsigned int line)
 }
 //#endif /* CONFIG_DZ */
 
+#ifdef CONFIG_CPU_VXT
+volatile int *vxt2694_addr = NULL;
+
+void
+vxt2694_putchar (int c)
+{
+	/* wait for TxRDY */
+	while ((vxt2694_addr[1] & 4) == 0)
+		/* spin */;
+
+	/* send the character */
+	vxt2694_addr[3] = c & 0xff;
+}
+
+int
+vxt2694_getchar (void)
+{
+	HALT;
+	return 0;
+}
+
+void
+init_vxt2694_console (unsigned long phys_addr)
+{
+	char *teststring = "Hello you!";
+	int i;
+
+	if (vxt2694_addr)
+		return;
+	vxt2694_addr = ioremap (phys_addr, 256);
+
+	for (i = 0; i < strlen (teststring); i++)
+		vxt2694_putchar (teststring[i]);
+}
+#endif /* CONFIG_CPU_VXT */
+
