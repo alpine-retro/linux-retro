@@ -117,12 +117,12 @@ linkonly: dummy
 	$(MAKE) -C arch/vax/mm
 	$(MAKE) -C arch/vax/kernel
 	$(MAKE) -C arch/vax/boot
-	$(LD) $(LINKFLAGS) $(HEAD) init/main.o init/do_mounts.o init/version.o \
+	$(LD) $(LINKFLAGS) $(HEAD) init/main.o init/version.o init/do_mounts.o \
 		--start-group \
 		$(CORE_FILES) \
+		$(LIBS) \
 		$(DRIVERS) \
 		$(NETWORKS) \
-		$(LIBS) \
 		--end-group \
 		-o vmlinux
 	$(NM) vmlinux | grep -v '\(compiled\)\|\(\.o$$\)\|\( [aU] \)\|\(\.\.ng$$\)\|\(LASH[RL]DI\)' | sort > System.map
