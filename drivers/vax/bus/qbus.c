@@ -1,15 +1,4 @@
 
-/*
-   Very dumb map register allocator - does linear searches for available
-   registers.  Need a better way to do this.  My first thought was to
-   use bits 30:0 in invalid map registers to contain forward and 
-   backward links to maintain a list of free registers.  However, bits
-   30:20 are reserved (read as zero and should be written as zero),
-   so that only leaves us with 20 bits for links.  This would be 
-   OK if we allow the allocation granularity to be 8 registers. - KPH
-
-*/
-
 #include <asm/io.h>
 #include <linux/sched.h>
 #include <linux/init.h>
@@ -66,7 +55,16 @@ static int find_n_free(unsigned int n)
 }
 
 /* Allocate a bunch of map registers sufficient to map 'len' bytes
-   at address 'start'.  */
+   at address 'start'.
+
+   This is a very dumb allocator - does linear searches for available
+   registers.  Need a better way to do this.  My first thought was to
+   use bits 30:0 in invalid map registers to contain forward and 
+   backward links to maintain a list of free registers.  However, bits
+   30:20 are reserved (read as zero and should be written as zero),
+   so that only leaves us with 20 bits for links.  This would be 
+   OK if we allow the allocation granularity to be 8 registers. - KPH
+*/
 
 struct vax_dmamap *qbus_alloc_mapregs(void *start, unsigned int len)
 {
@@ -149,6 +147,11 @@ int qbus_request_irq(unsigned int irq,
         void *dev_id)
 {
 	return request_irq(irq / 4 + 128, handler, irqflags, devname, dev_id);
+}
+
+void *qbus_ioremap(unsigned int bus_addr, unsigned int size)
+{
+	return ioremap(CQBIC_IOSPACE_BASE + bus_addr, size);
 }
 
 /* These functions support the QBUS device type for the driver model */
