@@ -1,2 +1,2 @@
-/* Note, we have a tlb.h in asm-vax/mm too. That predates this. */
+/* Pull in generic TLB shootdown code */
 #include <asm-generic/tlb.h>
