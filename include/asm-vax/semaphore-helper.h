@@ -1,3 +1,6 @@
+#ifndef _VAX_SEMAPHORE_HELPER_H
+#define _VAX_SEMAPHORE_HELPER_H
+
 /*
  *  $Id$
  * 
@@ -10,9 +13,6 @@
  *    (C) Copyright 1996 Linus Torvalds
  *    (C) Copyright 1999 Andrea Arcangeli
  */
-
-#ifndef _VAX_SEMAPHORE_HELPER_H
-#define _VAX_SEMAPHORE_HELPER_H
 
 /*
  * These two _must_ execute atomically wrt each other.
@@ -100,4 +100,3 @@ static inline int waking_non_zero_trylock(struct semaphore *sem)
 }
 
 #endif /* _VAX_SEMAPHORE_HELPER_H */
-
