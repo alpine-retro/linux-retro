@@ -78,6 +78,8 @@ extern void __switch_to(struct task_struct*, struct task_struct*);
 #define local_irq_save(flags)		((flags) = swpipl(31))
 #define local_irq_restore(flags)	setipl(flags)
 #define local_irq_disable()		setipl(31)
+
+#define irqs_disabled() (__psl.ipl == 31)
  
 /* If we're handling an interrupt (i.e. the IS bit is set in the
    PSL and we're on the interrupt stack), then we must not enable
