@@ -145,6 +145,15 @@ static inline int is_ka48(void) {
 	return 0;
 #endif
 }
+
+static inline int is_ka49(void) {
+#ifdef CONFIG_CPU_KA49
+	return mv == &mv_ka49;
+#else
+	return 0;
+#endif
+}
+
 #endif /* !__ASSEMBLY__ */
 
 #endif /* __VAX_MV_H_ */
