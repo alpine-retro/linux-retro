@@ -18,11 +18,8 @@ OBJCOPY=$(CROSS_COMPILE)objcopy -O binary -R .note -R .comment -S
 
 
 # Note that this CFLAGS definition will override the definition
-# in the top-level Makefile.  We want -O1, not -O2
+# in the top-level Makefile.  We want -O1, not -O2.
 CFLAGS := $(subst -O2,-O1,$(CFLAGS) )
-
-# And for some reason, init/init.o won't link with -fno-common set
-CFLAGS := $(subst -fno-common,,$(CFLAGS) )
 
 		
 # These flags are used by the top-level makefile when linking

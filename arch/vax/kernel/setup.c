@@ -30,10 +30,11 @@ char saved_command_line[COMMAND_LINE_SIZE];
 
 /* Defined in arch/vax/mm/init.c */
 extern void paging_init(void);
-unsigned long max_pfn;		/* number of 4k pfns */
 
 /* Linker will put this at the end of the kernel image */
 extern char _end;
+
+struct vaxcpu vax_cpu;
 
 /*
  *	Get CPU information for use by the procfs.

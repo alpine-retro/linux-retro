@@ -117,9 +117,6 @@ int ka4x_prom_getchar(void)
    mapped by map_dz11_regs().  */
 
 	 
-/* This gets set to non-NULL once the I/O page has been mapped */
-volatile struct dz11_regs *dz11_addr = NULL;
-
 /* This is the serial line on the DZ11 that we should use as the
    console.  Normally it is line 3 */
 static unsigned int dz11_line;

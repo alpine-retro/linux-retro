@@ -153,7 +153,7 @@ struct vax_mv *idcpu_soc(void)
 	return NULL;
 }
 
-struct vax_mv *idcpu_rigel()
+struct vax_mv *idcpu_rigel(void)
 {
 	/* We don't know how to interpret the SIDEX in this case, but the
 	   only CPU we know of that will match this far is the KA43 (as
@@ -162,7 +162,7 @@ struct vax_mv *idcpu_rigel()
 	return &mv_ka43;
 }
 
-struct vax_mv *idcpu_mariah()
+struct vax_mv *idcpu_mariah(void)
 {
 	/* We don't know how to interpret the SIDEX in this case, but the
 	   only CPU we know of that will match this far is the KA46 (as
@@ -171,7 +171,7 @@ struct vax_mv *idcpu_mariah()
 	return &mv_ka46;
 }
 
-struct vax_mv *idcpu_nvax()
+struct vax_mv *idcpu_nvax(void)
 {
 	/* We don't know how to interpret the SIDEX in this case, but the
 	   only CPU we know of that will match this far is the KA55 (as
