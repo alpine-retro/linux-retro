@@ -170,7 +170,6 @@ show_mem(void)
 	printk("%ld pages shared\n",shared);
 	printk("%ld pages swap cached\n",cached);
 	printk("%ld pages in PGD cache\n",pgd_free_list.size);
-	show_buffers();
 }
 
 
