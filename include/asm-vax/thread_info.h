@@ -49,6 +49,8 @@ struct thread_info {
 
 #endif
 
+#define PREEMPT_ACTIVE	0x40000000
+
 /*
  * macros/functions for gaining access to the thread information structure
  */
