@@ -9,6 +9,7 @@
 #include <asm/mv.h>
 #include <asm/page.h>
 #include <asm/pgtable.h>
+#include <asm/rpb.h>
 
 #define DEFINE(sym, val) \
 		asm volatile ("\n->" #sym " %0 " #val : : "i" (val))
@@ -36,5 +37,7 @@ void foo (void)
 	DEFINE (ASM_SLR_OFFSET,		sizeof (struct pgd_descriptor) * 2 + offsetof (struct pgd_descriptor, lr));
 	BLANK ();
 	DEFINE (PAGE_OFFSET,		PAGE_OFFSET);
+	BLANK ();
+	DEFINE (RPB_SIZE,		sizeof (struct rpb_struct));
 }
 

@@ -196,7 +196,7 @@ reloc:
 
 # save RPB before it gets obliterated
     movl boot_r11, %r11
-    movc3 rpb_size, (%r11), boot_rpb
+    movc3 $RPB_SIZE, (%r11), boot_rpb
     movl mv, %r3
     calls $0, *MV_PRE_VM_INIT(%r3)
     

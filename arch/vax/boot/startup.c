@@ -16,9 +16,6 @@ extern unsigned long int iomap_base;
 /* head.S copies the RPB into this structure */
 struct rpb_struct boot_rpb;
 
-/* head.S gets the size of the RPB from here.  We do it this
-   way because we can't use sizeof() in assembly :-( */
-unsigned int rpb_size = sizeof(struct rpb_struct);
 char *vax_linux_banner="Linux/VAX (linux-vax@mithra.physics.montana.edu)\n";
 extern void start_kernel(void);
 extern void guard_int_stack(void);  /* arch/vax/kernel/interrupt.c */
