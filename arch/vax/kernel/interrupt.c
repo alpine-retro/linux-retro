@@ -261,63 +261,61 @@ void reserved_instr_handler(struct pt_regs *regs, void *unused)
 /* This is the handler for break points */
 void bpt_handler(struct pt_regs *regs, void *unused)
 {
-  siginfo_t info;
+	siginfo_t info;
 #if 0
-  printk("\nbp sending SIGTRAP\n");
+	printk("\nbp sending SIGTRAP\n");
 
-  printk("\nBreakpoint at PC=%08lx at %08lX\n", regs->pc, &regs->pc);
+	printk("\nBreakpoint at PC=%08lx at %08lX\n", regs->pc, &regs->pc);
 
-  printk("\nStack dump\n"); 
-  hex_dump((void *)(regs->sp), 256);
-  show_regs(regs); 
-  show_cpu_regs(); 
-#endif  
-  if (user_mode(regs)) {
-    info.si_signo = SIGTRAP;
-    info.si_errno = 0;
-    info.si_code = TRAP_BRKPT;
-    info.si_addr = (void *)(regs->pc);
-    force_sig_info(SIGTRAP,&info,current);
-    return;	  
-  }
-  machine_halt();
+	printk("\nStack dump\n"); 
+	hex_dump((void *)(regs->sp), 256);
+	show_regs(regs); 
+	show_cpu_regs(); 
+#endif
+	if (user_mode(regs)) {
+		info.si_signo = SIGTRAP;
+		info.si_errno = 0;
+		info.si_code = TRAP_BRKPT;
+		info.si_addr = (void *)(regs->pc);
+		force_sig_info(SIGTRAP, &info,current);
+		return;	  
+	}
+	machine_halt();
 
-  force_sig(SIGTRAP, current);
+	force_sig(SIGTRAP, current);
 }
 
 /* This is the handler for break points */
 void tpend_handler(struct pt_regs *regs, void *unused)
 {
-  siginfo_t info;
+	siginfo_t info;
 
-  regs->psl.t=0;
+	regs->psl.t=0;
 
 #if 0
-  printk("\ntpend sending SIGTRAP\n");
-  printk("\nTrace Pending at PC=%08lx at %08lX\n", regs->pc, &regs->pc);
-
-  printk("\nStack dump\n"); 
-  hex_dump((void *)(regs->sp), 256);
-  show_regs(regs); 
-  show_cpu_regs(); 
+	printk("\ntpend sending SIGTRAP\n");
+	printk("\nTrace Pending at PC=%08lx at %08lX\n", regs->pc, &regs->pc);
+	printk("\nStack dump\n");
+	hex_dump((void *)(regs->sp), 256);
+	show_regs(regs); 
+	show_cpu_regs(); 
 #endif
-  
-  if (user_mode(regs)) {
-    info.si_signo = SIGTRAP;
-    info.si_errno = 0;
-    info.si_code = TRAP_BRKPT;
-    info.si_addr = (void *)(regs->pc);
-    force_sig_info(SIGTRAP,&info,current);
-    return;	  
-  }
-  machine_halt();
-  force_sig(SIGTRAP, current);
+
+	if (user_mode(regs)) {
+		info.si_signo = SIGTRAP;
+		info.si_errno = 0;
+		info.si_code = TRAP_BRKPT;
+		info.si_addr = (void *)(regs->pc);
+		force_sig_info(SIGTRAP,&info,current);
+		return;
+	}
+	machine_halt();
+	force_sig(SIGTRAP, current);
 }
 
 /* This is the handler for reserved addressing mode exceptions.
    Eventually this will have to check if the fault was from user
    mode or kernel mode and either throw a SIGILL or panic. */
-
 void resam_handler(struct pt_regs *regs, void *unused)
 {
 	unsigned short instr = *(unsigned short *)(regs->pc);
@@ -335,8 +333,8 @@ void resam_handler(struct pt_regs *regs, void *unused)
 	show_cpu_regs(); 
 
         if (user_mode(regs)) {
-	  force_sig(SIGILL,current);
-	  return;	  
+		force_sig(SIGILL,current);
+		return;	  
 	}
 	machine_halt();
 }
@@ -350,31 +348,32 @@ void corrected_read_handler(struct pt_regs *regs, void *unused)
 }
 
 /* This is the handler for arithmetic faults */
-char *arith_faults[] = {
-   "none",
-   "Integer Overflow",
-   "Integer Division by Zero",
-   "Floating Overflow Trap",
-   "Floating or Decimal Division by Zero Trap",
-   "Floating Underflow Trap",
-   "Decimal Overflow",
-   "Subscript Range",
-   "Floating Overflow Fault",
-   "Floating or Decimal Division by Zero Fault",
-   "Floating Underflow Fault"
+static char *arith_faults[] = {
+	"none",
+	"Integer Overflow",
+	"Integer Division by Zero",
+	"Floating Overflow Trap",
+	"Floating or Decimal Division by Zero Trap",
+	"Floating Underflow Trap",
+	"Decimal Overflow",
+	"Subscript Range",
+	"Floating Overflow Fault",
+	"Floating or Decimal Division by Zero Fault",
+	"Floating Underflow Fault",
 };
 
 void arith_handler(struct pt_regs *regs, void *excep_info)
-{        int code = *(unsigned int *)(excep_info);
-	printk("Arithmetic Fault at PC=%8lx, %s, (code=%x)\n",regs->pc,arith_faults[code],code);
-   /* FIXME: need to code up the info for user handler */
-        if (user_mode(regs)) {
-	  force_sig(SIGFPE,current);
-	  return;	  
-	}
-        
-}
+{
+	int code = *(unsigned int *)(excep_info);
 
+	printk("Arithmetic Fault at PC=%8lx, %s, (code=%x)\n", regs->pc,
+			arith_faults[code], code);
+	/* FIXME: need to code up the info for user handler */
+	if (user_mode(regs)) {
+		force_sig(SIGFPE, current);
+		return;
+	}
+}
 
 /* This function gets called from irqvec_stray when we get an exception or
    interrupt that doesn't have a handler in the SCB.  The argument is the
@@ -396,7 +395,6 @@ int unhandled_exception(unsigned char *retaddr)
 			offsetof(struct stray_handler, flags));
 
 	vec_num = handler - stray_handlers;
-
 
 	if (autoprobing && vec_num >= FIRST_ADAPTER_VECTOR) {
 		stray_handlers[vec_num].flags |= STRAY_EXCEPTION_FIRED;
@@ -526,14 +524,14 @@ ret_with_reschedule:
 		schedule();
 		goto ret_from_sys_call;
 	}
-   
+
 	/* check for pending signals */
 	if (test_tsk_thread_flag(current, TIF_SIGPENDING)) {
-	   /* FIXME: do we need to check the IPL here (i386 does a sti here) */
-	   /* FIXME: oldset? */
-	   do_signal(0,regs);
+		/* FIXME: do we need to check the IPL here (i386 does a sti here) */
+		/* FIXME: oldset? */
+		do_signal(0,regs);
 	}
-	
+
 //        printk("syscall: out of c code\n");
 done:
 }
@@ -603,8 +601,8 @@ static int hook_scb_vector(unsigned int vec_num, struct irqvector *vec,
 
 	vec->vec_num = vec_num;
 
-	vec->inst_jsb = 0x16;        /* JSB */
-	vec->inst_addr_mode = 0x9f;  /* absolute addressing mode */
+	vec->inst_jsb = 0x16;		/* JSB */
+	vec->inst_addr_mode = 0x9f;	/* absolute addressing mode */
 	vec->dest_addr = irqvec_handler;
 
 	vec->orig_scb_vector = SCB_VECTOR(vec_num);
@@ -625,11 +623,9 @@ static int hook_scb_vector(unsigned int vec_num, struct irqvector *vec,
 	return 0;
 }
 
-int request_irq(unsigned int irq, 
-                irqreturn_t (*handler)(int, void *, struct pt_regs *),
-                unsigned long irqflags, 
-                const char * devname,
-                void *dev_id)
+int request_irq(unsigned int irq,
+		irqreturn_t (*handler)(int, void *, struct pt_regs *),
+		unsigned long irqflags, const char * devname, void *dev_id)
 {
         int retval;
         struct irqvector *vector;
@@ -640,7 +636,6 @@ int request_irq(unsigned int irq,
                 return -EINVAL;
 
 	vector = alloc_irqvector();
-
         if (!vector)
                 return -ENOMEM;
 
@@ -715,9 +710,9 @@ unsigned long probe_irq_on(void)
 
 	save_and_cli(flags);	
 
-	for (i=FIRST_ADAPTER_VECTOR; i<NR_IRQS; i++) {
+	for (i = FIRST_ADAPTER_VECTOR; i < NR_IRQS; i++)
 		stray_handlers[i].flags &= ~STRAY_EXCEPTION_FIRED;
-	}
+
 	autoprobing=1;
 	restore_flags(flags);	
 
@@ -736,7 +731,7 @@ int probe_irq_off(unsigned long mask)
 
 	save_and_cli(flags);	
 
-	for (i=FIRST_ADAPTER_VECTOR; i<NR_IRQS; i++) {
+	for (i = FIRST_ADAPTER_VECTOR; i < NR_IRQS; i++) {
 		if (stray_handlers[i].flags & STRAY_EXCEPTION_FIRED) {
 			vec_found = i;
 			nr_vecs++;
@@ -752,11 +747,9 @@ int probe_irq_off(unsigned long mask)
 	return vec_found;
 }
 
-int register_excep_handler(unsigned int vec_num,
-	char *exception_name,
-	void (*handler)(struct pt_regs *, void *),
-	unsigned int excep_info_size,
-	unsigned int use_interrupt_stack)
+int register_excep_handler(unsigned int vec_num, char *exception_name,
+		void (*handler)(struct pt_regs *, void *),
+		unsigned int excep_info_size, unsigned int use_interrupt_stack)
 {
         int retval;
         struct irqvector *vector;
@@ -773,11 +766,10 @@ int register_excep_handler(unsigned int vec_num,
 
 	vector->excep_info_size = excep_info_size;
 	vector->excep_handler = handler;
-        vector->action.name = exception_name; /* needed to stop get_irq_list dying */
-   	/* FIXME: this doesnt set dev_id or other members of the irqaction structure .. */
+        vector->action.name = exception_name; /* Needed to stop get_irq_list dying */
+   	/* FIXME: This doesn't set dev_id or other members of the irqaction structure... */
      
         retval = hook_scb_vector(vec_num, vector, use_interrupt_stack);
-        
 
         if (retval)
 		free_irqvector(vector);
@@ -813,7 +805,7 @@ int show_interrupts(struct seq_file *p, void *v)
 	return 0;
 }
 
-/* empty for now. See arch/i386/kernel/irq.c for what this should do */
+/* Empty for now. See arch/i386/kernel/irq.c for what this should do. */
 void init_irq_proc(void)
 {
 }
