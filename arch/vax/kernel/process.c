@@ -68,23 +68,24 @@ struct task_struct *__switch_to(struct task_struct* prev, struct task_struct* ne
 
         /* svpctx should deal with writing the stuff into *prev */
         
-	asm("   movpsl -(%%sp)
-		pushab 1f
-		mtpr %2, %3	/* Raise IPL to 31 */	
-		svpctx          /* Causes switch to interrupt stack */
-		mtpr %0, %1	/* Load pcbb into PR_PCCB */
-		ldpctx		/* Loads registers and switches back to
-				   kernel stack.  Also leaves PC/PSL of
-				   new process on kernel stack for an
-				   immediate REI */
-		rei
-	     1:				
-		ret             /* return now before anything munges R0 */ "
-                : /* no outputs */
+	asm(	"\t"
+		"movpsl -(%%sp)\n\t"
+		"pushab 1f\n\t"
+		"mtpr %2, %3	/* Raise IPL to 31 */\n\t"
+		"svpctx		/* Causes switch to interrupt stack */\n\t"
+		"mtpr %0, %1	/* Load pcbb into PR_PCCB */\n\t"
+		"ldpctx		/* Loads registers and switches back to\n\t"
+		"		   kernel stack.  Also leaves PC/PSL of\n\t"
+		"		   new process on kernel stack for an\n\t"
+		"		   immediate REI */\n\t"
+		"rei\n"
+		"1:\n\t"
+		"ret		/* return now before anything munges R0 */\n"
+		: /* no outputs */
 		: "r"(pcbb), "g"(PR_PCBB),
-		  "g"(31), "g"(PR_IPL)
+		"g"(31), "g"(PR_IPL)
 		/* no clobbers */
-	    );
+	);
 
 	/* Never get to here because of the RET instruction above */
 	return NULL;
