@@ -1,2 +1,2 @@
-#warning Temporary <asm/suspend.h> - remove this file in 2.5.19
+#error Temporary <asm/suspend.h> - nothing should be including this file
 
