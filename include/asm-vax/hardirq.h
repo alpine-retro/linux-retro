@@ -47,10 +47,4 @@ typedef struct {
 # error HARDIRQ_BITS is too low!
 #endif
 
-#define irq_enter()	(preempt_count() += HARDIRQ_OFFSET)
-
-
-/* FIXME: implement irq_exit() properly when we do CONFIG_PREEMPT */
-#define irq_exit()	(preempt_count() -= HARDIRQ_OFFSET)
-
 #endif /* _ASM_VAX_HARDIRQ_H */
