@@ -1,5 +1,5 @@
 /*
- * Boot-time CPU identification - required virtual memory to be
+ * Boot-time CPU identification - requires virtual memory to be
  * turned off (MAPEN=0).
  *
  * $Id$
