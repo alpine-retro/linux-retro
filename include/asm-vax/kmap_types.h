@@ -15,7 +15,7 @@ enum km_type {
 	KM_IRQ1,
 	KM_SOFTIRQ0,
 	KM_SOFTIRQ1,
-	KM_TYPE_NR
+	KM_TYPE_NR,
 };
 
-#endif
+#endif /* _VAX_KMAP_TYPES_H */
