@@ -118,7 +118,6 @@ CONFIG_BINFMT_ELF=y
 #
 # CONFIG_QBUS is not set
 CONFIG_VSBUS=y
-# CONFIG_VAX_4000HC is not set
 
 #
 # Block devices
