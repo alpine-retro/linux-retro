@@ -2,9 +2,9 @@
 #define	_MTPR_H_
 
 /*
- * VAX/Linux mtpr.h
- * vax private registers
- * thanks to netbsd for the unknown registers
+ * VAX/Linux mtpr.h: VAX Processor Registers
+ *
+ * Thanks to NetBSD for the unknown registers
  */
 
 #define PR_KSP     0 /* Kernel Stack Pointer */
@@ -62,7 +62,7 @@
 #define PR_TBIS   58 /* Trans. Buf. Invalidate Single */
 #define PR_TBDATA 59 /* Translation Buffer Data */
 #define PR_MBRK   60 /* Microprogram Break */
-#define PR_PMR    61 /* Performance Monnitor Enable */
+#define PR_PMR    61 /* Performance Monitor Enable */
 #define PR_SID    62 /* System ID Register */
 #define PR_TBCHK  63 /* Translation Buffer Check */
 
@@ -118,27 +118,25 @@
 #define PR_RXCS_INTEN 0x40
 
 
-#define Xmtpr(val,reg)                                   \
-{                                                       \
-        asm __volatile ("mtpr %0,%1"                    \
-                        : /* No output */               \
-                        : "g" (val), "g" (reg));        \
+#define Xmtpr(val,reg)			\
+{					\
+        asm __volatile (		\
+		"mtpr %0,%1"		\
+		: /* No output */	\
+		: "g"(val), "g"(reg));	\
 }
 
-
-#define Xmfpr(reg)                                       \
-({                                                      \
-        register int val;                               \
-        asm __volatile ("mfpr %1,%0"                    \
-                        : "=g" (val)                    \
-                        : "g" (reg));                   \
-        val;                                            \
+#define Xmfpr(reg)			\
+({					\
+	register int val;		\
+	asm __volatile (		\
+		"mfpr %1,%0"		\
+		: "=g"(val)		\
+		: "g" (reg));		\
+	val;				\
 })
 
-/* FIXME: temporary till I figure out the best way of sorting this */
-#define __mtpr(a,b) 	 Xmtpr((a),(b))
-#define __mfpr(a) 	 Xmfpr((a))
-
-
+#define __mtpr(a,b)	Xmtpr((a),(b))
+#define __mfpr(a)	Xmfpr((a))
 
 #endif /* _MTPR_H_ */
