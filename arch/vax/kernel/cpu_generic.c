@@ -166,6 +166,7 @@ void init_dz11_console(unsigned long dz11_phys_addr, unsigned int line)
 		return;
 
 	dz11_addr = ioremap(dz11_phys_addr, sizeof(*dz11_addr));
+	dz11_line = line;
 }
 #endif /* CONFIG_DZ */
 
