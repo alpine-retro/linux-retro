@@ -54,6 +54,7 @@ extern struct vax_mv mv_ka42;		/* All others may be available, or not */
 extern struct vax_mv mv_ka43;
 extern struct vax_mv mv_ka46;
 extern struct vax_mv mv_ka48;
+extern struct vax_mv mv_ka49;
 extern struct vax_mv mv_ka55;
 extern struct vax_mv mv_ka410;
 extern struct vax_mv mv_ka630;
@@ -62,6 +63,26 @@ extern struct vax_mv mv_ka650;
 extern struct vax_mv mv_ka660;
 extern struct vax_mv mv_vxt;
 
+#undef USE_NEW_VECTORS
+#ifdef USE_NEW_VECTORS
+/*
+ * This defines a match for a machine vector and a macro to install
+ * such a match structure.
+ */
+struct machvec_match {
+	struct vax_mv *mv;
+	unsigned long sid_mask;
+	unsigned long sid_match;
+	unsigned long sidex_addr;
+	unsigned long sidex_mask;
+	unsigned long sidex_match;
+};
+
+#define SET_VECTOR(vec)						\
+	static struct machvec_match __init_vecmatch_##vec	\
+	__attribute_used__					\
+	__attribute__((__section__(".vax.vecmatch"))) = &(vec)
+#endif /* USE_NEW_VECTORS */
 
 
 /*
