@@ -14,7 +14,7 @@
 #include <asm/bus/vsbus.h>
 
 #include "../../scsi/scsi.h"
-#include "../../scsi/hosts.h"
+#include <scsi/scsi_host.h>
 
 /* See NCR5380.c for the options that can be set */
 #define AUTOSENSE
