@@ -69,6 +69,7 @@ extern struct vax_mv *mv;		/* Points to the applicable MV */
 extern struct vax_mv mv_ka42;		/* All others may be available, or not */
 extern struct vax_mv mv_ka43;
 extern struct vax_mv mv_ka46;
+extern struct vax_mv mv_ka48;
 extern struct vax_mv mv_ka55;
 extern struct vax_mv mv_ka410;
 extern struct vax_mv mv_ka630;
@@ -104,7 +105,7 @@ extern void dz_serial_console_init(void);
  */
 static inline int is_ka43(void) {
 #ifdef CONFIG_CPU_KA42
-	return (mv == &mv_ka43);
+	return mv == &mv_ka43;
 #else
 	return 0;
 #endif
@@ -112,7 +113,7 @@ static inline int is_ka43(void) {
 
 static inline int is_ka46(void) {
 #ifdef CONFIG_CPU_KA46
-	return (mv == &mv_ka46);
+	return mv == &mv_ka46;
 #else
 	return 0;
 #endif
@@ -120,11 +121,18 @@ static inline int is_ka46(void) {
 
 static inline int is_ka55(void) {
 #ifdef CONFIG_CPU_KA55
-	return (mv == &mv_ka55);
+	return mv == &mv_ka55;
 #else
 	return 0;
 #endif
 }
+
+static inline int is_ka48(void) {
+#ifdef CONFIG_CPU_KA48
+	return mv == &mv_ka48;
+#else
+	return 0;
+#endif
 #endif /* !__ASSEMBLY__ */
 
 #endif /* __VAX_MV_H_ */
