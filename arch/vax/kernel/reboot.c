@@ -58,7 +58,8 @@ void machine_power_off(void)
 		/* wait */;
 }
 
-/* This is called directly, from entry.S 
+/*
+ * This is called directly, from entry.S 
  * It checks for a cpu specific machine check handler and hands over to it. 
  * Otherwise it will just halt, as there is no way to recover without a 
  * sensible cpu specific routine 
@@ -70,7 +71,7 @@ void machine_check(void *stkframe)
 	    show_cpu_regs();
             machine_halt();	 
 	}
+
 	mv->mcheck(stkframe);
 }
-
 
