@@ -283,7 +283,7 @@ void vaxpanic(char *reason)
 {
    if (reason) printk(KERN_CRIT "panic: %s\n",reason);
    
-   printk(KERN_CRIT "\nStack dump ------------\n"); 
+   printk(KERN_CRIT "\nStack dump\n"); 
    hex_dump((void *)__mfpr(PR_KSP), 256);
    show_stack (current, NULL);
    dump_cur_regs(1); /* us and parent */ 
