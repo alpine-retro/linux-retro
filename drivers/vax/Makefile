@@ -5,4 +5,5 @@
 obj-y += bus/
 obj-y += char/
 obj-y += net/
+obj-y += serial/
 
