@@ -17,7 +17,7 @@
 #include "../../scsi/hosts.h"
 
 /* See NCR5380.c for the options that can be set */
-#undef AUTOSENSE
+#define AUTOSENSE
 
 #define NCR5380_implementation_fields \
 	unsigned volatile char *base
@@ -62,10 +62,10 @@ static Scsi_Host_Template vax_5380_template = {
 	.eh_bus_reset_handler		= NCR5380_bus_reset,
 	.eh_device_reset_handler	= NCR5380_device_reset,
 	.eh_host_reset_handler		= NCR5380_host_reset,
-	.can_queue			= 1,
+	.can_queue			= 32,
 	.this_id			= 6,
 	.sg_tablesize			= SG_ALL,
-	.cmd_per_lun			= 1,
+	.cmd_per_lun			= 2,
 	.use_clustering			= DISABLE_CLUSTERING,
 	.proc_name			= "vax-5380",
 	.proc_info			= NCR5380_proc_info,
