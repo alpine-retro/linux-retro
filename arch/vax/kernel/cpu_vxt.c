@@ -46,6 +46,7 @@ struct vax_mv mv_vxt = {
 	.post_vm_getchar = vxt2694_getchar,
 	.cpu_type_str = vxt_cpu_type_str,
 	.clock_init = generic_clock_init,
+	.keep_early_console = 1,
 };
 
 static struct cpu_match __CPU_MATCH cpu_vxt = {
