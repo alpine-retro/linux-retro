@@ -262,6 +262,7 @@ void start_thread(struct pt_regs *regs, unsigned long new_pc, unsigned long new_
   regs->pc = new_pc;
   regs->sp = new_sp;
   regs->ap = new_sp;
+  regs->fp = new_sp;
   regs->psl.prevmode = PSL_MODE_USER;
   regs->psl.accmode = PSL_MODE_USER;
   /* write the sp into the user stack pointer register */
