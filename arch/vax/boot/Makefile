@@ -5,8 +5,6 @@
 # DON'T put your own dependencies here
 # unless it's something special (ie not a .c file).
 
-O_TARGET := boot.o
-
 obj-y   := head.o lib.o hexdump.o mmstart.o cpu_sel.o startup.o 
 
 include $(TOPDIR)/Rules.make
