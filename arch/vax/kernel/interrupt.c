@@ -33,7 +33,7 @@ int do_signal(sigset_t *oldset, struct pt_regs *regs); /* signal.c */
 
 unsigned char __attribute__((__aligned__(PAGE_SIZE))) interrupt_stack[NR_CPUS][INT_STACK_SIZE];
 
-union scb_and_device_vectors __attribute((__aligned__(PAGE_SIZE))) scb;
+union scb_and_device_vectors __attribute__((__aligned__(PAGE_SIZE))) scb;
 
 /* Statically-defined pool of irqvector structures.  This will go once
    we have a working kmalloc()/kfree().
@@ -593,7 +593,6 @@ static int hook_scb_vector(unsigned int vec_num, struct irqvector *vec,
 	save_and_cli(flags);
 
 	if (!scb_vec_free(vec_num)) {
-
 		restore_flags(flags);
 		printk("hook_scb_vector: SCB vector %04x (%p) already in use\n", 
 			vec_num, SCB_VECTOR(vec_num));
