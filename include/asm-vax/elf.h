@@ -44,7 +44,7 @@ typedef elf_fpreg_t elf_fpregset_t[2];
    Alpha uses this as an atexit flag too, and so shall we. 
 
  */
-#define ELF_PLAT_INIT(_r) 	_r->r0 = 0
+#define ELF_PLAT_INIT(_r, load_addr) 	_r->r0 = 0
 
 
 #define USE_ELF_CORE_DUMP
