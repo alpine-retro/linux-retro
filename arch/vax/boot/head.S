@@ -68,8 +68,8 @@ codestart:
 	addl2 %r8, MV_PRE_VM_GETCHAR(%r10)
 	addl2 %r8, MV_CPU_TYPE_STR(%r10)
 
-	# pre_vm_init is called after we relocate
-	subl2 $PAGE_OFFSET, MV_PRE_VM_INIT(%r10)
+	calls $0, boot_crlf
+	calls $0, boot_crlf
 
 	# print the cpu type
 	calls $0, boot_print_cpu_id
@@ -168,7 +168,11 @@ reloc:
 	movl boot_r11, %r11
 	movc3 $RPB_SIZE, (%r11), boot_rpb
 	movl mv, %r10
+	tstl MV_PRE_VM_INIT(%r10)
+	beql no_pre_vm_init
+	subl2 $PAGE_OFFSET, MV_PRE_VM_INIT(%r10)
 	calls $0, *MV_PRE_VM_INIT(%r10)
+no_pre_vm_init:
 
 	# set up the system page table for all of physical memory.
 	# for the i386, the first page only is setup. For us, as the
