@@ -96,11 +96,15 @@ extern int ka46_48_49_prom_getchar(void);
 extern void ka4x_prom_putchar(int c);
 extern int ka4x_prom_getchar(void);
 
+extern void vxt2694_putchar (int c);
+extern int vxt2694_getchar (void);
+
 /* Helper functions to get serial console working. */
 extern void dz11_putchar(int c);
 extern int dz11_getchar(void);
 extern void init_dz11_console(unsigned long dz11_phys_addr, unsigned int line);
 extern void dz_serial_console_init(void);
+extern void init_vxt2694_console (unsigned long phys_addr);
 
 /*
  * FIXME: These should be removed eventually after there's no more code
