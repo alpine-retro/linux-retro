@@ -77,9 +77,9 @@ sys_rt_sigsuspend(struct pt_regs *regs,sigset_t *unewset, size_t sigsetsize)
 {
 	sigset_t saveset, newset;
 
+	printk("sys_rt_sigsuspend called but may not work\n");
+
 	/* XXX: Don't preclude handling different sized sigset_t's.  */
-   	machine_halt();
-   
 	if (sigsetsize != sizeof(sigset_t))
 		return -EINVAL;
 
@@ -244,13 +244,12 @@ asmlinkage int sys_rt_sigreturn(struct pt_regs *regs)
 	sigset_t set;
 	stack_t st;
 
+	printk("sys_rt_sigreturn called but may not work\n");
         /*
          * Since we stacked the signal on a dword boundary,
          * then frame should be dword aligned here.  If it's
          * not, then the user is trying to mess with us.
          */
-      	machine_halt();
-
         if (((long)frame) & 3)
                 goto badframe;
 
