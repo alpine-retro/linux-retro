@@ -19,13 +19,14 @@ int iospace_probeb(void *virt_addr)
 
 	local_irq_save(flags);
 
-	__asm__ ("	movl %2, %%r1		\n
-			movab probeb_resume, %1	\n
-			tstb (%%r1)		\n
-			brb probeb_good		\n
-		probeb_resume:			\n
-			clrl %0			\n
-		probeb_good:			"
+	__asm__ (	"\t"
+			"movl %2, %%r1\n\t"
+			"movab probeb_resume, %1\n\t"
+			"tstb (%%r1)\n\t"
+			"brb probeb_good\n"
+			"probeb_resume:\n\t"
+			"clrl %0\n"
+			"probeb_good:\n"
 		: "=g" (valid),
 		  "=g" (probe_resume_addr)
 		: "g" (virt_addr),
