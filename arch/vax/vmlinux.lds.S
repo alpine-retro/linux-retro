@@ -46,6 +46,12 @@ SECTIONS
   __ksymtab : { *(__ksymtab) }
   __stop___ksymtab = .;
 
+  __gpl_ksymtab : {               /* Kernel symbol table: GPL-only */
+	__start___gpl_ksymtab = .;
+	*(__gpl_ksymtab)
+	__stop___gpl_ksymtab = .;
+  }
+
   /* writeable */
   .data : {			/* Data */
 	*(.data)
