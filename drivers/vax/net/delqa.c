@@ -40,7 +40,9 @@
 #define DELQA_DEBUG_DESC  0
 #define DELQA_DEBUG_PKT   0
 
-#define DELQA_BASE 0x20001920
+/* Where does the DELQA traditionally live on the bus? */
+#define DELQA_CSR_BUS_ADDR 0774440
+
 #define DELQA_QBUS_VECTOR 4
 
 /* FIXME: Are these numbers OK?  These are what NetBSD uses. */
@@ -868,7 +870,7 @@ static int delqa_probe(struct qbus_device *qbus_dev)
 	int status = 0;
 
 	switch (QBUS_OCTAL_CSR(qbus_dev->csr)) {
-		case 0774440:
+		case DELQA_CSR_BUS_ADDR:
 			/* This could be a DELQA */
 			break;
 		default:
@@ -885,7 +887,7 @@ static int delqa_probe(struct qbus_device *qbus_dev)
 
 	spin_lock_init(&priv->lock);
 
-	priv->base = ioremap(DELQA_BASE, 16);
+	priv->base = qbus_ioremap(qbus_dev->csr, 16);
 	if (priv->base == NULL) {
 		status = -ENOMEM;
 		goto cleanup0;
