@@ -126,6 +126,7 @@ void hex_dump(void *addr, unsigned int bytes)
 	}
 }
 
+#if 0
 /* FIXME: new as of 2.4.15. Not 100% sure what this is supposed to do, 
  * but I suspect its the equivalent of our dump_stack() routine, on 
  * an arbitrary task's kernel stack */
@@ -135,6 +136,12 @@ void show_trace_task(struct task_struct * tsk)
         ksp = tsk->thread.pcb.ksp;
         hex_dump((void *)ksp, 256);
         return;
+}
+#endif
+
+void show_stack(struct task_struct *task, unsigned long *sp)
+{
+	printk("show_stack: FIXME - implement this\n");
 }
 
 void dump_stack(void)
