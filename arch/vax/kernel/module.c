@@ -1,7 +1,7 @@
 /*
  * Kernel module help for VAX.
  * Copyright (C) 2001 Rusty Russell.
- * Copyright (C) 2003 Jan-Benedict Glaw <jbglaw@lug-owl.de>
+ * Copyright (C) 2003-2004 Jan-Benedict Glaw <jbglaw@lug-owl.de>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -25,8 +25,9 @@
 #include <linux/string.h>
 #include <linux/kernel.h>
 
-#if 1
-#define DEBUGP printk
+#define DEBUG_VAX_MODULE_LOADER
+#ifdef DEBUG_VAX_MODULE_LOADER
+#define DEBUGP(fmt...) printk(fmt)
 #else
 #define DEBUGP(fmt...)
 #endif
