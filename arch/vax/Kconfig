@@ -117,7 +117,7 @@ source "init/Kconfig"
 #
 source "drivers/input/Kconfig"
 #
-# source "drivers/char/Kconfig"
+source "drivers/char/Kconfig"
 #
 source "drivers/video/Kconfig"
 
