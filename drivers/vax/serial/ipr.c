@@ -123,7 +123,7 @@ static irqreturn_t iprcons_rx_interrupt(int irq, void *dev, struct pt_regs *regs
         return IRQ_HANDLED;
 }
 
-static inline void iprcons_tx_char(char c)
+static inline void iprcons_tx_char(unsigned int c)
 {
 	__mtpr(c, PR_TXDB);
 }
@@ -359,11 +359,10 @@ static struct uart_port iprcons_port = {
 
 #ifdef CONFIG_SERIAL_CONSOLE
 
-static void iprcons_console_write(struct console *co, const char *s, unsigned int count)
+static void iprcons_console_write(struct console *co, const char *p, unsigned int count)
 {
 	unsigned int old_inten_rx;
 	unsigned int old_inten_tx;
-	int i;
 
 	/*
 	 *	First save the interrupt enable flag, then disable interrupts
@@ -378,14 +377,18 @@ static void iprcons_console_write(struct console *co, const char *s, unsigned in
 	/*
 	 *	Now, do each character
 	 */
-	for (i = 0; i < count; i++) {
+	while (count--) {
+
+		/* Ensure bits 31..8 are all 0 */
+		unsigned int c = *p++;
+
 		while ((__mfpr(PR_TXCS) & PR_TXCS_RDY) == 0) {
 			/* Busy wait */
 		}
 
-		__mtpr(s[i], PR_TXDB)
+		__mtpr(c, PR_TXDB)
 
-		if (s[i] == '\n') {
+		if (c == '\n') {
 			while ((__mfpr(PR_TXCS) & PR_TXCS_RDY) == 0) {
 				/* Busy wait */
 			}
@@ -407,10 +410,11 @@ static void iprcons_console_write(struct console *co, const char *s, unsigned in
 
 
 static struct console iprcons_console = {
-	.name		= "tty",
+	.name		= "VAXcons",
 	.write		= iprcons_console_write,
 	.device		= uart_console_device,
 	.flags		= CON_PRINTBUFFER,
+	.index		= -1,
 };
 
 static int __init iprcons_console_init(void)
