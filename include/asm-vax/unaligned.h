@@ -17,4 +17,4 @@
      memcpy((ptr), &__tmp, sizeof(*(ptr)));		\
      (void)0; })
 
-#endif /* _ASM_GENERIC_UNALIGNED_H */
+#endif /* _ASM_VAX_UNALIGNED_H_ */
