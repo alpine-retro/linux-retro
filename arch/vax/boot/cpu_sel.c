@@ -1,24 +1,23 @@
-/* 
-   Boot-time CPU identification - required virtual memory to be
-   turned off (MAPEN=0).
-
-   $Id$
-*/
+/*
+ * Boot-time CPU identification - required virtual memory to be
+ * turned off (MAPEN=0).
+ *
+ * $Id$
+ */
 
 #include <asm/mtpr.h>     /* Processor register definitions */
 #include <asm/mv.h>       /* machine vector definitions */
 #include <asm/system.h>   /* for HALT */
 #include <asm/vaxcpu.h>   /* CPU type definitions */
 
+
 struct vax_mv *idcpu_uvax2(unsigned int sid)
 {
 	unsigned int subtype;
 
-	/* Extract subtype from SID */
 	subtype = (sid & UVAX2_SID_SUBTYPE_MASK) >> UVAX2_SID_SUBTYPE_SHIFT;
 
 	switch (subtype) {
-
 #ifdef CONFIG_CPU_KA630
 		case UVAX2_SID_SUBTYPE_KA630:
 		case UVAX2_SID_SUBTYPE_CHARON:
@@ -31,11 +30,14 @@ struct vax_mv *idcpu_uvax2(unsigned int sid)
 #endif
 
 		default:
-			/* Unsupported MicroVAX II CPU - Type E/I PR$_SID
-			   at console to get SID value and report to 
-			   linux-vax@mithra.physics.montana.edu */
+			/*
+			 * Unsupported MicroVAX II CPU - Type E/I PR$_SID
+			 * at console to get SID value and report to
+			 * <linux-vax@mithra.physics.montana.edu>.
+			 */
 			HALT;
 	}
+
 	return NULL;
 }
 
@@ -45,11 +47,12 @@ struct vax_mv *idcpu_cvax_qbus(unsigned int sidex)
 
 	subtype = (sidex & CVAX_Q22_SUBTYPE_MASK) >> CVAX_Q22_SUBTYPE_SHIFT;
 
-	/* There are 3 different Q22 CVAX implementations, we only support 
-	   the KA650 and KA655 at the moment.  The KA640 should be fairly
-	   similar, since all three have the same firmware.  */
+	/*
+	 * There are 3 different Q22 CVAX implementations, we only support
+	 * the KA650 and KA655 at the moment.  The KA640 should be fairly
+	 * similar, since all three have the same firmware.
+	 */
 	switch (subtype) {
-
 #ifdef CONFIG_CPU_KA650
 		case CVAX_Q22_SUBTYPE_KA650:
 		case CVAX_Q22_SUBTYPE_KA655:
@@ -62,19 +65,24 @@ struct vax_mv *idcpu_cvax_qbus(unsigned int sidex)
 #endif
 
 		default:
-			/* Unsupported QBUS CVAX CPU - Type E/P/L 20040004 
-			   at console to get SIDEX value and report to 
-			   linux-vax@mithra.physics.montana.edu */
+			/*
+			 * Unsupported QBUS CVAX CPU - Type E/P/L 20040004
+			 * at console to get SIDEX value and report to
+			 * <linux-vax@mithra.physics.montana.edu>.
+			 */
 			HALT;
 	}
+
 	return NULL;
 }
 
 struct vax_mv *idcpu_cvax_vs3100(unsigned int sidex)
 {
-	/* We don't know how to interpret the SIDEX in this case, but the
-	   only CPU we know of that will match this far is the KA42 (as
-	   used in VS3100/m38) */
+	/*
+	 * We don't know how to interpret the SIDEX in this case, but the
+	 * only CPU we know of that will match this far is the KA42 (as
+	 * used in VS3100/m38)
+	 */
 
 #ifdef CONFIG_CPU_KA42
 	return &mv_ka42;
@@ -90,7 +98,6 @@ struct vax_mv *idcpu_cvax(void)
 	unsigned int type;
 
 	sidex = *(long *)CVAX_SIDEX_ADDR;
-
 	type = (sidex & CVAX_SIDEX_TYPE_MASK) >> CVAX_SIDEX_TYPE_SHIFT;
 
 	switch (type) {
@@ -101,11 +108,14 @@ struct vax_mv *idcpu_cvax(void)
 			return idcpu_cvax_vs3100(sidex);
 
 		default:
-			/* Unsupported CVAX CPU - Type E/P/L 20040004 at
-			   console to get SIDEX value and report to 
-			   linux-vax@mithra.physics.montana.edu */
+			/*
+			 * Unsupported CVAX CPU - Type E/P/L 20040004 at
+			 * console to get SIDEX value and report to
+			 * <linux-vax@mithra.physics.montana.edu>.
+			 */
 			HALT;
 	}
+
 	return NULL;
 }
 
@@ -123,11 +133,14 @@ struct vax_mv *idcpu_soc_qbus(unsigned int sidex)
 #endif
 
 		default:
-			/* Unsupported QBUS SOC CPU - Type E/P/L 20040004 
-			   at console to get SIDEX value and report to 
-			   linux-vax@mithra.physics.montana.edu */
+			/*
+			 * Unsupported QBUS SOC CPU - Type E/P/L 20040004
+			 * at console to get SIDEX value and report to
+			 * <linux-vax@mithra.physics.montana.edu>.
+			 */
 			HALT;
 	}
+
 	return NULL;
 }
 
@@ -137,7 +150,6 @@ struct vax_mv *idcpu_soc(void)
 	unsigned int type;
 
 	sidex = *(long *)SOC_SIDEX_ADDR;
-
 	type = (sidex & SOC_SIDEX_TYPE_MASK) >> SOC_SIDEX_TYPE_SHIFT;
 
 	switch (type) {
@@ -150,19 +162,24 @@ struct vax_mv *idcpu_soc(void)
 #endif
 
 		default:
-			/* Unsupported SOC CPU - Type E/P/L 20040004 at
-			   console to get SIDEX value and report to 
-			   linux-vax@mithra.physics.montana.edu */
+			/*
+			 * Unsupported SOC CPU - Type E/P/L 20040004 at
+			 * console to get SIDEX value and report to
+			 * <linux-vax@mithra.physics.montana.edu>.
+			 */
 			HALT;
 	}
+
 	return NULL;
 }
 
 struct vax_mv *idcpu_rigel(void)
 {
-	/* We don't know how to interpret the SIDEX in this case, but the
-	   only CPU we know of that will match this far is the KA43 (as
-	   used in VS3100/m76) */
+	/*
+	 * We don't know how to interpret the SIDEX in this case, but the
+	 * only CPU we know of that will match this far is the KA43 (as
+	 * used in VS3100/m76).
+	 */
 
 #ifdef CONFIG_CPU_KA43
 	return &mv_ka43;
@@ -174,9 +191,11 @@ struct vax_mv *idcpu_rigel(void)
 
 struct vax_mv *idcpu_mariah(void)
 {
-	/* We don't know how to interpret the SIDEX in this case, but the
-	   only CPU we know of that will match this far is the KA46 (as
-	   used in VS4000/m60) */
+	/*
+	 * We don't know how to interpret the SIDEX in this case, but the
+	 * only CPU we know of that will match this far is the KA46 (as
+	 * used in VS4000/m60).
+	 */
 
 #ifdef CONFIG_CPU_KA46
 	return &mv_ka46;
@@ -188,9 +207,11 @@ struct vax_mv *idcpu_mariah(void)
 
 struct vax_mv *idcpu_nvax(void)
 {
-	/* We don't know how to interpret the SIDEX in this case, but the
-	   only CPU we know of that will match this far is the KA55 (as
-	   used in MicroVAX 3100m85) */
+	/*
+	 * We don't know how to interpret the SIDEX in this case, but the
+	 * only CPU we know of that will match this far is the KA55 (as
+	 * used in MicroVAX 3100m85).
+	 */
 
 #ifdef CONFIG_CPU_KA55
 	return &mv_ka55;
@@ -205,17 +226,19 @@ struct vax_mv *idcpu(void)
 	unsigned int sid;
 	unsigned int family;
 
-	/* First get SID processor register.  VARM says all CPUs must 
-	   implement this */
-
+	/*
+	 * First get SID processor register. VARM says all CPUs must
+	 * implement this!
+	 */
 	sid = __mfpr(PR_SID);
 
-	/* Cpu family is high byte of SID, remainder is family-specific */
-
+	/*
+	 * CPU family is high byte of SID, remaining subtype
+	 * is family-specific.
+	 */
 	family = (sid & VAX_SID_FAMILY_MASK) >> VAX_SID_FAMILY_SHIFT;
 
 	switch (family) {
-
 		case VAX_CVAX:
 			return idcpu_cvax();
 
@@ -240,11 +263,14 @@ struct vax_mv *idcpu(void)
 		case VAX_8600:
 		case VAX_UVAX1:
 		default:
-			/* Unsupported CPU family - Type E/I PR$_SID at
-			   console to get SID register value and report to 
-			   linux-vax@mithra.physics.montana.edu */
+			/*
+			 * Unsupported CPU family - Type E/I PR$_SID at
+			 * console to get SID register value and report to
+			 * <linux-vax@mithra.physics.montana.edu>.
+			 */
 			HALT;
 	}
+
 	return NULL;
 }
 
