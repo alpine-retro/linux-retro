@@ -43,6 +43,15 @@ config PREEMPT
 
 source "init/Kconfig"
 
+# It's needed for FB console, but if we compile in VT support,
+# it currently Oopses. - 20031010 jbglaw
+#
+# source "drivers/input/Kconfig"
+#
+# source "drivers/char/Kconfig"
+#
+# source "drivers/video/Kconfig"
+
 source "fs/Kconfig.binfmt"
 
 menu "VAX Bus support"
