@@ -779,13 +779,11 @@ int register_excep_handler(unsigned int vec_num, char *exception_name,
 
 int show_interrupts(struct seq_file *p, void *v)
 {
-	int i;
+	int i = *(loff_t *) v;
 	struct irqvector *vector;
 	unsigned char *inside_vec;
 	
-	for (i = 0; i < NR_IRQS; i++) {
-		if (scb_vec_free (i))
-			continue;
+	if ((i < NR_IRQS) && !scb_vec_free (i)) {
 
 		inside_vec = SCB_VECTOR (i);
 		/*
