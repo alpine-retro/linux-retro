@@ -44,5 +44,7 @@ int qbus_request_irq(unsigned int qbus_vector,
 	const char * devname,
 	void *dev_id);
 
+void *qbus_ioremap(unsigned int bus_addr, unsigned int size);
+
 #endif /* __VAX_BUS_QBUS_H */
 
