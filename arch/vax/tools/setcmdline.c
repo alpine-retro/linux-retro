@@ -51,7 +51,7 @@ int main (int argc, char *argv[])
       strncpy(buffer,argv[2],(COMMAND_LINE_SIZE-1));
       lseek(kern_fd,COMMAND_LINE_OFFSET,SEEK_SET);
    
-      printf("\n\nSetting kernel command line to:\n\t%s\n\n",buffer);
+/*      printf("\n\nSetting kernel command line to:\n\t%s\n\n",buffer); */
       write(kern_fd,buffer,strlen(buffer));
       write(kern_fd,"\0",1);
    } else {
