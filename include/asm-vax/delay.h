@@ -1,11 +1,9 @@
 #ifndef _VAX_DELAY_H
 #define _VAX_DELAY_H
 
-
 #include <asm/param.h> /* for HZ */
 
 extern unsigned long loops_per_sec;
-
 
 /*
  * Copyright (C) 1993 Linus Torvalds
@@ -14,11 +12,13 @@ extern unsigned long loops_per_sec;
  * VAX port Copyright 1998 atp.
  */
 
-/* well, if you have CISC instructions lying around, might as well use them*/
 extern __inline__ void
 __delay(unsigned long loops)
 {
-       __asm__ __volatile__("1:\tsobgtr %0, 1b\n" : "=r" (loops) : "0" (loops));
+	__asm__ __volatile__(
+	"1:	sobgtr %0, 1b	\n"
+	: "=r"(loops)
+	: "0"(loops));
 }
 
 /*
@@ -40,13 +40,15 @@ __udelay(unsigned long usecs, unsigned long lpj)
 	} prod;
 
 	usecs *= 0x000010c6UL * HZ;          /* (2**32 / 1000000) * HZ */
-	__asm__("emul %1,%2,$0,%0"
-		:"=g" (prod)
-		:"g" (usecs),"g" (lpj));
+
+	__asm__(
+	"	emul %1, %2, $0, %0	\n"
+	: "=g"(prod)
+	: "g"(usecs), "g"(lpj));
+
 	__delay(prod.hi);
 }
 
-#define udelay(usecs) \
-	__udelay(usecs, loops_per_jiffy)
+#define udelay(usecs)	__udelay(usecs, loops_per_jiffy)
 
 #endif /* _VAX_DELAY_H */
