@@ -161,6 +161,11 @@ static struct vax_mv *idcpu_soc(void)
 			return &mv_vxt;
 #endif
 
+#ifdef CONFIG_CPU_KA48
+		case SOC_SIDEX_TYPE_KA48:
+			return &mv_ka48;
+#endif
+
 		default:
 			/*
 			 * Unsupported SOC CPU - Type E/P/L 20040004 at
