@@ -129,20 +129,25 @@ void mem_init(void)
     return;
 }
 
+static void free_reserved_mem(void *start, void *end)
+{
+	void *__start = start;
+	for (; __start < end; __start += PAGE_SIZE) {
+		ClearPageReserved(virt_to_page(__start));
+		set_page_count(virt_to_page(__start), 1);
+		free_page((long)__start);
+		totalram_pages++;
+	}
+}
+
 void free_initmem(void)
 {
-    extern char __init_begin, __init_end;
-    unsigned long addr;
+	extern char __init_begin, __init_end;
 
-    addr = (unsigned long) (&__init_begin);
-    for (; addr < (unsigned long) (&__init_end); addr += PAGE_SIZE) {
-	mem_map[MAP_NR(addr)].flags &= ~(1 << PG_reserved);
-	atomic_set(&mem_map[MAP_NR(addr)].count, 1);
-	kill_page(addr);
-	free_page(addr);
-    }
-    printk("Freeing unused kernel memory: %dk freed\n",
-	   (&__init_end - &__init_begin) >> 10);
+        free_reserved_mem(&__init_begin, &__init_end);
+
+	printk("Freeing unused kernel memory: %dk freed\n",
+		(&__init_end - &__init_begin) >> 10);
 }
 
 void
@@ -164,7 +169,7 @@ show_mem(void)
 		else if (!page_count(mem_map+i))
 			free++;
 		else
-			shared += atomic_read(&mem_map[i].count) - 1;
+			shared += page_count(mem_map + i) - 1;
 	}
 	printk("%ld pages of RAM\n",total);
 	printk("%ld free pages\n",free);
