@@ -44,7 +44,7 @@ struct task_struct *__switch_to(struct task_struct*, struct task_struct*);
  * indicated by comparing RETURN with OLD.
  */
 
-#define cmpxchg(ptr, old, new) ({ \
+#define cmpxchg(ptr, old, new) ({	\
 	unsigned long flags;		\
 	__typeof__(*(ptr)) cur;		\
 	local_irq_save(flags);		\
@@ -57,8 +57,8 @@ struct task_struct *__switch_to(struct task_struct*, struct task_struct*);
 })
 
 /* mb is the alpha instruction to cause serialisation of memory
-   operations. According to a software note in section 5.5.4 of 
-   part I of the alpha arch handbook (p/no ey-l520e-dp) we dont
+   operations. According to a software note in section 5.5.4 of
+   part I of the alpha arch handbook (p/no ey-l520e-dp) we don't
    need to worry about this on the vax */
 
 
@@ -130,27 +130,26 @@ local_irq_enable(void)
 #define xchg(ptr,x) ((__typeof__(*(ptr)))__xchg((unsigned long)(x),(ptr),sizeof(*(ptr))))
 #define tas(ptr) (xchg((ptr),1))
 
-																																																																																																																																																																																																																																																															 
 struct __xchg_dummy { unsigned long a[100]; };
 #define __xg(x) ((struct __xchg_dummy *)(x))
 
 static inline unsigned long __xchg(unsigned long x, volatile void * ptr, int size)
 {
    	unsigned int fred;
-   
+
 	switch (size) {
 		case 1:
 			__asm__("movzbl %2,%0\n\t"
                                 "movb %1,%2"
-                                : "=&r" (fred) 
-                                : "r" (x), "m" (*__xg(ptr)) 
+                                : "=&r" (fred)
+                                : "r" (x), "m" (*__xg(ptr))
                                 : "memory");
 			break;
 		case 2:
 			__asm__("movzwl %2,%0\n\t"
                                 "movw %1,%2"
-                                : "=&r" (fred) 
-                                : "r" (x), "m" (*__xg(ptr)) 
+                                : "=&r" (fred)
+                                : "r" (x), "m" (*__xg(ptr))
                                 : "memory");
 			break;
 		case 4:
@@ -163,9 +162,9 @@ static inline unsigned long __xchg(unsigned long x, volatile void * ptr, int siz
 	}
 	return fred;
 }
-   
 
-#define HALT asm("halt")   
+
+#define HALT asm("halt")
 ATTRIB_NORET void machine_halt(void);
 
 #endif /* notdef __ASSEMBLY__ */
