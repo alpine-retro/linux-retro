@@ -5,7 +5,7 @@
 # DON'T put your own dependencies here
 # unless it's something special (ie not a .c file).
 
-extra-y := vmlinux.lds.s
+extra-y := vmlinux.lds
 
 obj-y   := ptrace.o process.o setup.o regdump.o interrupt.o entry.o time.o \
 		ioprobe.o syscall.o signal.o semaphore.o vax_dev_init.o \
