@@ -40,7 +40,7 @@ struct vax_mv {
         void (*clock_init)(void);	/* Called by time_init() to set up RTC */
         unsigned int *clock_base;	/* Address of clock page for vsbus RTC */
 
-	unsigned int sidex;		/* If not available, it's set to -1 */
+	unsigned int sidex;		/* If not available, it's set to 0 */
 };
 #endif /* !__ASSEMBLY__ */
 
