@@ -35,17 +35,7 @@
 
 struct task_struct;	/* one of the stranger aspects of C forward declarations.. */
 
-
-#define switch_to(prev,next,last)			\
-do {							\
-	if ((prev) == (next)) {                         \
-		(last) = (prev);                        \
-	} else {                                        \
-		(last) = vax_switch_to((prev), (next)); \
-	}                                               \
-} while (0)
-
-extern struct task_struct* vax_switch_to(struct task_struct*, struct task_struct*);
+extern void switch_to(struct task_struct*, struct task_struct*);
 
 /* mb is the alpha instruction to cause serialisation of memory
    operations. According to a software note in section 5.5.4 of 
