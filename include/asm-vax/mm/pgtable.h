@@ -188,9 +188,10 @@ extern unsigned long max_pfn;
 #define kern_addr_valid(addr)   (1)
 
 /*
- * No page table caches to initialise
+ * No page table caches to initialise or prune
  */
 #define pgtable_cache_init()	do { } while (0)
+#define check_pgt_cache()	do { } while (0)
 
 
 #endif
