@@ -24,36 +24,28 @@ void ka42_pre_vm_init(void);
 void ka42_post_vm_init(void);
 const char *ka42_cpu_type_str(void);
 
-struct ka42_machine_vector {
-	struct vax_mv mv;
-	unsigned int sidex;
-};
-
-
 struct ka42_machine_vector mv_ka42 = {
-	{
-		ka42_pre_vm_init,
-		ka42_post_vm_init,
+	ka42_pre_vm_init,
+	ka42_post_vm_init,
 
-		ka4x_prom_putchar,  /* pre_vm_putchar */
-		ka4x_prom_getchar,  /* pre_vm_getchar */
+	ka4x_prom_putchar,  /* pre_vm_putchar */
+	ka4x_prom_getchar,  /* pre_vm_getchar */
 
-		dz11_putchar,  /* post_vm_putchar */
-		dz11_getchar,  /* post_vm_getchar */
+	dz11_putchar,  /* post_vm_putchar */
+	dz11_getchar,  /* post_vm_getchar */
 
-		NULL,          /* console_init() */
+	NULL,          /* console_init() */
 
-                NULL,          /* reboot */
-                NULL,          /* halt */
-	        NULL,	       /* mcheck - machine check */
+	NULL,          /* reboot */
+	NULL,          /* halt */
+        NULL,	       /* mcheck - machine check */
 
-                ka42_init_devices,          /* init_devices */
+	ka42_init_devices,          /* init_devices */
 
-		ka42_cpu_type_str,
-                ka4x_clock_init,   /* dallas rtc init */
-                NULL                  /* clock base */
-	},
-	0	/* System ID Extension from ROM */
+	ka42_cpu_type_str,
+	ka4x_clock_init,   /* dallas rtc init */
+	NULL,                  /* clock base */
+	.sidex = -1,
 };
 
 extern unsigned long dz_serial_console_init(unsigned long, unsigned long);
