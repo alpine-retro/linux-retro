@@ -81,7 +81,9 @@ static void ka46_pre_vm_init(void)
 	ka46_cache_clear();
 	ka46_cache_enable();
 
+#ifndef USE_NEW_VECTORS
 	mv_ka46.sidex = *(unsigned int *)RIGEL_SIDEX_ADDR;
+#endif
 
 	__mtpr(PR_ACCS, 2);	/* Enable floating points */
 }
@@ -136,6 +138,19 @@ struct vax_mv mv_ka46 = {
 	.cpu_type_str = ka46_cpu_type_str,
 	.clock_init = ka4x_clock_init,
 };
+
+#ifdef USE_NEW_VECTORS
+struct machvec_match mvm_ka46 = {
+	.mv = &mv_ka46,
+	.sid_mask = VAX_SID_FAMILY_MASK,
+	.sid_match = VAX_MARIAH << VAX_SID_FAMILY_SHIFT,
+	.sidex_addr = RIGEL_SIDEX_ADDR, /* This is bogus: mariah isn't rigel
+					   and so it should have an own
+					   define! */
+	.sidex_mask = 0x00000000,
+	.sidex_match = 0x00000000,
+};
+#endif /* USE_NEW_VECTORS */
 
 static struct platform_device ka46_vsbus_device = {
 	.name = "ka4x-vsbus"
