@@ -13,6 +13,8 @@
 
 #include <asm/mtpr.h>
 
+/* FIXME: we should really use <asm-generic/pgtable-nopmd.h> */
+#include <asm-generic/4level-fixup.h>
 
 /*  the pagelet stuff */
 #include <asm/mm/pgtable_pagelet.h>
