@@ -341,6 +341,20 @@ static __inline__ unsigned long ffz(unsigned long word)
 	return word;
 }
 
+/**
+ * __ffs - find first bit in word.
+ * @word: The word to search
+ *
+ * Undefined if no bit exists, so code should check against 0 first.
+ */
+static __inline__ unsigned long __ffs(unsigned long word)
+{
+	__asm__("ffs $0, $32, %1 , %0\n"
+		:"=ir" (word)
+		:"ir" (word));
+	return word;
+}
+
 #ifdef __KERNEL__
 /**
  * ffs - find first bit set
