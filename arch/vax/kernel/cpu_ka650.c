@@ -85,15 +85,20 @@ static struct platform_device ka650_cqbic_device = {
 	.name = "cqbic"
 };
 
+static struct platform_device ka650_iprcons_device = {
+	.name = "iprcons"
+};
+
 static int __init ka650_platform_device_init(void)
 {
-	int retval = -ENODEV;
-
-	if (mv == &mv_ka650) {
-		retval = platform_device_register(&ka650_cqbic_device);
+	if (mv != &mv_ka650) {
+		return -ENODEV;
 	}
 
-	return retval;
+	platform_device_register(&ka650_cqbic_device);
+	platform_device_register(&ka650_iprcons_device);
+
+	return 0;
 }
 
 arch_initcall(ka650_platform_device_init);

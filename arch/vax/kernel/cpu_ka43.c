@@ -249,6 +249,10 @@ static struct platform_device ka43_vsbus_device = {
         .name = "ka4x-vsbus"
 };
 
+static struct platform_device ka43_diag_led_device = {
+	.name = "diag_led"
+};
+
 static int __init ka43_platform_device_init(void)
 {
         int retval;
@@ -257,9 +261,13 @@ static int __init ka43_platform_device_init(void)
                 return -ENODEV;
         }
 
+        platform_device_register(&ka43_diag_led_device);
+
         retval = platform_device_register(&ka43_vsbus_device);
         if (!retval) {
+#ifdef CONFIG_VSBUS
                 vsbus_add_fixed_device(&ka43_vsbus_device.dev, "lance", 0x200e0000, 5);
+#endif
         }
 
         return retval;
