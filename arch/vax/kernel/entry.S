@@ -190,6 +190,7 @@ ret_from_syscall:
 	/* Restore R0 and dismiss exception */
 
 	movl (sp)+, r0
+	mtpr $31, $PR_IPL
 	rei
 
 /* irqvec_stray is the generic handler for all exceptions and interrupts

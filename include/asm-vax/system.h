@@ -108,22 +108,12 @@ extern void __switch_to(struct task_struct*, struct task_struct*);
 
    So, instead, we drop IPL to 1 if we're running on the interrupt
    stack, thus making sure that REI will be kept happy. */
-/* since 2.4.6, there is now a local_irq_enable in 
- * the softirq/tasklet code - which is fine, except when we are 
- * interrupted servicing a device interrupt with IPL=0x14 (say).
- * in this case, if we set IPL to 1, we return to the higher IPL
- * and everything dies horribly.  So, we check for is=set, prevmode=K
- * and leave the ipl alone if so.
- */
 
 extern __inline__ void
 local_irq_enable(void)
 {
 	if (__psl.is) {
-	   if (__psl.prevmode != PSL_MODE_KERNEL) {
 		setipl(1);
-	   }
-	   /* else do nothing */
 	} else {
 		setipl(0);
 	}
