@@ -1,5 +1,5 @@
 
-Last updated Oct 6, 2003
+Last updated Oct 30, 2003
 
 GETTING STARTED
 
@@ -9,6 +9,9 @@ To play with this port you need the following:
 2. The kernel sources
 3. A MOP server (mopd)
 4. A VAX with an ethernet card or SCSI interface
+
+Help on obtaining and building user-land binaries can be found in
+Documentation/vax/userland.txt.
 
 Unfortunately, there are a few large downloads involved to get
 up and running...
@@ -55,6 +58,11 @@ cache the login details in your ~/.cvspass file.
    /usr/local/vax-dec-linux and /usr/local/lib/gcc-lib/vax-dec-linux.
 
    This will not touch your current GCC installation.
+
+   Note: If you want to install the toolchain outside /usr/local (for 
+   example, in your home directory), edit toolchain/build-vax.sh and
+   set prefix to something like ~/linux-vax/tools-bin.  You need to 
+   completely rebuild the toolchain if you change the prefix.
 
 2. The kernel sources
 
