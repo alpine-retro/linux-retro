@@ -5,8 +5,20 @@
 #include <fcntl.h>
 #include <string.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
 #define COMMAND_LINE_SIZE 256
 #define COMMAND_LINE_OFFSET 0x204
+
+int called_as(char *str1, char *str2)
+{
+   char *tmp;
+   
+   tmp = strrchr(str1,'/');
+   if (tmp==NULL) tmp=str1; else tmp++;
+//   printf("%s %s, %s\n",str1,str2,tmp);
+   return (!strncmp(tmp,str2,strlen(str2)));
+}
 
 int main (int argc, char *argv[])
 {
@@ -48,16 +60,9 @@ int main (int argc, char *argv[])
       printf("\nKernel command line is:\n\t%s\n",buffer);
    }
    close(kern_fd);
+
+   return 0;
 }
 
-int called_as(char *str1, char *str2)
-{
-   char *tmp;
-   
-   tmp = strrchr(str1,'/');
-   if (tmp==NULL) tmp=str1; else tmp++;
-//   printf("%s %s, %s\n",str1,str2,tmp);
-   return (!strncmp(tmp,str2,strlen(str2)));
-}
    
    
