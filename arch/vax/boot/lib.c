@@ -78,18 +78,53 @@ void * __boot boot_memzero(void *s, size_t count)
 
 void __boot boot_memmove(void *dest, const void *src, size_t count)
 {
-	char *tmp, *s;
+	char *d, *s;
+	int *di;
+	int *si;
 
 	if (dest <= src) {
-		tmp = (char *) dest;
-		s = (char *) src;
-		while (count--)
-			*tmp++ = *s++;
+		si = (int *) src;
+		di = (int *) dest;
+
+		while (count & ~3) {
+			*di++ = *si++;
+			count -= 4;
+		}
+		d = (char *) di;
+		s = (char *) si;
+
+		if (count & 2) {
+			*d++ = *s++;
+			*d++ = *s++;
+			count ++;
+			count ++;
+		}
+
+		if (count & 1) {
+			*d++ = *s++;
+			count ++;
+		}
+
 	} else {
-		tmp = (char *) dest + count;
+		d = (char *) dest + count;
 		s = (char *) src + count;
-		while (count--)
-			*--tmp = *--s;
+
+		if (count & 1) {
+			*--d = *--s;
+			count--;
+		}
+
+		if (count & 2) {
+			*--d = *--s;
+			*--d = *--s;
+			count--;
+			count--;
+		}
+
+		si = (int *) s;
+		di = (int *) d;
+		while (count -= 4)
+			*--di = *--si;
 	}
 }
 
