@@ -29,7 +29,7 @@ struct pgd_cache pgd_free_list;
 /* We don't use the TLB shootdown stuff yet, but we need this to keep 
    the generic TLB shootdown code happy */
 
-struct mmu_gather mmu_gathers[NR_CPUS];
+DEFINE_PER_CPU(struct mmu_gather, mmu_gathers);
 
 /* This is task 0's PGD structure.  Entries 4 and 5 will be filled with
    the system page table base and size by head.S.  The remaining
