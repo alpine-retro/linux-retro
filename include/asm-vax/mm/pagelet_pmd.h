@@ -49,7 +49,12 @@ static inline int pmd_present(pmd_t pmd)	{ return (pmd.pte_page != NULL); }
 /* Implemented in arch/vax/mm/pgalloc.c */
 void pmd_clear(pmd_t *pmd);
 
-/* Find an entry in the second-level page table.. */
+/*
+ * the pmd page can be thought of an array like this: pmd_t[PTRS_PER_PMD]
+ *
+ * this macro returns the index of the entry in the pmd page which would
+ * control the given virtual address
+ */
 #define pmd_index(address)     ((address >> PMD_SHIFT) & (PTRS_PER_PMD-1))
 
 /* Given an PMD entry (which points to a page of PTEs), return the
@@ -58,11 +63,8 @@ void pmd_clear(pmd_t *pmd);
 
 static inline pmd_t * pmd_offset(pgd_t * dir, unsigned long address)
 {
-  /* locate the pmd entry according to address */
-  pmd_t *ptr;
-  ptr = dir->pmd + pmd_index(address);
-//   printk("pmd_offset: pgd %8p, pmd %p, address %8lx, index %8lx, offset %8p\n",dir,dir->pmd,address,pmd_index(address),ptr);
-   return ptr;
+	/* locate the pmd entry according to address */
+	return dir->pmd + pmd_index(address);
 }
 
 
