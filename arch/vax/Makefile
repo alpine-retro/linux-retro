@@ -107,17 +107,11 @@ diskbootx: linkonly
 linkonly: FORCE $(ARCHDIRS) $(TOOLSDIR)
 	@$(call rule_link_vmlinux)
 
-dep:
-
-fastdep:
-
 archclean:
 	rm -f vmlinux.* vmlinux
 	cd $(TOPDIR)/arch/vax ; rm -f *.out TEST.BIN TEST.SYS header.bin
 	cd $(TOOLSDIR) ; rm -f setcmdline showcmdline mkbootblk
 	
 archmrproper:
-
-archdep:
 
 clean:  archclean
