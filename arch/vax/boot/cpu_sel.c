@@ -226,6 +226,49 @@ static struct vax_mv *idcpu_nvax(void)
 #endif
 }
 
+#ifdef USE_NEW_VECTORS
+extern struct machvec_match __init_vecmatch_start, __init_vecmatch_end;
+
+struct vax_mv *
+idcpu (void)
+{
+	unsigned long sid;
+	unsigned long sidex;
+	struct machvec_match *mvm;
+
+	sid = __mfpr (PR_SID);
+
+	for (mvm = &__init_vecmatch_start; mvm < &__init_vecmatch_end; mvm++) {
+		if ((sid & mvm->sid_mask) == mvm->sid_match) {
+			/*
+			 * No sidex known? Accept the vector.
+			 * FIXME: Maybe sort the metch structs to have
+			 * those with "long" masks first, then the loose
+			 * entries with weaker/shorter masks
+			 */
+			if (!mvm->sidex_addr)
+				return mvm->mv;
+
+			/*
+			 * If a SIDEX match was supplied, too, check it!
+			 */
+			sidex = * ((unsigned long *) mvm->sidex_addr);
+			if ((sidex & mvm->sidex_mask) == mvm->sidex_match)
+				return mvm->mv;
+		}
+	}
+
+	/*
+	 * No matching vector found, so you're on your own to get a SID
+	 * and SIDEX value and add it to one of the existing vectors (if
+	 * that works for you) or create an own vector for your machine.
+	 */
+	HALT;
+
+	/* Not reached */
+	return NULL;
+}
+#else
 struct vax_mv *idcpu(void)
 {
 	unsigned int sid;
@@ -278,4 +321,5 @@ struct vax_mv *idcpu(void)
 
 	return NULL;
 }
+#endif
 
