@@ -1,5 +1,5 @@
 
-Last updated Jul 10, 2000
+Last updated Oct 6, 2003
 
 GETTING STARTED
 
@@ -13,44 +13,33 @@ To play with this port you need the following:
 Unfortunately, there are a few large downloads involved to get
 up and running...
 
-1.  The cross-compiler and binutils
+All the sources are in CVS on SourceForge.  For the initial 
+check-out of the sources, you can save some typing by defining
+CVSROOT as follows:
 
-   First download the following:
+    export CVSROOT=:pserver:anonymous@cvs.linux-vax.sf.net:/cvsroot/linux-vax
 
-      From ftp://linux-vax.sourceforge.net/pub/linux-vax/tools/sources/
+You won't need this definition after the initial checkout.  When you
+run a CVS command inside a checked-out tree, CVS gets the info from
+the CVS/Root and CVS/Repository files.
 
-                 binutils-2.9.1.0.25.tar.bz2
-                 egcs-1.1.2.tar.bz2
+Then do 'cvs login' and hit return at the login prompt so that CVS can 
+cache the login details in your ~/.cvspass file.
 
-      From ftp://linux-vax.sourceforge.net/pub/linux-vax/tools/patches/
+1. The cross-compiler and binutils
 
-                 binutils-2.9.1.0.25-20000219.patch.bz2
-                 egcs-1.1.2-20000219.patch.bz2
+   Pull the toolchain from CVS:
 
-      From ftp://linux-vax.sourceforge.net/pub/linux-vax/tools/
+      mkdir ~/linux-vax/src
+      cd ~/linux-vax/src
+      cvs checkout toolchain
 
-                 build-vax.sh
-                 one-tree-vax.sh
+   Then build it:
 
-   Create a new directory to unpack all this stuff in and untar the
-   egcs and binutils tarballs, apply the patches and copy in the shell
-   scripts:
+      cd toolchain
+      ./build-vax.sh
 
-      $ mkdir vax-cross
-      $ cd vax-cross
-      $ tar xvf --use=bzip2 DOWNLOADS/binutils-2.9.1.0.25.tar.bz2
-      $ tar xvf --use=bzip2 DOWNLOADS/egcs-1.1.2.tar.bz2
-      $ cd binutils-2.9.1.0.25.current
-      $ patch -p1 < DOWNLOADS/binutils-2.9.1.0.25-20000219.patch
-      $ cd ../egcs-1.1.2.current
-      $ patch -p1 < DOWNLOADS/egcs-1.1.2-20000219.patch
-      $ cd ..
-      $ cp DOWNLOADS/one-tree-vax.sh DOWNLOADS/build-vax.sh .
-
-   Then create the combined binutils/egcs source tree and build it:
-
-      $ ./one-tree-vax.sh
-      $ ./build-vax.sh
+   All the object files and binaries will go into toolchain/b-vax-dec-linux.
 
    These should complete without errors.  If you get errors, something
    is seriously wrong and you probably won't get a correctly-installed
@@ -71,31 +60,39 @@ up and running...
 
    Grab the sources from CVS:
 
-      $ cvs -d:pserver:anonymous@cvs.linux-vax.sourceforge.net:/cvsroot/linux-vax login 
-          (hit return at the password prompt). 
+      cd ~/linux-vax/src
+      cvs checkout kernel-2.5
 
-      $ cvs -z9 -d:pserver:anonymous@cvs.linux-vax.sourceforge.net:/cvsroot/linux-vax co kernel 
+   We recommend that you use a separate output directory when compiling
+   the kernel.  (It should work with a same-directory compile, but separate
+   output directories are just too useful to ignore them!)
 
-   cd into the kernel dir created by cvs and do
+      cd kernel-2.5
+      mkdir ~/linux-vax/kbuild
 
-      $ make oldconfig
+   Start with one of the default configs (i.e. run one of these commands):
 
-   to create a default .config.  (Don't go playing with the config, please.
-   It will probably just break the compile.)
+      make O=~/linux-vax/kbuild ka650_defconfig
+      make O=~/linux-vax/kbuild ka46_defconfig
+      make O=~/linux-vax/kbuild ka43_defconfig
 
-   Compile a network-bootable image by doing
+   You could of course, have multiple output directories, one for each
+   config.
 
-      $ make mopboot
+   Tweak the config if you want:
 
-   This will generate plenty of compiler and linker warnings, but you should
-   end up with a vmlinux.SYS file sized about 280K.
+      make O=~/linux-vax/kbuild config
 
-   If you are hacking around in arch/vax, you can do a quicker re-compile
-   by doing
+   BTW, as a shorthand, you can define a KBUILD_OUTPUT environment variable
+   rather than type O=... all the time.
 
-      $ make mopbootx
+   Now build the kernel:
 
-   which just rebuilds stuff in arch/vax and re-links the kernel.
+      make O=~/linux-vax/kbuild
+
+   (Note that there is no 'make dep' any more.)
+
+   This will create a MOP-bootable image called vmlinux.SYS
 
    If you have your VAX and Linux machine on the same SCSI chain and 
    you've got a scratch disk handy, you can do
@@ -111,9 +108,10 @@ up and running...
 
 3. A MOP server (mopd)
 
-   Sources at
+   Pull mopd from CVS
 
-      http://www.mssl.ucl.ac.uk/~atp/linux-vax/download/mopd-linux.tar.gz
+      cd ~/linux-vax/src
+      cvs checkout usr/mopd-linux
 
    Compile and install.  Create the directory /tftpboot/mop.  mopd looks
    here, and here only, when searching for boot images.
