@@ -16,6 +16,9 @@
 #include <linux/string.h>
 #include <linux/delay.h>
 #include <linux/seq_file.h>
+#include <linux/major.h>
+#include <linux/kdev_t.h>
+#include <linux/root_dev.h>
 
 #include <asm/rpb.h>
 #include <asm/page.h>
@@ -163,7 +166,7 @@ void __init setup_arch(char **cmdline_p)
 	SET_PAGE_DIR(current, swapper_pg_dir);
 
 	/* No root filesystem yet */
-	ROOT_DEV = NODEV;
+	ROOT_DEV = Root_NFS;
 
         /* Inserted by D.A. - 8 Jun 2001 - THIS IS NECESSARY
             if not correct */
