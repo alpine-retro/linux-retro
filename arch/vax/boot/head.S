@@ -8,6 +8,7 @@
 #      Some of this stuff could be in .init sections and thrown away.
 #
 
+#include <linux/init.h>   /* For __INITDATA */
 #include <asm/mtpr.h>     /* Processor register definitions */
 #include <asm/mv.h>       /* machine vector definitions */
 #include <asm/page.h>     /* get PAGE_OFFSET definition */
@@ -405,7 +406,7 @@ cpu_type:    .int 0x00000000
 prom_sidex:  .int 0x00000000
 	      
 # our dummy pcb	      
-.section .data.init
+__INITDATA
 .globl fake_pcb
 fake_pcb:    .fill 24,4,0x00000000
 
