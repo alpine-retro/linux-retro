@@ -1,6 +1,9 @@
 #ifndef _VAX_CHECKSUM_H
 #define _VAX_CHECKSUM_H
 
+#include <linux/in6.h>
+#include <asm/uaccess.h>
+
 /*
  * computes the checksum of a memory block at buff, length len,
  * and adds in "sum" (32-bit)
@@ -8,89 +11,10 @@
  * returns a 32-bit number suitable for feeding into itself
  * or csum_tcpudp_magic
  *
- * this function must be called with even lengths, except
- * for the last fragment, which may be odd
- *
- * it's best to have buff aligned on a 32-bit boundary
- */
-
-
-#define checksum_Asm     __asm __volatile
-#define checksum_ADDL    checksum_Asm("addl2 (%2)+,%0" : "=r" (sum) : "0" (sum), "r" (w))
-#define checksum_ADWC    checksum_Asm("adwc  (%2)+,%0" : "=r" (sum) : "0" (sum), "r" (w))
-#define checksum_ADDC    checksum_Asm("adwc     $0,%0" : "=r" (sum) : "0" (sum))
-
-
-/*
- *	This is a version of ip_compute_csum() optimized for IP headers,
- *	which always checksum on 4 octet boundaries.
- */
-
-
-static inline unsigned short ip_fast_csum(unsigned char * iph, unsigned int ihl)
-{
- volatile register unsigned char *w;
- register int len = 0;
- register unsigned int sum = 0;
- int i;
- len=ihl;
- w=iph;
-
- 
- for (i=0; i<ihl; i++)
- {
-        checksum_ADDL;
-        checksum_ADDC;
- }
-   
- __asm__("addl2 %1, %0\n"
-         "adwc $0xffff, %0\n" : "=r" (sum)
-   			      : "r" (sum<<16), "0" (sum & 0xffff0000));
- return (~sum)>>16;
-	 
-   
-}
-
-
-/*
- * computes the checksum of the TCP/UDP pseudo-header
- * returns a 16-bit checksum, already complemented
- */
-/*
-  extern unsigned short int csum_tcpudp_magic(unsigned long saddr,
-  unsigned long daddr,
-  unsigned short len,
-  unsigned short proto,
-  unsigned int sum);
-  
-  unsigned int csum_tcpudp_nofold(unsigned long saddr, unsigned long daddr,
-  unsigned short len, unsigned short proto,
-  unsigned int sum)
-*/
-	
-/*
- * computes the checksum of a memory block at buff, length len,
- * and adds in "sum" (32-bit)
- *
- * returns a 32-bit number suitable for feeding into itself
- * or csum_tcpudp_magic
- *
- * this function must be called with even lengths, except
- * for the last fragment, which may be odd
- *
- * it's best to have buff aligned on a 32-bit boundary
+ * this function may be called with any length and any buffer alignment
  */
 extern unsigned int csum_partial(const unsigned char * buff, int len, unsigned int sum);
 
-/*
- * csum_partial as an inline function
- */
-extern inline unsigned int 
-csum_partial_inline(const unsigned char * buff, int len, unsigned int sum)
-{
-	__asm__ __volatile__ ("nop");
-   	return sum;
-}
 
 /*
  * the same as csum_partial, but copies from user space.
@@ -119,6 +43,63 @@ csum_partial_copy_nocheck (const char *src, char *dst, int len, unsigned int sum
 }
 
 
+/*
+ *	This is a version of ip_compute_csum() optimized for IP headers,
+ *	which always checksum on 4 octet boundaries.
+ */
+
+
+/* These are only used here in this function */
+#define checksum_Asm     __asm __volatile
+#define checksum_ADDL    checksum_Asm("addl2 (%2)+,%0" : "=r" (sum) : "0" (sum), "r" (w))
+#define checksum_ADWC    checksum_Asm("adwc  (%2)+,%0" : "=r" (sum) : "0" (sum), "r" (w))
+#define checksum_ADDC    checksum_Asm("adwc     $0,%0" : "=r" (sum) : "0" (sum))
+
+static inline unsigned short ip_fast_csum(unsigned char * iph, unsigned int ihl)
+{
+ volatile register unsigned char *w;
+ register int len = 0;
+ register unsigned int sum = 0;
+ int i;
+ len=ihl;
+ w=iph;
+
+ 
+ for (i=0; i<ihl; i++)
+ {
+        checksum_ADDL;
+        checksum_ADDC;
+ }
+   
+ __asm__("addl2 %1, %0\n"
+         "adwc $0xffff, %0\n" : "=r" (sum)
+   			      : "r" (sum<<16), "0" (sum & 0xffff0000));
+ return (~sum)>>16;
+	 
+   
+}
+
+#undef checksum_Asm
+#undef checksum_ADDL
+#undef checksum_ADWC
+#undef checksum_ADDC
+
+/*
+ * computes the checksum of the TCP/UDP pseudo-header
+ * returns a 16-bit checksum, already complemented
+ */
+/*
+  extern unsigned short int csum_tcpudp_magic(unsigned long saddr,
+  unsigned long daddr,
+  unsigned short len,
+  unsigned short proto,
+  unsigned int sum);
+  
+  unsigned int csum_tcpudp_nofold(unsigned long saddr, unsigned long daddr,
+  unsigned short len, unsigned short proto,
+  unsigned int sum)
+*/
+	
 /*
  *	Fold a partial checksum without adding pseudo headers
  */
