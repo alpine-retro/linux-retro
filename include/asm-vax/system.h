@@ -35,8 +35,8 @@ struct task_struct;	/* one of the stranger aspects of C forward declarations.. *
 
 /* This macro wrapper around switch_to() means that the compiler
    doesn't need to push the unused 3rd argument on the stack */
-extern void __switch_to(struct task_struct*, struct task_struct*);
-#define switch_to(prev, next, last)	__switch_to((prev), (next))
+struct task_struct *__switch_to(struct task_struct*, struct task_struct*);
+#define switch_to(prev, next, last)	(last) = __switch_to((prev), (next))
 
 /*
  * Atomic compare and exchange.  Compare OLD with MEM, if identical,

@@ -31,6 +31,8 @@
    Later we'll probably re-write this in asm.  */
 
 extern unsigned long *sys_call_table[256];
+extern unsigned long first_syscall;
+extern unsigned long last_syscall;
 
 void syscall_handler(struct pt_regs *regs, void *excep_info)
 {
@@ -40,7 +42,7 @@ void syscall_handler(struct pt_regs *regs, void *excep_info)
 
 	chmk_arg = *(unsigned int *)(excep_info);
 
-	if (chmk_arg >= NR_syscalls) {
+	if (chmk_arg >= (&last_syscall - &first_syscall)) {
 		regs->r0 = -ENOSYS;
 		return;
 	}

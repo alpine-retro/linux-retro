@@ -46,13 +46,13 @@ void default_idle(void)
 	/* nothing */
 }
 
-void __switch_to(struct task_struct* prev, struct task_struct* next)
+struct task_struct *__switch_to(struct task_struct* prev, struct task_struct* next)
 {
         unsigned long pcbb; 	/* physical address of new pcb */
 
 #ifdef VAX_PROCESS_DEBUG
-	printk("vax_switch_to: switching %p, pid %d, state %ld -> %p, pid %d, state %ld\n",
-		prev, prev->pid, prev->state, next, next->pid, next->state);
+	printk("vax_switch_to: switching %p, pid %d, state %ld -> %p, pid %d, state %ld, pc %08lx\n",
+		prev, prev->pid, prev->state, next, next->pid, next->state, next->thread.pcb.pc);
 #endif
    
    	/* We should check that __pa((prev)->thread.pcb) == PR_PCBB */
@@ -60,22 +60,34 @@ void __switch_to(struct task_struct* prev, struct task_struct* next)
    	/* Get phys address of next process pcb */
 	pcbb = virt_to_phys(&next->thread.pcb);    
    
+	/* When 'next' starts running, R0 will hold the task pointer
+	   for the process we just switched away from.  This will end
+	   up in R0 at ret_from_fork, for new processes and will be
+	   the return value from this function for existing processes */
+	next->thread.pcb.r0 = (unsigned long) prev;
+
         /* svpctx should deal with writing the stuff into *prev */
         
-	asm("   movpsl -(%%sp)	\n
-		pushab 1f	\n
-		mtpr %3, %4	\n
-		svpctx          \n
-		mtpr %1, %2	\n
-		ldpctx          \n
-		rei		\n
-	     1:			"
+	asm("   movpsl -(%%sp)
+		pushab 1f
+		mtpr %2, %3	/* Raise IPL to 31 */	
+		svpctx          /* Causes switch to interrupt stack */
+		mtpr %0, %1	/* Load pcbb into PR_PCCB */
+		ldpctx		/* Loads registers and switches back to
+				   kernel stack.  Also leaves PC/PSL of
+				   new process on kernel stack for an
+				   immediate REI */
+		rei
+	     1:				
+		ret             /* return now before anything munges R0 */ "
                 : /* no outputs */
-                : "g"(prev),
-		  "r"(pcbb), "g"(PR_PCBB),
+		: "r"(pcbb), "g"(PR_PCBB),
 		  "g"(31), "g"(PR_IPL)
 		/* no clobbers */
 	    );
+
+	/* Never get to here because of the RET instruction above */
+	return NULL;
 }
 
 /* This _must_ match the stack layout in effect at ret_from_syscall
@@ -99,7 +111,7 @@ struct new_thread_stack {
 };
 
 /* Defined in entry.S */
-extern void ret_from_syscall(void);
+extern void ret_from_fork(void);
 
 int copy_thread(int unused1, unsigned long clone_flags, unsigned long usp, 
 		unsigned long unused2,
@@ -129,9 +141,16 @@ int copy_thread(int unused1, unsigned long clone_flags, unsigned long usp,
 
    p->thread.pcb.ksp = (unsigned long)child_stack;
    p->thread.pcb.usp = usp;
-   p->thread.pcb.pc = (unsigned long)ret_from_syscall;
+   p->thread.pcb.pc = (unsigned long)ret_from_fork;
    p->thread.pcb.psl = __psl;
-   
+
+   /* New thread must start with IPL 31 to prevent any interrupts
+      from occuring between the time it is first scheduled (in __switch_to
+      above) and when ret_from_fork calls schedule_tail().  If an 
+      interrupt comes in during this time, schedule() might get called
+      from do_irq_excep() before schedule_tail() has released the
+      runqueue lock (in finish_task_switch) */
+   p->thread.pcb.psl.ipl = 31;   
    
    /* We could speed this up by loading the register values into 
       the PCB and start the new thread just before the REI in

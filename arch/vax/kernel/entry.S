@@ -193,6 +193,15 @@ ret_from_syscall:
 	mtpr $31, $PR_IPL
 	rei
 
+.globl ret_from_fork
+ret_from_fork:
+	/* A newly-created thread starts here when it is first
+	   scheduled.  R0 will contain the previous task (the one
+	   that we just scheduled away from on this CPU). */
+	pushl %r0
+	calls $1, schedule_tail
+	brb ret_from_syscall
+
 /* irqvec_stray is the generic handler for all exceptions and interrupts
    for which there is no registered handler.  We just save all registers,
    and call unhandled_exception(), passing it the return address saved
@@ -253,6 +262,8 @@ machine_check_handler:
 .data
 .globl sys_call_table
 sys_call_table:
+.globl first_syscall
+first_syscall:
 	.long sys_ni_syscall	/* 0  -  old "setup()" system call*/
 	.long sys_exit
 	.long sys_fork
@@ -476,14 +487,5 @@ sys_call_table:
 	.long sys_getdents64       /* 220 */
 	.long sys_fcntl64  
 	.long sys_tkill
-	/*
-	
-         * NOTE!! This doesn't have to be exact - we just have
-         * to make sure we have _enough_ of the "sys_ni_syscall"
-         * entries. Don't panic if you notice that this hasn't
-         * been shrunk every time we add a new system call.
-         */
-        .rept NR_syscalls-221
-                .long sys_ni_syscall
-        .endr
-
+.globl last_syscall
+last_syscall:
