@@ -10,6 +10,8 @@
 /* need struct page definitions */
 #include <linux/mm.h>
 
+#include <asm/scatterlist.h>
+
 static inline int
 dma_supported(struct device *dev, u64 mask)
 {
