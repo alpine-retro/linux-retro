@@ -85,7 +85,7 @@ struct vax_dmamap *qbus_alloc_mapregs(void *start, unsigned int len)
 {
 	struct vax_dmamap *map;
 
-	map = kmalloc(sizeof(struct vax_dmamap), GFP_KERNEL);
+	map = kmalloc(sizeof(struct vax_dmamap), GFP_ATOMIC);
 	if (map != NULL) {
 		int reg;
 		unsigned int pagelets;
