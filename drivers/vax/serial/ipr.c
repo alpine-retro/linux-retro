@@ -409,11 +409,15 @@ static void iprcons_console_write(struct console *co, const char *p, unsigned in
 }
 
 
+extern struct uart_driver iprcons_reg;
+
 static struct console iprcons_console = {
-	.name		= "tty",
-	.write		= iprcons_console_write,
-	.device		= uart_console_device,
-	.flags		= CON_PRINTBUFFER,
+	.name	= "tty",
+	.write	= iprcons_console_write,
+	.device	= uart_console_device,
+	.flags	= CON_PRINTBUFFER,
+	.index	= -1,
+	.data	= &iprcons_reg,
 };
 
 static int __init iprcons_console_init(void)
@@ -423,17 +427,22 @@ static int __init iprcons_console_init(void)
 }
 console_initcall(iprcons_console_init);
 
+#define VAX_IPR_CONSOLE	&iprcons_console
+
+#else /* CONFIG_SERIAL_CONSOLE */
+
+#define VAX_IPR_CONSOLE	NULL
+
+#endif /* CONFIG_SERIAL_CONSOLE */
 
 static struct uart_driver iprcons_reg = {
-	.owner			= THIS_MODULE,
-	.driver_name		= "tty",
-	.dev_name		= "tty",
-	.major			= SERIAL_VAX_IPR_MAJOR,
-	.minor			= SERIAL_VAX_IPR_MINOR,
-	.nr			= 1,
-#define VAX_IPR_CONSOLE	&iprcons_console
-	.cons			= VAX_IPR_CONSOLE,
-#endif
+	.owner		= THIS_MODULE,
+	.driver_name	= "tty",
+	.dev_name	= "tty",
+	.major		= SERIAL_VAX_IPR_MAJOR,
+	.minor		= SERIAL_VAX_IPR_MINOR,
+	.nr		= 1,
+	.cons		= VAX_IPR_CONSOLE,
 };
 
 static int __init iprcons_init(void)
