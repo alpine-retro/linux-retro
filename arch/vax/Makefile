@@ -102,5 +102,12 @@ archclean:
 	
 archmrproper:
 
+define archhelp
+  echo  '* mopboot         - MOP-bootable kernel image (vmlinux.SYS)'
+  echo  '* diskboot        - HDD bootable kernel image (vmlinux.dsk)'
+  echo  ''
+  echo  'Notice: module support is not complete right now'
+endef
+
 clean:  archclean
 
