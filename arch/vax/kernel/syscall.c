@@ -21,15 +21,12 @@
 #include <asm/ptrace.h>
 #include <asm/unistd.h>
 #include <asm/ipc.h>
+#include <asm/thread_info.h>
 
 #include "interrupt.h"  /* Local, private definitions */
 
-/* This is the handler for the CHMK (change mode to kernel) trap.
-   Later we'll probably re-write this in asm.  */
 
 extern unsigned long *sys_call_table[__NR_last_syscall + 1];
-extern unsigned long first_syscall;
-extern unsigned long last_syscall;
 
 static int syscall_num_args[__NR_last_syscall + 1] = {
 	[0]				= -1,	/* setup		*/
@@ -320,15 +317,19 @@ void syscall_handler(struct pt_regs *regs, void *excep_info)
 		nr_args = *user_ap;
 	}
 
+#ifdef DEBUG_VAX_CHECK_CHMx_ARGS
 	/*
 	 * Check number of syscall arguments
 	 */
 	if (unlikely (syscall_num_args[sc_number] != nr_args)) {
 		printk (KERN_DEBUG "Stack mismatch (should=%d, caller=%d) on syscall %d\n",
 				syscall_num_args[sc_number], nr_args, sc_number);
+#ifdef DEBUG_VAX_CHECK_CHMx_ARGS_ABORT
 		regs->r0 = -EFAULT;
 		return;
+#endif /* DEBUG_VAX_CHECK_CHMx_ARGS_ABORT */
 	}
+#endif /* DEBUG_VAX_CHECK_CHMx_ARGS */
 
 	/*
 	 * We pass all the user-supplied args plus the pointer to the
