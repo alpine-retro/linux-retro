@@ -36,11 +36,11 @@ SUBDIRS += arch/vax/boot
 core-y += arch/vax/kernel/ arch/vax/mm/
 libs-y += arch/vax/lib/
 
-TOOLSDIR := $(TOPDIR)/arch/vax/boot/tools
-MKBOOTBLK := $(TOOLSDIR)/mkbootblk
+TOOLSDIR := arch/vax/boot/tools
+MKBOOTBLK := $(TOPDIR)/$(TOOLSDIR)/mkbootblk
 DEFAULT_CMDLINE := root=/dev/nfs nfsroot=/home/disk_vax/vaxroot ip=bootp rw debug
-SETCMDLINE := $(TOOLSDIR)/setcmdline
-SHOWCMDLINE := $(TOOLSDIR)/showcmdline
+SETCMDLINE := $(TOPDIR)/$(TOOLSDIR)/setcmdline
+SHOWCMDLINE := $(TOPDIR)/$(TOOLSDIR)/showcmdline
 
 # Default target if none specified is to make a MOP image
 all: mopboot 
