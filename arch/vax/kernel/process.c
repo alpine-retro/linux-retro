@@ -219,7 +219,7 @@ int sys_clone(unsigned long clone_flags, unsigned long newsp, struct pt_regs *re
 	printk("sys_clone: calling do_fork(0x%08lx, 0x%08lx, 0x%p)\n",
 				clone_flags, newsp, regs); 
 #endif
-	retval = do_fork(clone_flags & ~CLONE_IDLETASK, newsp, regs, 0, NULL, NULL);
+	retval = do_fork(clone_flags, newsp, regs, 0, NULL, NULL);
 
 #ifdef VAX_PROCESS_DEBUG
 	printk("sys_clone: do_fork() returned pid %d\n", retval);
