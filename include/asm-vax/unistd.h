@@ -235,6 +235,9 @@
 #define __NR_madvise		        219
 #define __NR_getdents64		        220
 #define __NR_fcntl64	         	221
+#define __NR_tkill			222
+#define __NR_statfs64			223
+#define __NR_fstatfs64			224
 
 
 /* user-visible error numbers are in the range -1 - -122: see <asm-i386/errno.h> */

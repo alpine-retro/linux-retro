@@ -487,5 +487,7 @@ first_syscall:
 	.long sys_getdents64       /* 220 */
 	.long sys_fcntl64  
 	.long sys_tkill
+	.long sys_statfs64
+	.long sys_fstatfs64
 .globl last_syscall
 last_syscall:
