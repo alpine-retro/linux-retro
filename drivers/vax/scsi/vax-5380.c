@@ -50,7 +50,8 @@
 #include "../../scsi/NCR5380.c"
 
 
-const char *vax_5380_info (struct Scsi_Host *spnt) {
+const char *vax_5380_info (struct Scsi_Host *spnt)
+{
         return "";
 }
 
@@ -124,17 +125,41 @@ out:
 	return retval;
 }
 
+static void __devexit vax_5380_remove(struct vsbus_device *vsbus_dev)
+{
+	struct Scsi_Host *host = dev_get_drvdata(&vsbus_dev->dev);
+
+	scsi_remove_host(host);
+
+	vsbus_free_irq(host->irq);
+	NCR5380_exit(host);
+	iounmap((void *)host->base);
+
+	scsi_host_put(host);
+}
+
 static struct vsbus_driver vax_5380_driver = {
 	.probe          = vax_5380_probe,
+	.remove		= __devexit_p(vax_5380_remove),
 	.drv = {
                 .name   = "vax-5380",
         },
 };
 
-int __init vax_5380_init(void)
+static int __init vax_5380_init(void)
 {
 	return vsbus_register_driver(&vax_5380_driver);
 }
 
-device_initcall(vax_5380_init);
+static void __exit vax_5380_exit(void)
+{
+	vsbus_unregister_driver(&vax_5380_driver);
+}
+
+module_init(vax_5380_init);
+module_exit(vax_5380_exit);
+
+MODULE_AUTHOR("Kenn Humborg");
+MODULE_DESCRIPTION("VAX NCR5380 SCSI driver for KA42,KA43");
+MODULE_LICENSE("GPL");
 
