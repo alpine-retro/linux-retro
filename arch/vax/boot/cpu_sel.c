@@ -5,14 +5,26 @@
  * $Id$
  */
 
-#include <asm/mtpr.h>     /* Processor register definitions */
-#include <asm/mv.h>       /* machine vector definitions */
-#include <asm/system.h>   /* for HALT */
-#include <asm/vaxcpu.h>   /* CPU type definitions */
-
+#include <asm/mtpr.h>		/* Processor register definitions */
+#include <asm/mv.h>		/* machine vector definitions */
+#include <linux/mm.h>		/* for PAGE_OFFSET and KERNEL_START_PHYS */
+#include <asm/system.h>		/* for HALT */
+#include <asm/vaxcpu.h>		/* CPU type definitions */
 
 #ifdef USE_NEW_VECTORS
-extern struct machvec_match __init_vecmatch_start, __init_vecmatch_end;
+
+/*
+ * Given a virtual address in the final kernel image (i.e. an S0
+ * address like 0x80123456, convert it to the corresponding address
+ * in the loaded kernel before we relocate (which depends on the
+ * exact load address)
+ */
+void *
+s0vmaddr_to_load_addr(void *vaddr)
+{
+	extern char _stext;
+	return (char *)vaddr - PAGE_OFFSET - KERNEL_START_PHYS + (unsigned int) &_stext;
+}
 
 struct vax_mv *
 idcpu (void)
@@ -20,10 +32,20 @@ idcpu (void)
 	unsigned long sid;
 	unsigned long sidex;
 	struct machvec_match *mvm;
+	unsigned int i;
+	unsigned int num_matches;
+	struct vax_mv *retmv;
+
+	extern struct machvec_match __init_vecmatch_start, __init_vecmatch_end;
 
 	sid = __mfpr (PR_SID);
 
-	for (mvm = &__init_vecmatch_start; mvm < &__init_vecmatch_end; mvm++) {
+	num_matches = &__init_vecmatch_end - &__init_vecmatch_start;
+
+	for (i = 0; i < num_matches; i++) {
+
+		mvm = &__init_vecmatch_start + i;
+
 		if ((sid & mvm->sid_mask) == mvm->sid_match) {
 			/*
 			 * No sidex known? Accept the vector.
@@ -32,15 +54,16 @@ idcpu (void)
 			 * entries with weaker/shorter masks
 			 */
 			if (!mvm->sidex_addr)
-				return mvm->mv;
+				return s0vmaddr_to_load_addr(mvm->mv);
 
 			/*
 			 * If a SIDEX match was supplied, too, check it!
 			 */
 			sidex = * ((unsigned long *) mvm->sidex_addr);
 			if ((sidex & mvm->sidex_mask) == mvm->sidex_match) {
-				mvm->mv->sidex = sidex;
-				return mvm->mv;
+				retmv = s0vmaddr_to_load_addr(mvm->mv);
+				retmv->sidex = sidex;
+				return retmv;
 			}
 		}
 	}
