@@ -33,8 +33,6 @@ config RWSEM_XCHGADD_ALGORITHM
 	bool
 	default n
 
-menu "General setup"
- 
 config BINFMT_ELF
 	bool
 	default y
@@ -55,20 +53,8 @@ config NET
 	bool "Networking support"
 	default y
 
-config SYSVIPC
-	bool "System V IPC"
-	default y
 
-config BSD_PROCESS_ACCT
-	bool "BSD Process Accounting"
-	default y
-
-config SYSCTL
-	bool "Sysctl support"
-	default y
-
-
-endmenu
+source "init/Kconfig"
 
 menu "Bus support"
 
