@@ -31,7 +31,7 @@
 
 int do_signal(sigset_t *oldset, struct pt_regs *regs); /* signal.c */
 
-unsigned char __attribute((__aligned__(PAGE_SIZE))) interrupt_stack[NR_CPUS][INT_STACK_SIZE];
+unsigned char __attribute__((__aligned__(PAGE_SIZE))) interrupt_stack[NR_CPUS][INT_STACK_SIZE];
 
 union scb_and_device_vectors __attribute((__aligned__(PAGE_SIZE))) scb;
 
