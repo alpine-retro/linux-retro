@@ -97,6 +97,13 @@ SECTIONS
 	__initramfs_end = .;
   }
 
+  . = ALIGN(8);
+  .con_initcall.init : {
+	__con_initcall_start = .;
+	*(.con_initcall.init)
+	__con_initcall_end = .;
+  }
+
   . = ALIGN(4096);
   __init_end = .;               /* This is end of loadable image */
 
