@@ -96,25 +96,26 @@ static void setup_scb(void)
 	flush_icache();
 }
 
-/* register the machine check handler. */ 
+/* Register the machine check handler. */ 
 void register_mcheck_handler(void)
 {
         extern void machine_check_handler(struct pt_regs *regs, void *unused);
         struct irqvector *vector;
         unsigned char *inside_vec;
-   
-	/* first register things properly so that the irq functions dont get upset */   
-	if (register_excep_handler(SCB_MCHECK, "Machine Check (machine_check_handler)", machine_check_handler, 2, 1)) {
+
+	/* First register things properly so that the irq functions don't get upset */
+	if (register_excep_handler(SCB_MCHECK, "Machine Check (SCB_MCHECK: machine_check_handler)", machine_check_handler, 2, 1)) {
 		printk("Panic: unable to register machine check handler\n");
 		machine_halt();
 	}
-   
-        /*  Install the specific machine check handler in entry.S 
-	 *  We override the value set up above, in register_excep_handler, as 
-	 *  its easier than special casing all the exception info sizing. 
+
+        /*
+	 * Install the specific machine check handler in entry.S
+	 * We override the value set up above, in register_excep_handler, as
+	 * its easier than special casing all the exception info sizing.
 	 */
         inside_vec = (unsigned char *) ((unsigned long)(SCB_VECTOR(SCB_MCHECK)) & ~0x3);
-	vector = (struct irqvector *)(inside_vec - 
+	vector = (struct irqvector *)(inside_vec -
 					offsetof(struct irqvector, inst_jsb));
 	vector->dest_addr = machine_check_handler;
 }
