@@ -1,13 +1,10 @@
-/* 
-   $Id$
-
-   This file handles the interrupts and exceptions.
-
-   It also contains the interrupt stack.  Eventually, there will
-   need to be a separate interrupt stack per-cpu, within the
-   per-cpu data structures.
- * 
- * 
+/*
+ * This file handles the interrupts and exceptions.
+ *
+ * It also contains the interrupt stack. Eventually, there will
+ * need to be a separate interrupt stack per-cpu, within the
+ * per-cpu data structures.
+ *
  * FIXME: We should use the new interrupt architecture. It looks like
  *        a closer match to the VAX SCB.
 */
@@ -87,7 +84,7 @@ static void setup_scb(void)
 	int i;
 	extern void irqvec_stray(void);
 
-	for (i=0; i<NR_IRQS; i++) {
+	for (i = 0; i < NR_IRQS; i++) {
 		stray_handlers[i].inst_jsb = 0x16; /* JSB opcode */
 		stray_handlers[i].inst_addr_mode = 0x9F; /* absolute */
 		stray_handlers[i].dest_addr = irqvec_stray;
@@ -95,11 +92,9 @@ static void setup_scb(void)
 
 		SCB_VECTOR(i) = &stray_handlers[i].inst_jsb;
 	}
-   
 
 	flush_icache();
 }
-
 
 /* register the machine check handler. */ 
 void register_mcheck_handler(void)
@@ -126,82 +121,60 @@ void register_mcheck_handler(void)
 
 void trap_init(void)
 {
+	struct exception_entry {
+		unsigned int exception_number;
+		unsigned char *exception_name;
+		void (*exception_handler)(struct pt_regs *, void *);
+		unsigned int exception_info_size;
+		unsigned int use_interrupt_stack;
+	} exception[] = {
+		{ SCB_ACCVIO, "access violation (page_fault_handler)", page_fault_handler, 2, 0, },
+		{ SCB_TRANS_INVAL, "translation not valid (page_fault_handler)", page_fault_handler, 2, 0, },
+		{ SCB_RESOP, "reserved operand (reserved_operand_handler)", reserved_operand_handler, 0, 0, },
+		{ SCB_RESINSTR, "reserved instruction (reserved_instr_handler)", reserved_instr_handler, 0, 0, },
+		{ SCB_XFC, "reserved instruction (reserved_instr_handler)", reserved_instr_handler, 0, 0, },
+		{ SCB_CHMK, "CHMK trap (syscall_handler)", syscall_handler, 1, 0, },
+		/* Perhaps this should be done in CPU-specific code? */
+		{ SCB_MEMCORR, "memory corrected read (corrected_read_handler)", corrected_read_handler, 0, 0, },
+		{ SCB_RESAM, "reserved addressing mode (resam_handler)", resam_handler, 0, 0, },
+		{ SCB_ARITH, "arithmetic fault (arith_handler)", arith_handler, 1, 0, },
+		{ SCB_BPT, "Breakpoint fault (bpt_handler)", bpt_handler, 0, 0, },
+		{ SCB_TPEND, "Trace Pending (tpend_handler)", tpend_handler, 0, 0, },
+ 	};
+	int i;
 
-        /* Initialize the SCB with the stray interrupt/exception
-	   handlers.  Some of these will be overridden later
-	   as device drivers hook up to their interrupts. */
+        /*
+	 * Initialize the SCB with the stray interrupt/exception
+	 * handlers. Some of these will be overridden later
+	 * as device drivers hook up to their interrupts.
+	 */
 	setup_scb();
 
-
-	/* And tell the hardware to use this SCB */
+	/*
+	 * And tell the hardware to use this SCB
+	 */
 	__mtpr(__pa(&scb), PR_SCBB);
-   
-        /* register the machine check handler. This is a special case due to 
-	 * the machine specific exception info which is not fixed sized */
-   	register_mcheck_handler();
-   
-   /* Register the access violation, page fault, corrected
-	   read and other standard exception handlers */
 
-   
-   
-	if (register_excep_handler(SCB_ACCVIO, "access violation (page_fault_handler)", page_fault_handler, 2, 0)) {
-		printk("Panic: unable to register access violation handler\n");
-		machine_halt();
-	}
+	/*
+	 * Register the machine check handler. This is a special case due to
+	 * the machine specific exception info which is not fixed sized.
+	 */
+	register_mcheck_handler();
 
-	if (register_excep_handler(SCB_TRANS_INVAL, "translation not valid (page_fault_handler)", page_fault_handler, 2, 0)) {
-		printk("Panic: unable to register page fault handler\n");
-		machine_halt();
+	/*
+	 * Now register all exception handlers
+	 */
+	for (i = 0; i < ARRAY_SIZE (exception); i++) {
+		if (register_excep_handler(exception[i].exception_number,
+					exception[i].exception_name,
+					exception[i].exception_handler,
+					exception[i].exception_info_size,
+					exception[i].use_interrupt_stack)) {
+			printk("Panic: unable to register \"%s\" handler\n",
+					exception[i].exception_name);
+			machine_halt();
+		}
 	}
-
-	if (register_excep_handler(SCB_RESOP, "reserved operand (reserved_operand_handler)", reserved_operand_handler, 0, 0)) {
-		printk("Panic: unable to register reserved operand handler\n");
-		machine_halt();
-	}
-
-	if (register_excep_handler(SCB_RESINSTR, "reserved instruction (reserved_instr_handler)", reserved_instr_handler, 0, 0)) {
-		printk("Panic: unable to register reserved operand handler\n");
-		machine_halt();
-	}
-
-	if (register_excep_handler(SCB_XFC, "reserved instruction (reserved_instr_handler)", reserved_instr_handler, 0, 0)) {
-		printk("Panic: unable to register reserved operand handler\n");
-		machine_halt();
-	}
-
-
-	if (register_excep_handler(SCB_CHMK,"CHMK trap (syscall_handler)", syscall_handler, 1, 0)) {
-		printk("Panic: unable to register syscall handler\n");
-		machine_halt();
-	}
-
-	/* Perhaps this should be done in CPU-specific code? */
-	if (register_excep_handler(SCB_MEMCORR,"memory corrected read (corrected_read_handler)", corrected_read_handler, 0, 0)) {
-		printk("Panic: unable to register corrected read handler\n");
-		machine_halt();
-	}
-
-        /* other faults */
-	if (register_excep_handler(SCB_RESAM,"reserved addressing mode (resam_handler)", resam_handler, 0, 0)) {
-		printk("Panic: unable to register reserved addressing mode handler\n");
-		machine_halt();
-	}
-	if (register_excep_handler(SCB_ARITH,"arithmetic fault (arith_handler)", arith_handler, 1, 0)) {
-		printk("Panic: unable to register arithmetic fault handler\n");
-		machine_halt();
-	}
-	if (register_excep_handler(SCB_BPT,"Breakpoint fault (bpt_handler)", bpt_handler, 0, 0)) {
-		printk("Panic: unable to register breakpoint handler\n");
-		machine_halt();
-	}
-
-	if (register_excep_handler(SCB_TPEND,"Trace Pending (tpend_handler)", tpend_handler, 0, 0)) {
-		printk("Panic: unable to register trace pending handler\n");
-		machine_halt();
-	}
-   
-   
 }
 
 void init_IRQ(void)
@@ -464,15 +437,16 @@ static inline void do_exception(struct pt_regs *regs, struct irqvector *vec, voi
 	vec->excep_handler(regs, excep_info);
 }
 
-/* This is called from irqvec_handler in entry.S.  At this point, inside_vec
-   points to the excep_info_size field of the relevant struct irqvector.
-   Locate the actual struct irqvector and dispatch the interrupt or
-   exception. 
-
-   "Understanding the Linux Kernel" by Bovet & Cesati from O'Reilly 
-   contains the best explanation I've found for the various exit paths
-   from this function. */
-
+/*
+ * This is called from irqvec_handler in entry.S. At this point, inside_vec
+ * points to the excep_info_size field of the relevant struct irqvector.
+ * Locate the actual struct irqvector and dispatch the interrupt or
+ * exception.
+ *
+ * "Understanding the Linux Kernel" by Bovet & Cesati from O'Reilly
+ * contains the best explanation I've found for the various exit paths
+ * from this function.
+ */
 void do_irq_excep(struct pt_regs *regs, void *inside_vec, void *excep_info)
 {
 	struct irqvector *vec;
@@ -497,51 +471,52 @@ void do_irq_excep(struct pt_regs *regs, void *inside_vec, void *excep_info)
 	}
 
 ret_from_sys_call:
-	cpu=smp_processor_id();
-  if (softirq_pending(cpu)) {
-//     if (softirq_active(cpu)&softirq_mask(cpu)) {
-	        do_softirq();
+	cpu = smp_processor_id();
+	if (softirq_pending(cpu)) {
+//	if (softirq_active(cpu)&softirq_mask(cpu)) {
+		do_softirq();
 		goto ret_from_intr;
 	}
 	goto ret_with_reschedule;
-	
+
 ret_from_exception:
-	cpu=smp_processor_id();
-  if (softirq_pending(cpu)) {   
+	cpu = smp_processor_id();
+	if (softirq_pending(cpu)) {
 //	if (softirq_active(cpu)&softirq_mask(cpu)) {
-	        do_softirq();
+		do_softirq();
 	}
 
-ret_from_intr:	
+ret_from_intr:
 	if (__psl.prevmode == 0) {
 		/* returning to kernel mode */
 		goto done;
 	}
 
 ret_with_reschedule:
-//	 printk("syscall: pid %d need_resched %d sigpending %d state %d\n",current->pid,current->need_resched,current->sigpending,current->state);
+//	printk("syscall: pid %d need_resched %d sigpending %d state %d\n",current->pid,current->need_resched,current->sigpending,current->state);
 	if (need_resched()) {
 		schedule();
 		goto ret_from_sys_call;
 	}
 
-	/* check for pending signals */
+	/* Check for pending signals */
 	if (test_tsk_thread_flag(current, TIF_SIGPENDING)) {
 		/* FIXME: do we need to check the IPL here (i386 does a sti here) */
 		/* FIXME: oldset? */
-		do_signal(0,regs);
+		do_signal(0, regs);
 	}
 
-//        printk("syscall: out of c code\n");
+//	printk("syscall: out of c code\n");
 done:
 	return;
 }
 
-/* These two functions, alloc_irqvector() and free_irqvector() are temporary
-   until we have a working kmalloc.  We have a statically-allocated array of
-   irqvector structures.  An entry is free if the dest_addr field is NULL,
-   it is in use otherwise. */
-
+/*
+ * These two functions, alloc_irqvector() and free_irqvector(), are temporary
+ * until we have a working kmalloc. We have a statically-allocated array of
+ * irqvector structures. An entry is free if the dest_addr field is NULL,
+ * it is in use otherwise.
+ */
 static struct irqvector *alloc_irqvector(void)
 {
 	int i;
@@ -591,6 +566,9 @@ static int hook_scb_vector(unsigned int vec_num, struct irqvector *vec,
 	extern void irqvec_handler(void);
 
 	save_and_cli(flags);
+
+	if(vec_num == 0xb1)
+		dump_stack();
 
 	if (!scb_vec_free(vec_num)) {
 		restore_flags(flags);
@@ -749,7 +727,7 @@ int probe_irq_off(unsigned long mask)
 
 int register_excep_handler(unsigned int vec_num, char *exception_name,
 		void (*handler)(struct pt_regs *, void *),
-		unsigned int excep_info_size, unsigned int use_interrupt_stack)
+		unsigned int exception_info_size, unsigned int use_interrupt_stack)
 {
         int retval;
         struct irqvector *vector;
@@ -761,14 +739,14 @@ int register_excep_handler(unsigned int vec_num, char *exception_name,
 
 	vector = alloc_irqvector();
 
-        if (!vector)
-                return -ENOMEM;
+	if (!vector)
+		return -ENOMEM;
 
-	vector->excep_info_size = excep_info_size;
+	vector->excep_info_size = exception_info_size;
 	vector->excep_handler = handler;
         vector->action.name = exception_name; /* Needed to stop get_irq_list dying */
    	/* FIXME: This doesn't set dev_id or other members of the irqaction structure... */
-     
+
         retval = hook_scb_vector(vec_num, vector, use_interrupt_stack);
 
         if (retval)
