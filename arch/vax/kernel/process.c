@@ -188,15 +188,16 @@ static ATTRIB_NORET void kernel_thread_exit(int exitcode)
  */
 pid_t kernel_thread(int (*fn)(void *), void * arg, unsigned long flags)
 {
-	asm("	clrl -(%%sp)		\n
-		movl %0, -(%%sp)	\n
-		pushl $0x2		\n
-		movl %%sp, %%ap		\n
-		chmk %1			\n
-		tstl %%r0		\n
-		beql child		\n
-		ret			\n
-	    child:"
+	asm(	"\t"
+		"clrl -(%%sp)\n\t"
+		"movl %0, -(%%sp)\n\t"
+		"pushl $0x2\n\t"
+		"movl %%sp, %%ap\n\t"
+		"chmk %1\n\t"
+		"tstl %%r0\n\t"
+		"beql child\n\t"
+		"ret\n"
+		"child:\n"
 	     	: /* no outputs */
 		: "g"(flags|CLONE_VM),
 		  "g"(__NR_clone)
