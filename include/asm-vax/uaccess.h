@@ -155,11 +155,12 @@ struct __large_struct { unsigned long buf[100]; };
 		"2:\n"						\
 		".section .fixup,\"ax\"\n"			\
 		"3:	movl %3,%0\n"				\
-		"	jmp 2b\n"					\
+		"	jmp 2b\n"				\
+		".previous\n"					\
 		".section __ex_table,\"a\"\n"			\
 		"	.align 2\n"				\
 		"	.long 1b,3b\n"				\
-		".text"						\
+		".previous"					\
 		: "=r"(err)					\
 		: "r"(x), "m"(*addr), "i"(-EFAULT), "0"(err))
 
