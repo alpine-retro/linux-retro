@@ -144,18 +144,12 @@ copy_done:
 
 	subl3 $start, $__bss_start, %r3		# offset of .bss to r3
 	addl2 $KERNEL_START_PHYS, %r3		# phys address of .bss start now in r3
-fill_chunk:
-	cmpl $0xffff, %r6
-	bgeq last_fill
-	movc5 $0, (%r3), $0, $0xffff, (%r3)	# After movc5, r3 points to next dest addr
-	subl2 $0xffff, %r6
-	beql fill_done
-	brb fill_chunk
-last_fill:
-	movc5 $0, (%r3), $0, %r6, (%r3)
-	# After movc5, r3 points to just after
-	# end of kernel
-fill_done:
+
+	pushl %r6
+	pushl %r3
+	calls $2, boot_memzero
+	addl2 %r6, %r3
+
 	decl %r3
 	movl %r3, %r9				# save phys addr of last byte of kernel
 						# in R9. We will need this later.

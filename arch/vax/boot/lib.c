@@ -50,3 +50,12 @@ void __init boot_printint(unsigned int x)
 	}
 }
 
+void boot_memzero(unsigned char *addr, unsigned int size)
+{
+	while (size) {
+		*addr = 0;
+		addr++;
+		size--;
+	}
+}
+
