@@ -30,17 +30,9 @@ static void vaxcons_write(struct console *, const char *, unsigned int);
    series. */
 
 struct console vax_console = {
-   "VAXcons",
-   vaxcons_write,
-   NULL,            /* read */
-   NULL,            /* device */
-   NULL,            /* wait_key */
-   NULL,            /* unblank */
-   NULL,            /* setup */
-   CON_PRINTBUFFER, /* flags */
-   0,               /* index */
-   0,               /* cflag */
-   NULL,            /* next */
+	name:	"VAXcons",
+	write:	vaxcons_write,
+	flags:	CON_PRINTBUFFER,
 };
 
 static void vaxcons_write(struct console *cons, const char *s, unsigned int len)
