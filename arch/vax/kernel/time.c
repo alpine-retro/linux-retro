@@ -29,6 +29,7 @@
 #include <asm/irq.h>
 #include <asm/mtpr.h>
 #include <asm/clock.h>
+#include <asm/mv.h>
 #include <linux/mc146818rtc.h>
 
 u64 jiffies_64;
@@ -72,7 +73,8 @@ void __init time_init(void)
 	 * overflow while this value is incremented at a 1µs interval)
 	 * to get more than one interrupt per hour:-)
 	 */
-	__mtpr (0xffffffff - 1000000/HZ, PR_NICR);
+	if (mv->nicr_required)
+		__mtpr(0xffffffff - 1000000/HZ, PR_NICR);
 
 	/* Set the clock ticking and enable clock interrupts */
 	__mtpr(ICCS_ERROR | ICCS_INTERRUPT |	/* clear error and interrupt bits */
