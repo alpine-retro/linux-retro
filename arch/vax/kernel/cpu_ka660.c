@@ -10,56 +10,30 @@
  *
  */
 
-#include <linux/types.h>   /* For NULL */
-#include <linux/kernel.h>  /* For printk */
-
+#include <linux/types.h>	/* For NULL */
+#include <linux/kernel.h>	/* For printk */
 #include <asm/mtpr.h>
 #include <asm/mv.h>
 #include <asm/vaxcpu.h>
-#include <asm/clock.h>   /* for clock_init routines */
- 
-void ka660_pre_vm_init(void);
-void ka660_post_vm_init(void);
-const char *ka660_cpu_type_str(void);
+#include <asm/clock.h>		/* For clock_init routines */
 
-struct vax_mv mv_ka660 = {
-	ka660_pre_vm_init,
-	ka660_post_vm_init,
-
-	mtpr_putchar,  /* pre_vm_putchar */
-	mtpr_getchar,  /* pre_vm_getchar */
-
-	mtpr_putchar,  /* post_vm_putchar */
-	mtpr_getchar,  /* post_vm_getchar */
-
-	NULL,          /* console_init */
-
-        NULL,          /* reboot */
-        NULL,          /* halt */
-	NULL,          /* mcheck - machine check */
-	   
-        NULL,          /* init_devices */
-
-	ka660_cpu_type_str,
-	generic_clock_init,
-	NULL,
-	.sidex = 0,
-};
-
-
-void ka660_pre_vm_init(void)
+static void ka660_pre_vm_init(void)
 {
 	mv_ka660.sidex = *(unsigned int *)SOC_SIDEX_ADDR;
 }
 
-
-void ka660_post_vm_init(void)
+static const char *ka660_cpu_type_str(void)
 {
+	return "KA660";
 }
 
-
-const char *ka660_cpu_type_str(void)
-{
-   return "KA660";
-}
+struct vax_mv mv_ka660 = {
+	.pre_vm_init = ka660_pre_vm_init,
+	.pre_vm_putchar = mtpr_putchar,
+	.pre_vm_getchar = mtpr_getchar,
+	.post_vm_putchar = mtpr_putchar,
+	.post_vm_getchar = mtpr_getchar,
+	.cpu_type_str = ka660_cpu_type_str,
+	.clock_init = generic_clock_init,
+};
 
