@@ -536,13 +536,13 @@ ret_from_intr:
 
 ret_with_reschedule:
 //	 printk("syscall: pid %d need_resched %d sigpending %d state %d\n",current->pid,current->need_resched,current->sigpending,current->state);
-	if (current->need_resched) {
+	if (need_resched()) {
 		schedule();
 		goto ret_from_sys_call;
 	}
    
 	/* check for pending signals */
-	if (current->sigpending != 0) {
+	if (current->work.sigpending != 0) {
 	   /* FIXME: do we need to check the IPL here (i386 does a sti here) */
 	   /* FIXME: oldset? */
 	   do_signal(0,regs);

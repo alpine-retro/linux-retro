@@ -8,13 +8,14 @@
  */
 #include <linux/types.h>   /* For NULL */
 #include <linux/kernel.h>  /* For printk */
+#include <linux/init.h>
 
 #include <asm/mtpr.h>
 #include <asm/mv.h>
 #include <asm/vaxcpu.h>
 
 
-void vax_dev_init(void)
+static void __init vax_dev_init(void)
 {
    if (mv->init_devices) {
       mv->init_devices();
@@ -22,4 +23,5 @@ void vax_dev_init(void)
    return;
 }
     
-     
+subsys_initcall(vax_dev_init);
+
