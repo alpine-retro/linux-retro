@@ -67,6 +67,8 @@
 /* definition of pte_t */
 typedef struct pagelet_pagecluster pte_t;
 
+typedef pte_t * pte_addr_t;
+
 /* definition of pmd_t, an entry in a Page Middle Directory.  Each entry
    is a pointer to a page of process PTEs */
 typedef struct {
