@@ -11,62 +11,39 @@
 
 #warning recent VXT work in 2.4 needs to be pulled over
 
-#include <linux/types.h>   /* For NULL */
-#include <linux/kernel.h>  /* For printk */
-
+#include <linux/types.h>	/* For NULL */
+#include <linux/kernel.h>	/* For printk */
 #include <asm/mtpr.h>
 #include <asm/mv.h>
 #include <asm/vaxcpu.h>
-#include <asm/clock.h>   /* for clock_init routines */
+#include <asm/clock.h>		/* For clock_init routines */
 
-void vxt_pre_vm_init(void);
-void vxt_post_vm_init(void);
-const char *vxt_cpu_type_str(void);
-
-
-struct vax_mv mv_vxt = {
-	vxt_pre_vm_init,
-	vxt_post_vm_init,
-
-	ka4x_prom_putchar,  /* pre_vm_putchar */
-	ka4x_prom_getchar,  /* pre_vm_getchar */
-
-	dz11_putchar,  /* post_vm_putchar */
-	dz11_getchar,  /* post_vm_getchar */
-
-	NULL,          /* console_init */
-
-        NULL,          /* reboot */
-        NULL,          /* halt */
-	NULL,          /* mcheck - machine check */
-	   
-        NULL,          /* init_devices */
-
-	vxt_cpu_type_str,
-	generic_clock_init,
-	NULL,
-	.sidex = 0,
-};
-
-extern unsigned long dz_serial_console_init(unsigned long, unsigned long);
-
-void vxt_pre_vm_init(void)
+static void vxt_pre_vm_init(void)
 {
 	mv_vxt.sidex = *(unsigned int *)SOC_SIDEX_ADDR;
 }
 
-
-void vxt_post_vm_init(void)
+static void vxt_post_vm_init(void)
 {
-#ifdef CONFIG_DZ   
-   init_dz11_console(0x200A0000, 3);
-   dz_serial_console_init(0, 0);
+#ifdef CONFIG_DZ
+	init_dz11_console(0x200A0000, 3);
+	dz_serial_console_init();
 #endif
 }
 
-
-const char *vxt_cpu_type_str(void)
+static const char *vxt_cpu_type_str(void)
 {
-   return "VXT2000";
+	return "VXT2000";
 }
+
+struct vax_mv mv_vxt = {
+	.pre_vm_init = vxt_pre_vm_init,
+	.post_vm_init = vxt_post_vm_init,
+	.pre_vm_putchar = ka4x_prom_putchar,
+	.pre_vm_getchar = ka4x_prom_getchar,
+	.post_vm_putchar = dz11_putchar,
+	.post_vm_getchar = dz11_getchar,
+	.cpu_type_str = vxt_cpu_type_str,
+	.clock_init = generic_clock_init,
+};
 
