@@ -33,7 +33,7 @@
 
 
 #define pgd_ERROR(e) \
-	printk("%s:%d: bad pgd %08lx.\n", __FILE__, __LINE__, pgd_val(e))
+	printk("%s:%d: bad pgd - pmd is %p.\n", __FILE__, __LINE__, (e).pmd)
 
 
 /* This is the kernel pgd */
@@ -45,9 +45,9 @@ extern pgd_t swapper_pg_dir[ (PTRS_PER_PGD) ];
  * into the pgd entry)
  *  All the actual stuff is done by the pmd_xxx functions
  */
-static inline int pgd_none(pgd_t pgd)		{ return !(pgd).pmd; }
-static inline int pgd_bad(pgd_t pgd)		{ return !(pgd).br; }
-static inline int pgd_present(pgd_t pgd)	{ return ((pgd).pmd != 0); }
+static inline int pgd_none(pgd_t pgd)		{ return !pgd.pmd; }
+static inline int pgd_bad(pgd_t pgd)		{ return !pgd.br; }
+static inline int pgd_present(pgd_t pgd)	{ return (pgd.pmd != 0); }
 
 extern void pgd_clear(pgd_t * pgdp);
 

@@ -64,6 +64,15 @@
  * expects them here */
 
 #ifndef __ASSEMBLY__
+/* definition of pte_t */
+typedef struct pagelet_pagecluster pte_t;
+
+/* definition of pmd_t, an entry in a Page Middle Directory.  Each entry
+   is a pointer to a page of process PTEs */
+typedef struct {
+	pte_t *pte_page;
+} pmd_t;
+
 /* 
  * this struct contains the base and length registers 
  * needed for each part of the pgd 
@@ -79,32 +88,17 @@
  *        arch/vax/boot/head.S (ASM_SBR_OFFSET and ASM_SLR_OFFSET) 
  */
 
-/* definition of pmd_t - needed for pgd_t */
-typedef struct {
-   unsigned long pmd;
-} pmd_t;
-
-
 struct pgd_descriptor {
    unsigned long br;
    unsigned long lr;
-   pmd_t *pmd;         /* first four pages of the task PTE slot are the pmds
-			* Our pmds hold 2048 entries and are 2 pages long */
-   unsigned long slot; /* the base address of this slot */
-   unsigned long segment; /* The segment index - used in pgd_clear */
+   pmd_t *pmd;			/* first four pages of the task PTE slot are the pmds
+				 * Our pmds hold 2048 entries and are 2 pages long */
+   unsigned long slot;		/* the base address of this slot */
+   unsigned long segment;	/* The segment index - used in pgd_clear */
+   struct pgd_descriptor *next;	/* Links for PGD entry free list */
 };
-/* pgd_t definitions */
 
 typedef struct pgd_descriptor pgd_t;
-/* the .pmd is not a typo */
-#define pgd_val(x)	((x).pmd) 	
-#define __pgd(x)	((pgd_t) { (x) } )
-
-#define pmd_val(x)	((x).pmd)
-#define __pmd(x)	((pmd_t) { (x) } )
-
-/* definition of pte_t */
-typedef struct pagelet_pagecluster pte_t;
 
 #define pte_val(x)	((x).pte)
 #define __pte(x)	((pte_t) { (x) } )

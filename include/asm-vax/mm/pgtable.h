@@ -63,9 +63,9 @@
  * if you alter pgd_t change these. 
  */
 /*  swapper_pg_dir[2].br */
-#define ASM_SBR_OFFSET  40
+#define ASM_SBR_OFFSET  48
 /*  swapper_pg_dir[2].lr */
-#define ASM_SLR_OFFSET  44
+#define ASM_SLR_OFFSET  52
 
 /*
  * Macros to get page table addresses + offsets.
@@ -164,7 +164,6 @@ extern pte_t * __bad_pagetable(void);
  */
 extern unsigned long empty_zero_page[1024] __attribute__ ((__aligned__(PAGE_SIZE)));
 #define ZERO_PAGE(vaddr) (virt_to_page(empty_zero_page))
-#define page_address(page) ((page)->virtual)
 
 /* Encode and de-code a swap entry */
 #define SWP_TYPE(x)			(((x).val >> 1) & 0x3f)

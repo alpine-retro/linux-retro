@@ -31,60 +31,35 @@
 #include <linux/threads.h>
 #include <asm/mm/virtmap.h>
 #include <linux/vmalloc.h>
+#include <asm/mm/task.h>
 
 #ifndef CONFIG_SMP
-extern struct pgtable_cache_struct {
-        unsigned long *pgd_cache;     /* These are special recyclable slots */
-   	unsigned long pgd_slots_used;
-        unsigned long pgd_cache_sz;
-        unsigned long *pmd_cache;     /* These are two page blocks */
-        unsigned long pmd_cache_sz;
-	unsigned long *pte_cache;     /* These are one page blocks */
-	unsigned long pgtable_cache_sz;
-} quicklists;
+extern struct pgd_cache {
+	pgd_t *head;     /* These are special recyclable slots */
+	unsigned long slots_used;
+	unsigned long size;
+} pgd_free_list;
 #else
-
 #include <asm/smp.h>
 //#define quicklists cpu_data[smp_processor_id()]
 #error SMP not supported
 #endif
-#define pgd_quicklist (quicklists.pgd_cache)
-#define pmd_quicklist (quicklists.pmd_cache)
-#define pte_quicklist (quicklists.pte_cache)
-#define pmd_cache_size (quicklists.pmd_cache_sz)
-#define pgtable_cache_size (quicklists.pgtable_cache_sz)
-#define pgd_cache_size (quicklists.pgd_cache_sz)
-#define pgd_slots_used (quicklists.pgd_slots_used)
 
 /*
  * Allocate and free page tables. The xxx_kernel() versions are
  * used to allocate a kernel page table - this turns on ASN bits
- * if any.
+ * if any in other archs.  On VAX, we cannot manipulate the S0 page
+ * table after init, so they are BUG()-ed out.
  */
 
-
-static inline void free_pgd_fast(pgd_t *pgd)
+static inline void pgd_free(pgd_t *pgd)
 {
-	*(unsigned long *)pgd = (unsigned long) pgd_quicklist;
-	pgd_quicklist = (unsigned long *) pgd;
-	pgd_cache_size++;
-}
-
-static inline void free_pgd_slow(pgd_t *pgd)
-{
-   /* 
-    * atp Mar 2002. 
-    * We never free pgd 'pages'. The cache structure maintains
-    * a free list of free pgd/memory map slots, in the user page 
-    * tables. This is contiguous in S0 page space 
-    * If we need a pgd, we pick a 'slot' which holds all the pmds 
-    * and ptes in a contiguous block of system address space. 
-    */
-
+	pgd->next = pgd_free_list.head;
+	pgd_free_list.head = pgd;
+	pgd_free_list.size++;
 }
 
 /* renamed from get_pmd_slow to pmd_alloc_one, mar 2002 */
-/* FIXME: This can be statically inlined -> pgalloc.h */
 static inline pmd_t *pmd_alloc_one(struct mm_struct *mm, unsigned long address)
 {
    pmd_t *ret; 
@@ -96,90 +71,50 @@ static inline pmd_t *pmd_alloc_one(struct mm_struct *mm, unsigned long address)
    return ret;
 }
 
-/*  Page Mid level directory handling routines. 
- *  renamed from get_pmd_fast */
-static inline pmd_t *pmd_alloc_one_fast(struct mm_struct *mm, unsigned long address)
+static inline void pmd_free(pmd_t *pmd)
 {
-           unsigned long *ret;
-   
-           if ((ret = (unsigned long *)pmd_quicklist) != NULL) {
-	                      pmd_quicklist = (unsigned long *)(*ret);
-	                      ret[0] = 0;
-	                      pmd_cache_size--;
-	   }
-           return (pmd_t *)ret;
+	free_pages((unsigned long)pmd, 1);
 }
 
-static inline void free_pmd_fast(pmd_t *pmd)
-{
-           *(unsigned long *)pmd = (unsigned long) pmd_quicklist;
-           pmd_quicklist = (unsigned long *) pmd;
-           pmd_cache_size++;
-}
 
-static inline void free_pmd_slow(pmd_t *pmd)
+static inline struct page *pte_alloc_one(struct mm_struct *mm, unsigned long address)
 {
-   /* 
-    * a pmd is a *two* page block of memory, allocated with 
-    * __get_free_pages(GFP_KERNEL, 1); 
-    */
-           free_pages(((unsigned long)pmd),1);
-}
+	struct page *page;
 
-/* renamed from get_pte_fast, mar 2002 */
-static inline pte_t *pte_alloc_one_fast(struct mm_struct *mm, unsigned long address)
-{
-	unsigned long *ret;
-
-	if((ret = (unsigned long *)pte_quicklist) != NULL) {
-		pte_quicklist = (unsigned long *)(*ret);
-		ret[0] = 0;
-		pgtable_cache_size--;
+	/* Is this an attempt to allocate a page outside the maximum memory
+	   limits? */
+	if ((address >= TASK_WSMAX) && (address < (0x80000000-TASK_STKMAX))) {
+		/* The address is in the no-go zone.  Returning NULL here
+		   will get treated as ENOMEM by callers, which is a
+		   reasonable way to fail this, I think */
+		return NULL;
 	}
-	return (pte_t *)ret;
+
+	page = alloc_page(GFP_KERNEL);
+	if (page) {
+		clear_page(page_address(page));
+	}
+	return page;
 }
 
-/* renamed from get_pte_slow mar 2002 */
-static inline pte_t *pte_alloc_one(struct mm_struct *mm, unsigned long address)
+static inline void pte_free(struct page *pte_page)
 {
-    unsigned long pte;
-
-    pte = (unsigned long) __get_free_page(GFP_KERNEL);
-    if (pte) {
-       return (pte_t *) pte;
-     } 
-    return NULL;
+	__free_page(pte_page);
 }
-
-static inline void free_pte_fast(pte_t *pte)
-{
-	*(unsigned long *)pte = (unsigned long) pte_quicklist;
-	pte_quicklist = (unsigned long *) pte;
-	pgtable_cache_size++;
-}
-
 
 /* in arch/vax/mm/pgalloc.c */
-extern  pgd_t *pgd_alloc(struct mm_struct *mm);
-extern  pgd_t *get_pgd_fast(void);
-extern void pmd_free(pmd_t *pmd);
-extern void pte_free(pte_t *pte);
-extern pte_t *get_pageaddr_from_pte(pte_t *ptep);
-extern void free_pte_slow(pte_t *pte);
-extern void remap_and_clear_pte_page(pmd_t *s0addr, pte_t *page);
-extern void remap_pte_invalidate(pmd_t *s0addr);
-extern void pte_free_kernel(pte_t *pte);
-extern pte_t * vax_pte_alloc_one(pmd_t *pmd);
-extern void pgd_populate(struct mm_struct *mm, pgd_t *pgd, pmd_t *pmd);
-extern void pmd_populate(struct mm_struct *mm, pmd_t * pmd, pte_t *pte);
-extern void pmd_populate_S0(pgd_t *pgd, pmd_t *pmd);
+pgd_t *pgd_alloc(struct mm_struct *mm);
+void pgd_populate(struct mm_struct *mm, pgd_t *pgd, pmd_t *pmd);
+void pmd_populate(struct mm_struct *mm, pmd_t * pmd, struct page *pte);
+void pmd_clear(pmd_t *pmd);
 
-
-/* in arch/vax/mm/init.c */
-extern int do_check_pgt_cache(int, int);
-
-#define pgd_free(pgd)	   free_pgd_fast(pgd)
-
+/* Due to limitation of VAX memory management, dynamic allocation and
+   freeing of system PTEs is impossible.  Nothing should be trying to
+   allocate or free these. */
+#define pte_free_kernel(pte) BUG()
+#define pmd_populate_kernel(mm, pmd, pte) BUG()
+#define pte_alloc_one_kernel(mm, address) ({ BUG(); (pte_t *)0; })
+#define pmd_page_kernel(pmd) BUG()
 
 /* tlb routines */
 

@@ -26,7 +26,7 @@
 #define PTRS_PER_PMD	2048
 
 #define pmd_ERROR(e) \
-	printk("%s:%d: bad pmd %08lx.\n", __FILE__, __LINE__, pmd_val(e))
+	printk("%s:%d: bad pmd entry %p.\n", __FILE__, __LINE__, (e).pte_page)
 
 
 /* pmd_xxx functions   */
@@ -41,28 +41,27 @@
  *  -- Change to a pmd that is a two page block of memeory. 
  *  -- remove special flag. 
  */
-#define set_pmd(pmdptr, pmdval)  
 
-static inline int pmd_none(pmd_t pmd)           
-{ 
-   return (pmd_val(pmd) == 0); 
-}
-static inline int pmd_bad(pmd_t pmd)            { return (pmd_val(pmd) == 0); }
-static inline int pmd_present(pmd_t pmd)        { return (pmd_val(pmd) != 0); }
+static inline int pmd_none(pmd_t pmd)		{ return (pmd.pte_page == NULL); }
+static inline int pmd_bad(pmd_t pmd)		{ return (pmd.pte_page == NULL); }
+static inline int pmd_present(pmd_t pmd)	{ return (pmd.pte_page != NULL); }
 
-/* clear the pmd entry */ 
-static inline void pmd_clear(pmd_t * pmdp)      { pmd_val(*pmdp) = 0; }
+/* Implemented in arch/vax/mm/pgalloc.c */
+void pmd_clear(pmd_t *pmd);
 
 /* Find an entry in the second-level page table.. */
 #define pmd_index(address)     ((address >> PMD_SHIFT) & (PTRS_PER_PMD-1))
 
+/* Given an PMD entry (which points to a page of PTEs), return the
+   struct page * for that page */
+#define pmd_page(p) virt_to_page((p).pte_page)
 
 static inline pmd_t * pmd_offset(pgd_t * dir, unsigned long address)
 {
   /* locate the pmd entry according to address */
   pmd_t *ptr;
-  ptr = (pmd_t *)pmd_val(*dir) + pmd_index(address);
-//   printk("pmd_offset: pgd %8p, pmd_val %8lx, address %8lx, index %8lx, offset %8p\n",dir,pmd_val(*dir),address,pmd_index(address),ptr);
+  ptr = dir->pmd + pmd_index(address);
+//   printk("pmd_offset: pgd %8p, pmd %p, address %8lx, index %8lx, offset %8p\n",dir,dir->pmd,address,pmd_index(address),ptr);
    return ptr;
 }
 
