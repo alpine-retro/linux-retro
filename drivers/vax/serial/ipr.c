@@ -52,7 +52,6 @@
 #define IPRCONS_RX_VECTOR 0x3e
 #define IPRCONS_TX_VECTOR 0x3f
 
-
 /*******************************************************************
  *
  * First we have the hardware handling code
@@ -61,51 +60,51 @@
 
 static inline void iprcons_enable_rx_interrupts(void)
 {
-        __mtpr(PR_RXCS_IE, PR_RXCS);
+	__mtpr(PR_RXCS_IE, PR_RXCS);
 }
 
 static inline void iprcons_disable_rx_interrupts(void)
 {
-        __mtpr(0, PR_RXCS);
+	__mtpr(0, PR_RXCS);
 }
 
 static inline void iprcons_enable_tx_interrupts(void)
 {
-        __mtpr(PR_TXCS_IE, PR_TXCS);
+	__mtpr(PR_TXCS_IE, PR_TXCS);
 }
 
 static inline void iprcons_disable_tx_interrupts(void)
 {
-        __mtpr(0, PR_TXCS);
+	__mtpr(0, PR_TXCS);
 }
 
 static inline void iprcons_rx_char(struct uart_port *port,
-        unsigned int rxcs, unsigned int rxdb)
+	unsigned int rxcs, unsigned int rxdb)
 {
-        struct tty_struct *tty = port->info->tty;
-        unsigned char ch = rxdb & PR_RXDB_DATA;
+	struct tty_struct *tty = port->info->tty;
+	unsigned char ch = rxdb & PR_RXDB_DATA;
 
 	if (tty->flip.count >= TTY_FLIPBUF_SIZE) {
 		tty->flip.work.func((void *)tty);
 		if (tty->flip.count >= TTY_FLIPBUF_SIZE) {
 			printk(KERN_WARNING "iprcons_rx_char: TTY_DONT_FLIP set\n");
 			return;
-                }
-        }
-
-        *tty->flip.char_buf_ptr = ch;
-        *tty->flip.flag_buf_ptr = TTY_NORMAL;
-        port->icount.rx++;
-
-        /* FIXME: properly record receive errors signalled in RXCS */
-
-	if (port->ignore_status_mask == 0) {
-	        tty->flip.flag_buf_ptr++;
-	        tty->flip.char_buf_ptr++;
-	        tty->flip.count++;
+		}
 	}
 
-        tty_flip_buffer_push(tty);
+	*tty->flip.char_buf_ptr = ch;
+	*tty->flip.flag_buf_ptr = TTY_NORMAL;
+	port->icount.rx++;
+
+	/* FIXME: properly record receive errors signalled in RXCS */
+
+	if (port->ignore_status_mask == 0) {
+		tty->flip.flag_buf_ptr++;
+		tty->flip.char_buf_ptr++;
+		tty->flip.count++;
+	}
+
+	tty_flip_buffer_push(tty);
 }
 
 static irqreturn_t iprcons_rx_interrupt(int irq, void *dev, struct pt_regs *regs)
@@ -114,13 +113,11 @@ static irqreturn_t iprcons_rx_interrupt(int irq, void *dev, struct pt_regs *regs
 	unsigned int rxdb = __mfpr(PR_RXDB);
 	struct uart_port *port = dev;
 
-// printk("iprcons_rx_interrupt: RXCS=%04x RXDB=%04x\n", rxcs, rxdb);
-
 	if (rxcs & PR_RXCS_RDY) {
 		iprcons_rx_char(port, rxcs, rxdb);
 	}
 
-        return IRQ_HANDLED;
+	return IRQ_HANDLED;
 }
 
 static inline void iprcons_tx_char(unsigned int c)
@@ -130,25 +127,26 @@ static inline void iprcons_tx_char(unsigned int c)
 
 static inline void iprcons_tx_ready(struct uart_port *port)
 {
-        struct circ_buf *xmit = &port->info->xmit;
+	struct circ_buf *xmit = &port->info->xmit;
 
-        if (port->x_char) {
-                iprcons_tx_char(port->x_char);
-                port->icount.tx++;
-                port->x_char = 0;
-                return;
-        }
-        if (uart_circ_empty(xmit) || uart_tx_stopped(port)) {
-                return;
-        }
+	if (port->x_char) {
+		iprcons_tx_char(port->x_char);
+		port->icount.tx++;
+		port->x_char = 0;
+		return;
+	}
+
+	if (uart_circ_empty(xmit) || uart_tx_stopped(port)) {
+		return;
+	}
 
 	iprcons_tx_char(xmit->buf[xmit->tail]);
 
 	xmit->tail = (xmit->tail + 1) & (UART_XMIT_SIZE - 1);
 	port->icount.tx++;
 
-        if (uart_circ_chars_pending(xmit) < WAKEUP_CHARS)
-                uart_write_wakeup(port);
+	if (uart_circ_chars_pending(xmit) < WAKEUP_CHARS)
+		uart_write_wakeup(port);
 }
 
 static irqreturn_t iprcons_tx_interrupt(int irq, void *dev, struct pt_regs *regs)
@@ -156,13 +154,11 @@ static irqreturn_t iprcons_tx_interrupt(int irq, void *dev, struct pt_regs *regs
 	unsigned int txcs = __mfpr(PR_TXCS);
 	struct uart_port *port = dev;
 
-// printk("iprcons_tx_interrupt: TXCS=%04x\n", txcs);
-
 	if (txcs & PR_TXCS_RDY) {
 		iprcons_tx_ready(port);
-        }
+	}
 
-        return IRQ_HANDLED;
+	return IRQ_HANDLED;
 }
 
 
@@ -179,7 +175,8 @@ static void iprcons_stop_tx(struct uart_port *port, unsigned int tty_stop)
 
 static void iprcons_start_tx(struct uart_port *port, unsigned int tty_start)
 {
-	/* Nothing to do - our "FIFO" is only 1 character deep */
+	iprcons_disable_tx_interrupts();
+	iprcons_enable_tx_interrupts();
 }
 
 static void iprcons_stop_rx(struct uart_port *port)
@@ -218,25 +215,25 @@ static void iprcons_break_ctl(struct uart_port *port, int break_state)
 
 static int iprcons_startup(struct uart_port *port)
 {
-        unsigned int retval;
+	unsigned int retval;
 
-        retval = request_irq(IPRCONS_TX_VECTOR, iprcons_tx_interrupt, 0, "iprcons-tx", port);
-        if (retval) {
-                printk("iprcons: unable to acquire TX interrupt vector\n");
-        } else {
-                retval = request_irq(IPRCONS_RX_VECTOR, iprcons_rx_interrupt, 0, "iprcons-rx", port);
-                if (retval) {
-                        free_irq(IPRCONS_TX_VECTOR, port);
-                        printk("iprcons: unable to acquire RX interrupt vector\n");
-                }
-        }
+	retval = request_irq(IPRCONS_TX_VECTOR, iprcons_tx_interrupt, 0, "iprcons-tx", port);
+	if (retval) {
+		printk("iprcons: unable to acquire TX interrupt vector\n");
+	} else {
+		retval = request_irq(IPRCONS_RX_VECTOR, iprcons_rx_interrupt, 0, "iprcons-rx", port);
+		if (retval) {
+			free_irq(IPRCONS_TX_VECTOR, port);
+			printk("iprcons: unable to acquire RX interrupt vector\n");
+		}
+	}
 
 	if (!retval) {
 		iprcons_enable_rx_interrupts();
 		iprcons_enable_tx_interrupts();
 	}
 
-        return retval;
+	return retval;
 }
 
 
@@ -412,7 +409,7 @@ static void iprcons_console_write(struct console *co, const char *p, unsigned in
 extern struct uart_driver iprcons_reg;
 
 static struct console iprcons_console = {
-	.name	= "tty",
+	.name	= "ttyS",
 	.write	= iprcons_console_write,
 	.device	= uart_console_device,
 	.flags	= CON_PRINTBUFFER,
@@ -437,8 +434,8 @@ console_initcall(iprcons_console_init);
 
 static struct uart_driver iprcons_reg = {
 	.owner		= THIS_MODULE,
-	.driver_name	= "tty",
-	.dev_name	= "tty",
+	.driver_name	= "ttyS",
+	.dev_name	= "ttyS",
 	.major		= SERIAL_VAX_IPR_MAJOR,
 	.minor		= SERIAL_VAX_IPR_MINOR,
 	.nr		= 1,
