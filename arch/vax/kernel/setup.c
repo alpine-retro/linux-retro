@@ -45,12 +45,14 @@ struct vaxcpu vax_cpu;
  */
 static int show_cpuinfo(struct seq_file *m, void *v)
 {
-	seq_printf(m, "cpu\t\t\t: VAX\n"
-			"cpu type\t\t: %s\n"
-			"cpu sidex\t\t: 0x%08x\n"
-			"page size\t\t: %ld\n"
-			"BogoMIPS\t\t: %lu.%02lu\n",
+	seq_printf(m, "cpu\t\t: VAX\n"
+			"cpu type\t: %s\n"
+			"cpu sid\t\t: 0x%08x\n"
+			"cpu sidex\t: 0x%08x\n"
+			"page size\t: %ld\n"
+			"BogoMIPS\t: %lu.%02lu\n",
 			(char *)mv->cpu_type_str(),
+			__mfpr(PR_SID),
 			mv->sidex,
 			PAGE_SIZE,
 			loops_per_jiffy / (500000/HZ),
