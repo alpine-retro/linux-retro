@@ -41,6 +41,54 @@ config PREEMPT
 	bool "Preemptible kernel (currently broken)"
 	default n
 
+config EARLY_PRINTK
+	bool
+	default y
+
+menu "VAX CPU types"
+
+config CPU_KA630
+	bool "Support for KA630 (MicroVAX II)"
+	default n
+
+config CPU_KA640
+	bool "Support for KA640"
+	default n
+
+config CPU_KA650
+	bool "Support for KA650/KA655"
+	default n
+
+config CPU_KA660
+	bool "Support for KA660"
+	default n
+
+config CPU_KA410
+	bool "Support for KA410"
+	default n
+
+config CPU_KA42
+	bool "Support for KA42"
+	default n
+
+config CPU_KA43
+	bool "Support for KA43 (VAXstation 3100 Model 76)"
+	default n
+
+config CPU_KA46
+	bool "Support for KA46 (VAXstation 4000 Model 60)"
+	default n
+
+config CPU_KA55
+	bool "Support for KA55"
+	default n
+
+config CPU_VXT
+	bool "Support for VXT"
+	default n
+
+endmenu
+
 source "init/Kconfig"
 
 # It's needed for FB console, but if we compile in VT support,
@@ -123,11 +171,16 @@ config SERIAL
 
 if SERIAL
 
+config SERIAL_CORE
+	bool "New-style core serial driver"
+	default y
+
 config DZ
 	bool "DZ11 Serial Support"
 	default n
 
 config SERIAL_IPR
+	depends SERIAL_CORE
 	bool "CPU register-based Serial Console Support"
 	default y
 
