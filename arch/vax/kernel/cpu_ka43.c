@@ -51,13 +51,7 @@ static volatile unsigned int *ka43_ctag_addr;
 static volatile unsigned int *ka43_creg_addr;
 
 
-struct ka43_machine_vector {
-	struct vax_mv mv;
-	unsigned int sidex;
-};
-
-struct ka43_machine_vector mv_ka43 = {
-	{
+struct vax_mv mv_ka43 = {
 		ka43_pre_vm_init,
 		ka43_post_vm_init,
 
@@ -77,10 +71,9 @@ struct ka43_machine_vector mv_ka43 = {
 
 		ka43_cpu_type_str,
 	        ka4x_clock_init,   /* dallas rtc init */
-	        NULL                  /* clock base */
+	        NULL,                  /* clock base */
 	     
-	},
-	0	/* System ID Extension from ROM */
+	.sidex = -1,
 };
 
 char *ka43_mctype[MC43_MAX+1] = {
