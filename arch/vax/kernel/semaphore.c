@@ -17,6 +17,7 @@
 #include <linux/sched.h>
 
 #include <asm/semaphore.h>
+#include <asm/errno.h>
 
 /*
  * Semaphores are implemented using a two-way counter:
