@@ -2,7 +2,7 @@
 #define _ASM_VAX_MMU_CONTEXT_H
 /* atp Jan 2001 */
 
-#include <asm/mm/tlb.h>
+#include <asm/tlbflush.h>
 
 /* mmu_contexts are part of process control block */
 

@@ -15,8 +15,6 @@
 #ifndef __ASSEMBLY__
 
 # include <asm/mm/virtmap.h> 
-/* first part of pgtable.h deals with cache stuff */
-#include <asm/mm/cache.h>
 
 #endif /* !assembly */
 

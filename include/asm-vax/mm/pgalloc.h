@@ -116,8 +116,4 @@ void pmd_clear(pmd_t *pmd);
 #define pte_alloc_one_kernel(mm, address) ({ BUG(); (pte_t *)0; })
 #define pmd_page_kernel(pmd) BUG()
 
-/* tlb routines */
-
-#include <asm/mm/tlb.h>
-
 #endif /* __ASM_VAX_PGALLOC_H */
