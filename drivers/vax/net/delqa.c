@@ -14,8 +14,14 @@
 
    TODO: Allow multiple DELQAs at different base addresses.
 
-   TODO: SMP awareness (is this just a spinlock in delqa_private?)
+   TODO: Reset BELQA on q-bus memory access error (is this the right
+         thing to do?).
 
+   TODO: Implement delqa_tx_timeout().
+
+   TODO: Handle multicast addresses and PROMISC flag in format_setup_frame().
+
+   TODO: Implement delqa_close().
 */
 
 
@@ -57,8 +63,6 @@ struct delqa_descs {
 	struct delqa_bufdesc txdesc[TXDESCS+1];
 };
 
-/* FIXME: add a spinlock to this structure */
-
 struct delqa_private {
 	unsigned char *base;
 	unsigned int qbus_vector;
@@ -74,6 +78,7 @@ struct delqa_private {
 	unsigned int next_tx_pending;       /* Only written by init and interrupt code */
 	unsigned int next_rx;
 	unsigned int last_tdr;              /* Last Time Domain Reflectometer value on TX */
+	spinlock_t lock;
 };
 
 #define LOWORD(x) ((int)(x) & 0xffff)
@@ -409,6 +414,8 @@ static void delqa_interrupt(const int irq, void *dev_id, struct pt_regs *regs)
 	unsigned int csr;
 	unsigned int newcsr;
 
+	spin_lock(&priv->lock);
+
 	csr = read_reg(priv, DELQA_CSR);
 	
 #if DELQA_DEBUG_CSR
@@ -445,10 +452,11 @@ static void delqa_interrupt(const int irq, void *dev_id, struct pt_regs *regs)
 	   this point.  */
 	write_reg(priv, DELQA_CSR, newcsr);
 
-
 #if DELQA_DEBUG_CSR
 	dump_csr("delqa_interrupt exit", dev);
 #endif
+
+	spin_unlock(&priv->lock);
 }
 
 static int delqa_start_xmit(struct sk_buff *skb, struct net_device *dev)
@@ -459,6 +467,7 @@ static int delqa_start_xmit(struct sk_buff *skb, struct net_device *dev)
 	unsigned int i;
 	unsigned int busaddr;
 	unsigned int csr;
+	unsigned int flags;
 
 	if (skb->len < ETH_ZLEN) {
 		struct sk_buff *new_skb;
@@ -480,11 +489,15 @@ static int delqa_start_xmit(struct sk_buff *skb, struct net_device *dev)
 		skb = new_skb;
 	}
 
+	spin_lock_irqsave(&priv->lock, flags);
+
 	i = priv->next_tx_free;
 	priv->next_tx_free++;
 	if (priv->next_tx_free == TXDESCS) {
 		priv->next_tx_free = 0;
 	}
+
+	spin_unlock_irqrestore(&priv->lock, flags);
 
 	desc = priv->descs->txdesc + i;
 
@@ -528,6 +541,8 @@ static int delqa_start_xmit(struct sk_buff *skb, struct net_device *dev)
 	dump_descs(dev);
 #endif
 
+	spin_lock_irqsave(&priv->lock, flags);
+
 	csr = read_reg(priv, DELQA_CSR);
 	if (csr & DELQA_CSR_XL_INVALID) {
 
@@ -545,6 +560,8 @@ static int delqa_start_xmit(struct sk_buff *skb, struct net_device *dev)
 		/* All descriptors in use - stop tx queue */
 		netif_stop_queue(dev);
 	}
+
+	spin_unlock_irqrestore(&priv->lock, flags);
 
 	return 0;
 }
@@ -607,12 +624,16 @@ static void queue_setup_frame(struct net_device *dev)
 	/* Point the first available TX descriptor at the setup
 	   frame and enable the transmitter */
 
+	spin_lock(&priv->lock);
+
 	i = priv->next_tx_free;
 
 	priv->next_tx_free++;
 	if (priv->next_tx_free == TXDESCS) {
 		priv->next_tx_free = 0;
 	}
+
+	spin_unlock(&priv->lock);
 
 	desc = priv->descs->txdesc + i;
 
@@ -635,6 +656,8 @@ static void queue_setup_frame(struct net_device *dev)
 	dump_descs(dev);
 #endif
 
+	spin_lock(&priv->lock);
+
 	csr = read_reg(priv, DELQA_CSR);
 
 	if (csr & DELQA_CSR_XL_INVALID) {
@@ -646,23 +669,15 @@ static void queue_setup_frame(struct net_device *dev)
 		write_reg(priv, DELQA_XMTH, HIWORD(busaddr));
 	}
 
+	spin_unlock(&priv->lock);
 }
 
-static int delqa_open(struct net_device *dev)
+static void delqa_reset(struct net_device *dev)
 {
 	struct delqa_private *priv = (struct delqa_private *)dev->priv;
-	struct delqa_bufdesc *desc;
 	unsigned int csr;
-	int i;
-	unsigned int busaddr;
 
-	if (qbus_request_irq(priv->qbus_vector, delqa_interrupt, 0, "delqa", dev)) {
-		printk("delqa_open: cannot get qbus irq %d\n", priv->qbus_vector);
-		return -EAGAIN;
-	}
-
-	/* Reset the hardware */
-	printk("Resetting DELQA... ");
+	printk("%s: resetting DELQA... ", dev->name);
 
 	write_reg(priv, DELQA_CSR, DELQA_CSR_RESET);
 	udelay(1000);
@@ -672,6 +687,25 @@ static int delqa_open(struct net_device *dev)
 	write_reg(priv, DELQA_VECTOR, priv->qbus_vector);
 
 	printk("done\n");
+}
+
+static int delqa_open(struct net_device *dev)
+{
+	struct delqa_private *priv = (struct delqa_private *)dev->priv;
+	struct delqa_bufdesc *desc;
+	int i;
+	unsigned int busaddr;
+
+	/* Reset the hardware before hooking the interrupt vector
+	   to guarantee that we won't get any interrupts until we
+	   enable them. */
+
+	delqa_reset(dev);
+
+	if (qbus_request_irq(priv->qbus_vector, delqa_interrupt, 0, "delqa", dev)) {
+		printk("delqa_open: cannot get qbus irq %d\n", priv->qbus_vector);
+		return -EAGAIN;
+	}
 
 	/* Mark the transmit descriptors as not yet owned by 
 	   the DELQA (and also not VALID). */
@@ -836,6 +870,8 @@ static int delqa_init(struct net_device *dev)
 	memset(dev->priv, 0, sizeof(struct delqa_private));
 
 	priv = (struct delqa_private *) dev->priv;
+
+	spin_lock_init(&priv->lock);
 
 	priv->base = ioremap(DELQA_BASE, 16);
 	if (priv->base == NULL) {
