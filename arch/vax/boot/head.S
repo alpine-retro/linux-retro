@@ -43,7 +43,8 @@ codestart:
 #    movzbl $0x42,r2	
 #    jsb 0x20040058	
 
-    jsb identify_cpu
+    calls $0, idcpu
+    movl r0, mv
 
 # now fix up the machine vector entries.  (They currently contain
 # pointers to virtual addresses in S0 space.  We need to change
@@ -61,13 +62,9 @@ codestart:
     subl2 $PAGE_OFFSET, MV_PRE_VM_INIT(r2)
 
 # print the cpu type
-   jsb crlf
-   movab msg_cpu_type, r10
-   jsb printstr
-   jsb crlf
-   moval kernel_cmd_line, r10
-   movl (r10),r10
-   jsb printint
+    jsb crlf
+    movab msg_cpu_type, r10
+    jsb printstr
 
     movl mv, r10
     calls $0, *MV_CPU_TYPE_STR(r10)
