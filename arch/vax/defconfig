@@ -234,7 +234,7 @@ CONFIG_CHR_DEV_ST=y
 # CONFIG_CHR_DEV_OSST is not set
 CONFIG_BLK_DEV_SR=y
 # CONFIG_BLK_DEV_SR_VENDOR is not set
-CONFIG_CHR_DEV_SG=y
+# CONFIG_CHR_DEV_SG is not set
 
 #
 # Some SCSI devices (e.g. CD jukebox) support multiple LUNs
@@ -259,7 +259,7 @@ CONFIG_SCSI_SPI_ATTRS=y
 #
 # VAX SCSI low-level drivers
 #
-# CONFIG_SCSI_VAX_5380 is not set
+CONFIG_SCSI_VAX_5380=y
 # CONFIG_SCSI_VAX_53C94 is not set
 
 #
