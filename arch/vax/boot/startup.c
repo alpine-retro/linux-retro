@@ -83,7 +83,7 @@ void vax_start_kernel(void)
 	printk("Physical memory: 0x%08x HW pagelets, 0x%08lx pages (%dKB)\n",
 			max_hwpfn, max_pfn, max_hwpfn/2);
 
-	printk("CPU type: %s, SID: 0x%08x\n", mv->cpu_type_str(), vax_cpu.sid);
+	printk("CPU type: %s, SID: 0x%08x\n", mv->cpu_type_str(), mv->sidex);
 
 	printk("VM: mapped physical from 0x%x to 0x%x, iomap from %lx\n",
 			PAGE_OFFSET, PAGE_OFFSET + (max_hwpfn * 512),
