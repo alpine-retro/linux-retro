@@ -42,8 +42,7 @@ MKBOOTBLK := $(obj)/$(TOOLSDIR)/mkbootblk
 SETCMDLINE := $(obj)/$(TOOLSDIR)/setcmdline
 SHOWCMDLINE := $(obj)/$(TOOLSDIR)/showcmdline
 
-DEFAULT_CMDLINE := root=/dev/nfs nfsroot=/home/disk_vax/vaxroot ip=bootp rw debug
-#DEFAULT_CMDLINE := root=/dev/nfs nfsroot=/home/disk_vax/vaxroot-shlib ip=bootp rw debug init=/bin/sh
+DEFAULT_CMDLINE := root=/dev/nfs ip=bootp rw debug
 
 # Default target if none specified is to make both MOP and disk images
 all: mopboot diskboot
