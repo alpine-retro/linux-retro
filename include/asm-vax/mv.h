@@ -87,6 +87,14 @@ extern void dz_serial_console_init(void);
  * FIXME: These should be removed eventually after there's no more code
  * which needs to know exact CPU type.
  */
+static inline int is_ka42(void) {
+#ifdef CONFIG_CPU_KA42
+	return mv == &mv_ka42;
+#else
+	return 0;
+#endif
+}
+
 static inline int is_ka43(void) {
 #ifdef CONFIG_CPU_KA43
 	return mv == &mv_ka43;
