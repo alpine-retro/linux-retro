@@ -86,15 +86,9 @@ endmenu
 endif
 
 
-menu "SCSI support"
-
-config SCSI
-	bool "SCSI support"
-	default n
+source "drivers/scsi/Kconfig"
 
 if SCSI
-
-source "drivers/scsi/Kconfig"
 
 comment "VAX SCSI low-level drivers"
 
