@@ -361,10 +361,8 @@ asmlinkage void syscall_trace(void)
 	if (!(current->ptrace & PT_PTRACED))
 		return;
 
-	current->exit_code = SIGTRAP;
-	current->state = TASK_STOPPED;
-	notify_parent(current, SIGCHLD);
-	schedule();
+	ptrace_notify(SIGTRAP | ((current->ptrace & PT_TRACESYSGOOD)
+				? 0x80 : 0));
 
 	/*
 	 * This isn't the same as continuing with a signal, but it will do
