@@ -13,6 +13,14 @@ config VAX
 	  one of Digital's VAX line of computers.  You will need
 	  a VAX compiler (see http://www.linux-vax.org).
 
+config MMU
+	bool
+	default y
+
+config SWAP
+	bool
+	default y
+
 config UID16
 	bool
 	default y
