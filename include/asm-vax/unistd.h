@@ -280,8 +280,8 @@ type name(void)								\
 		register long _sc_0 __asm__("r0");			\
                 _sc_0 = __NR_##name;					\
 	        __asm__ __volatile__ ("pushl $0x0\n\t"                  \
-                                  "movl sp, ap\n\t"                     \
-                                  "chmk r0 # %0 %1\n\t"           	\
+                                  "movl %%sp, %%ap\n\t"                 \
+                                  "chmk %%r0 # %0 %1\n\t"           	\
 			: "=r"(_sc_0)            			\
 			: "0"(_sc_0)                                    \
 			: _syscall_clobbers);				\
@@ -299,8 +299,8 @@ type name(type1 arg1)							\
 	       _sc_0 = __NR_##name;					\
 		__asm__ __volatile__ ("pushl %2\n\t"                    \
                               "pushl $0x1\n\t"                          \
-                              "movl sp, ap\n\t"                         \
-                              "chmk r0 # %0 %1 %2\n\t"      	        \
+                              "movl %%sp, %%ap\n\t"                     \
+                              "chmk %%r0 # %0 %1 %2\n\t"      	        \
 			: "=r"(_sc_0)            			\
 			: "0"(_sc_0), "m"((long)arg1)                   \
 			: _syscall_clobbers);	                        \
@@ -319,8 +319,8 @@ type name(type1 arg1,type2 arg2)					\
 	        __asm__ __volatile__ ("pushl %3\n\t"                    \
                               "pushl %2\n\t"                            \
                               "pushl $0x2\n\t"                          \
-                              "movl sp, ap\n\t"                         \
-                              "chmk r0 # %0 %1 %2 %3\n\t"       	\
+                              "movl %%sp, %%ap\n\t"                     \
+                              "chmk %%r0 # %0 %1 %2 %3\n\t"       	\
 			: "=r"(_sc_0)           			\
 			: "0"(_sc_0), "m"((long)arg1), "m"((long)arg2)	\
 			: _syscall_clobbers);	                        \
@@ -342,8 +342,8 @@ type name(type1 arg1,type2 arg2,type3 arg3)				\
                         "pushl %3\n\t"                                  \
                         "pushl %2\n\t"                                  \
                         "pushl $0x3\n\t"                                \
-                        "movl sp, ap\n\t"                               \
-                        "chmk r0 # %0 %1 %2 %3 %4\n\t"      		\
+                        "movl %%sp, %%ap\n\t"                           \
+                        "chmk %%r0 # %0 %1 %2 %3 %4\n\t"      		\
 			: "=r"(_sc_0)            			\
 			: "0"(_sc_0), "m"((long)arg1), "m"((long)arg2),	\
 			  "m"((long)arg3)     				\
@@ -365,8 +365,8 @@ type name (type1 arg1, type2 arg2, type3 arg3, type4 arg4)		 \
                               "pushl %3\n\t"                            \
                               "pushl %2\n\t"                            \
                               "pushl $0x4\n\t"                          \
-                              "movl sp, ap\n\t"                         \
-                              "chmk r0 # %0 %1 %2 %3 %4 %5\n\t"         \
+                              "movl %%sp, %%ap\n\t"                     \
+                              "chmk %%r0 # %0 %1 %2 %3 %4 %5\n\t"       \
 			: "=r"(_sc_0)            			\
 			: "0"(_sc_0), "m"((long)arg1), "m"((long)arg2),	\
 			  "m"((long) arg3), "m"((long) arg4)            \
@@ -390,8 +390,8 @@ type name (type1 arg1,type2 arg2,type3 arg3,type4 arg4,type5 arg5)	\
                         "pushl %3\n\t"                                  \
                         "pushl %2\n\t"                                  \
                         "pushl $0x5\n\t"                                \
-                        "movl sp, ap\n\t"                               \
-                        "chmk r0 # %0 %1 %2 %3 %4 %5 %6\n\t"      	\
+                        "movl %%sp, %%ap\n\t"                           \
+                        "chmk %%r0 # %0 %1 %2 %3 %4 %5 %6\n\t"      	\
 			: "=r"(_sc_0)                   		\
 			: "0"(_sc_0), "m"((long)arg1), "m"((long)arg2),	\
 			  "m"((long)arg3), "m"((long)arg4),             \
@@ -417,8 +417,8 @@ type name (type1 arg1,type2 arg2,type3 arg3,type4 arg4,type5 arg5,type6 arg6) \
                         "pushl %3\n\t"                                  \
                         "pushl %2\n\t"                                  \
                         "pushl $0x6\n\t"                                \
-                        "movl sp, ap\n\t"                               \
-                        "chmk r0 # %0 %1 %2 %3 %4 %5 %6 %7\n\t"      	\
+                        "movl %%sp, %%ap\n\t"                           \
+                        "chmk %%r0 # %0 %1 %2 %3 %4 %5 %6 %7\n\t"      	\
 			: "=r"(_sc_0)                   		\
 			: "0"(_sc_0), "m"((long)arg1), "m"((long)arg2),	\
 			  "m"((long)arg3), "m"((long)arg4),             \

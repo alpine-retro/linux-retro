@@ -207,17 +207,17 @@ char * strtok(char * s,const char * ct)
 void * memset(void * s, int c , __kernel_size_t count)
 {
 	asm (
-	"	movl %2, r6			\n" /* R6 holds bytes left */
-	"	movl %0, r3			\n" /* dest in R3 */
-	"	movl $0xffff, r7		\n" /* R7 always holds 65535 */
+	"	movl %2, %%r6			\n" /* R6 holds bytes left */
+	"	movl %0, %%r3			\n" /* dest in R3 */
+	"	movl $0xffff, %%r7		\n" /* R7 always holds 65535 */
 	" next_chunk:				\n"
-	"	cmpl r6, r7			\n"
+	"	cmpl %%r6, %%r7			\n"
 	"	blequ last_chunk		\n" /* < 65535 bytes left */
-	"	movc5 $0, 0, %1, r7, (r3)	\n" /* MOVC5 updates R3 for us */
-	"	subl2 r7, r6			\n"
+	"	movc5 $0, 0, %1, %%r7, (%%r3)	\n" /* MOVC5 updates R3 for us */
+	"	subl2 %%r7, %%r6			\n"
 	"	brb next_chunk			\n"
 	"last_chunk:				\n"
-	"	movc5 $0, 0, %1, r6, (r3)	"
+	"	movc5 $0, 0, %1, %%r6, (%%r3)	"
 		: /* no outputs */
 		: "g" (s), "g" (c), "g" (count) 
 		: "r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7");

@@ -156,8 +156,8 @@ void vax_dump_stack(unsigned int frames)
 
 	/* Why doesn't asm("fp") on the declaration work
 	   as advertised? */
-	asm("movl fp, %0" : "=g"(fp) : );
-	asm("movl ap, %0" : "=g"(ap) : );
+	asm("movl %%fp, %0" : "=g"(fp) : );
+	asm("movl %%ap, %0" : "=g"(ap) : );
 
 	/* First frame we look at is our own */
 	target_fp = fp;
@@ -203,17 +203,17 @@ void dump_cur_regs(unsigned int frames)
 	unsigned int raw_psl;
 
 	/* Grab the current registers */
-	asm ("movq r0, %0" : "=g"(regs.r0) : );
-	asm ("movq r2, %0" : "=g"(regs.r2) : );
-	asm ("movq r4, %0" : "=g"(regs.r4) : );
-	asm ("movq r6, %0" : "=g"(regs.r6) : );
-	asm ("movq r8, %0" : "=g"(regs.r8) : );
-	asm ("movq r10, %0" : "=g"(regs.r10) : );
-	asm ("movq ap, %0" : "=g"(regs.ap) : );
-	asm ("movq sp, %0" : "=g"(regs.sp) : );
+	asm ("movq %%r0, %0" : "=g"(regs.r0) : );
+	asm ("movq %%r2, %0" : "=g"(regs.r2) : );
+	asm ("movq %%r4, %0" : "=g"(regs.r4) : );
+	asm ("movq %%r6, %0" : "=g"(regs.r6) : );
+	asm ("movq %%r8, %0" : "=g"(regs.r8) : );
+	asm ("movq %%r10, %0" : "=g"(regs.r10) : );
+	asm ("movq %%ap, %0" : "=g"(regs.ap) : );
+	asm ("movq %%sp, %0" : "=g"(regs.sp) : );
 	asm ("movpsl %0" : "=g"(regs.psl) : );
 
-	asm("movl fp, %0" : "=g"(fp) : );
+	asm("movl %%fp, %0" : "=g"(fp) : );
 
 	/* We always pull saved registers from our
 	   own stack frame */

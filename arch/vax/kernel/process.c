@@ -62,7 +62,7 @@ void __switch_to(struct task_struct* prev, struct task_struct* next)
    
         /* svpctx should deal with writing the stuff into *prev */
         
-	asm("   movpsl -(sp)	\n
+	asm("   movpsl -(%%sp)	\n
 		pushab 1f	\n
 		mtpr %3, %4	\n
 		svpctx          \n
@@ -163,12 +163,12 @@ static ATTRIB_NORET void kernel_thread_exit(int exitcode)
 
 pid_t kernel_thread(int (*fn)(void *), void * arg, unsigned long flags)
 {
-	asm("	clrl -(sp)		\n
-		movl %0, -(sp)	\n
+	asm("	clrl -(%%sp)		\n
+		movl %0, -(%%sp)	\n
 		pushl $0x2		\n
-		movl sp, ap		\n
+		movl %%sp, %%ap		\n
 		chmk %1			\n
-		tstl r0			\n
+		tstl %%r0		\n
 		beql child		\n
 		ret			\n
 	    child:"

@@ -22,18 +22,18 @@
 	.text
 ENTRY(__strnlen_user)
 	.word 0x3e
-	movl 4(ap), r0
-	movl 8(ap), r1
-	movl r0, r2
+	movl 4(%ap), %r0
+	movl 8(%ap), %r1
+	movl %r0, %r2
 	
-1:	EX(movb, (r0)+, r3, fault)
-	cmpb $0, r3
+1:	EX(movb, (%r0)+, %r3, fault)
+	cmpb $0, %r3
 	beql 2f
-	sobgtr r1, 1b
-	incl r0
-2:	subl2 r2, r0
+	sobgtr %r1, 1b
+	incl %r0
+2:	subl2 %r2, %r0
 	ret
 	
 	.section .fixup,"ax"
-fault:	movl $0, r0
+fault:	movl $0, %r0
 	ret

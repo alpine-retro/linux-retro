@@ -76,7 +76,7 @@ int mtpr_getchar(void)
 void ka46_48_49_prom_putchar(int c)
 {
   asm ("
-      movzbl %0, r2   # zero-extended byte convert.
+      movzbl %0, %%r2   # zero-extended byte convert.
       jsb 0x20040068
       "
        : /* nothing */
@@ -95,7 +95,7 @@ int ka46_48_49_prom_getchar(void)
 void ka4x_prom_putchar(int c)
 {
   asm ("
-      movzbl %0, r2   # zero-extended byte convert.
+      movzbl %0, %%r2   # zero-extended byte convert.
       jsb 0x20040058
       "
        : /* nothing */

@@ -99,16 +99,16 @@ void syscall_handler(struct pt_regs *regs, void *excep_info)
 	   We'll sort this out later... - KPH 2000-10-16 */
         /* atp aug 2001, FIXME: ptrace/strace syscall stuff */
 
-	__asm__("  pushl %1             \n
-		   subl2 %2,sp          \n
-		1: movc3 %2,4(%4),(sp)  \n
-		   calls %3, %5         \n
-		   brb 3f               \n
-		2: movl %6, r0          \n
-                3: movl r0, %0          \n
-		.section ex_table,\"a\" \n
-			.align 2        \n
-			.long 1b, 2b    \n
+	__asm__("  pushl %1              \n
+		   subl2 %2,%%sp         \n
+		1: movc3 %2,4(%4),(%%sp) \n
+		   calls %3, %5          \n
+		   brb 3f                \n
+		2: movl %6, %%r0         \n
+                3: movl %%r0, %0         \n
+		.section ex_table,\"a\"  \n
+			.align 2         \n
+			.long 1b, 2b     \n
 		.text"
 		: "=g"(regs->r0)
 		: "g"(regs),

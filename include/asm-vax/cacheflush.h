@@ -28,10 +28,10 @@ static inline void flush_icache(void)
 	/* Push a PC/PSL onto the stack so it looks like we got
 	   an interrupt, and then REI */
 	__asm__ (
-		"	movpsl -(sp) \n"
-		"	pushab 1f    \n"
-		"	rei          \n"
-		"1:                    " : : );
+		"	movpsl -(%%sp) \n"
+		"	pushab 1f      \n"
+		"	rei            \n"
+		"1:                      " : : );
 }
 		
 

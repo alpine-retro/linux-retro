@@ -11,66 +11,66 @@ hexdump:
 #	movl $0xffa800,r4
 #	movl ap,r4
 #	movl $0x0, r4
-	movl r10,r4
-	movl r9,r11
+	movl %r10,%r4
+	movl %r9,%r11
 	jsb printint
 	jsb space
-        movl (r4),r10
+        movl (%r4),%r10
 	jsb printint
 	jsb space
-	movl r11,r10
+	movl %r11,%r10
 	jsb printint
 	jsb crlf
-	clrl r3
-	clrl r9
+	clrl %r3
+	clrl %r9
 LOOP:	
-	movl r11, r10
+	movl %r11, %r10
 	jsb printint 
 	jsb space
-	movl r3, r10
+	movl %r3, %r10
 	jsb printint 
 	jsb space
-	movl r4, r10 
+	movl %r4, %r10 
 	jsb printint
 	jsb space
-	movl (r4), r10 
+	movl (%r4), %r10 
 	jsb printint
 	jsb space
 	jmp PASC
 	
 LRET:	jsb crlf
-	incl r3
-	incl r9
+	incl %r3
+	incl %r9
 # page length on my uvax is about 0x1f lines	
-	cmpl r9, $0x1F
+	cmpl %r9, $0x1F
 	beql pause
 #c 0x80 is one page 0x200 is 4 pages 	
-LRET2:	addl2 $4, r4
-	cmpl r3, r11
+LRET2:	addl2 $4, %r4
+	cmpl %r3, %r11
  	bleq LOOP
 	rsb
 	
-PASC:	movl r4 , r6
-	movl r6, r10
+PASC:	movl %r4, %r6
+	movl %r6, %r10
 	jsb printchar
-	incl r6
-	movl r6, r10
+	incl %r6
+	movl %r6, %r10
 	jsb printchar
-	incl r6
-	movl r6, r10
+	incl %r6
+	movl %r6, %r10
 	jsb printchar
-	incl r6
-	movl r6, r10
+	incl %r6
+	movl %r6, %r10
 	jsb printchar
 	jmp LRET
 
 pause:
-	movab more, r10
+	movab more, %r10
 	jsb printstr
 GCLOOP: jsb     0x20040044  
-        tstl    r0          
+        tstl    %r0          
 	beql    GCLOOP 
-	clrl r9
+	clrl %r9
 	jsb crlf
 	jmp LRET2
 

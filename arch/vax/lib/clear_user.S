@@ -23,11 +23,11 @@
 	.text
 ENTRY(__clear_user)
 	.word 0x3e
-	movl 4(ap), r1 /* r1 now has addr */
-	movl 8(ap), r0 /* r0 has size */
+	movl 4(%ap), %r1 /* r1 now has addr */
+	movl 8(%ap), %r0 /* r0 has size */
 	beql 2f
-1:	EX(movb, $0, (r1)+, fault)
-	sobgtr r0, 1b
+1:	EX(movb, $0, (%r1)+, fault)
+	sobgtr %r0, 1b
 2:	ret
 
 	.section .fixup, "ax"

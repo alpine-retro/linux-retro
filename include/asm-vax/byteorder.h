@@ -16,11 +16,11 @@ static __inline__ __const__ __u32 ___arch__swab32(__u32 x)
 {
   __u32 t1;                     /* assume input is aabbccdd in x*/
    
-       __asm__ volatile ("rotl $8, %1, r1\n\t"         /* r1 = bbccddaa */ 
-               "bicl3 $0xff00ff00, r1, %0\n\t" /* %0 = 00cc00aa */ 
-               "rotl $-8, %1, r1\n\t"        /* r1 = ddaabbcc */
-               "bicl2 $0xff00ff, r1\n\t"     /* r1 = dd00bb00 */
-               "bisl2 r1, %0\n\t"            /* %0 = ddccbbaa */ 
+       __asm__ volatile ("rotl $8, %1, %%r1\n\t"         /* r1 = bbccddaa */ 
+               "bicl3 $0xff00ff00, %%r1, %0\n\t" /* %0 = 00cc00aa */ 
+               "rotl $-8, %1, %%r1\n\t"        /* r1 = ddaabbcc */
+               "bicl2 $0xff00ff, %%r1\n\t"     /* r1 = dd00bb00 */
+               "bisl2 %%r1, %0\n\t"            /* %0 = ddccbbaa */ 
                : "=&g" (t1) : "r" (x) : "r1" ); 
      return t1;
 }

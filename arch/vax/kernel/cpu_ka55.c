@@ -65,12 +65,12 @@ extern unsigned long dz_serial_console_init(unsigned long, unsigned long);
 void ka55_prom_putchar(int c)
 {
 	asm ("
-		movl $0x2014044b, r11     # console page addr
+		movl $0x2014044b, %%r11     # console page addr
 	1:
-		jsb *0x20(r11)           # ready to TX?
-		blbc r0, 1b
-		movl %0, r1
-		jsb *0x24(r11)           # TX char in R11
+		jsb *0x20(%%r11)           # ready to TX?
+		blbc %%r0, 1b
+		movl %0, %%r1
+		jsb *0x24(%%r11)           # TX char in R11
 	" : /* no outputs */ 
 	  : "g"(c) 
 	  : "r0", "r1", "r11" );

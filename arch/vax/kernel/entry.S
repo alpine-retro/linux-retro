@@ -48,26 +48,26 @@ irqvec_handler:
            of longwords of this exception info is available in the
 	   irqvector structure (at our "return address") */
 
-	pushl r0           /* Need to use R0 as a working register */
+	pushl %r0           /* Need to use R0 as a working register */
 
         /* Get number of exception info longwords into R0.
            Remember that this value is stored immediately after the
            JSB instruction in the irqvector, so the "return address"
            points to it */
 
-        movl *4(sp), r0
+        movl *4(%sp), %r0
 
-        addl2 $3, r0       /* R0 now contains number of longwords between
-                              top of stack and saved PSL */
+        addl2 $3, %r0       /* R0 now contains number of longwords between
+                               top of stack and saved PSL */
 
-	pushl (sp)[r0]     /* Push saved PSL again */
-	pushl (sp)[r0]     /* Push saved PC again */
-	extzv $22, $2, 4(sp), -(sp)  /* Extract PREVMODE field from saved
+	pushl (%sp)[%r0]     /* Push saved PSL again */
+	pushl (%sp)[%r0]     /* Push saved PC again */
+	extzv $22, $2, 4(%sp), -(%sp)  /* Extract PREVMODE field from saved
 				        PSL and save on stack (because we
 				        don't have any spare registers yet) */
-	cmpzv $24, $2, 8(sp), (sp)   /* Is PREVMODE == CURMODE? */
+	cmpzv $24, $2, 8(%sp), (%sp)   /* Is PREVMODE == CURMODE? */
 	beql same_mode
-	mfpr (sp),(sp)	   /* HACK ALERT!  The processor modes are 0..3
+	mfpr (%sp),(%sp)   /* HACK ALERT!  The processor modes are 0..3
                               for kernel..user mode.  The stack pointer
                               internal processor registers are also 0..3
                               for kernel..user mode.  So, using the 
@@ -78,12 +78,12 @@ irqvec_handler:
                               processor mode before the exception occurred */
 	brb sp_saved
 same_mode:
-	moval 16(sp)[r0],(sp) /* Exception is not changing modes.  Therefore
-				 we calculate how far up the stack the SP
-				 was pointing when the exception occurred. */
+	moval 16(%sp)[%r0],(%sp) /* Exception is not changing modes.  Therefore
+				    we calculate how far up the stack the SP
+				    was pointing when the exception occurred. */
 sp_saved:
 	pushr $0x3ffe      /* Push FP to R1 */
-        pushl 64(sp)       /* Duplicate saved R0 */
+        pushl 64(%sp)      /* Duplicate saved R0 */
 
         /* The stack now looks like:
 
@@ -105,9 +105,9 @@ sp_saved:
            when you modify this code, we're counting stack locations
            to get the right offsets here...  */
 
-	pushal 76(sp) /* address of exception info */
-	pushl 76(sp)  /* handler_PC */
-	pushal 8(sp)  /* start of pt_regs */
+	pushal 76(%sp) /* address of exception info */
+	pushl 76(%sp)  /* handler_PC */
+	pushal 8(%sp)  /* start of pt_regs */
 
 	calls $3, do_irq_excep
 
@@ -125,7 +125,7 @@ ret_from_syscall:
 	   68 as you'd expect from the stack layout shown above.  This is
 	   because the SP is incremented by 4 while evaluating the first
 	   operand */
-	movl (sp)+, 64(sp)
+	movl (%sp)+, 64(%sp)
 
 	/* Restore registers R1 up to FP */
 	popr $0x3ffe
@@ -147,19 +147,19 @@ ret_from_syscall:
 	   handlers to change the PC of the code that triggered the exception.
 	   This is tricky because of the exception info that may be present 
 	   on the stack.  First get the size of the exception info into R0 */
-	movl *16(sp), r0
+	movl *16(%sp), %r0
 
 	/* Now move the saved PC down over the original (the 20-byte offset
 	   takes care of skipping over the top 5 items on the stack, and then
 	   the R0 index skips over the exception info */
-	movl 4(sp), 20(sp)[r0]
+	movl 4(%sp), 20(%sp)[%r0]
 
 	/*
 	 * D.A. May 2001 - we need to copy the PSL down, to
 	 * get to usermode originally as we make up a new PSL
 	 * in start_thread and we need the CPU to believe it
 	 */
-	movl 8(sp), 24(sp)[r0] 
+	movl 8(%sp), 24(%sp)[%r0] 
         /* The stack now looks like:
 
            SP:   saved SP for previous mode
@@ -175,11 +175,11 @@ ret_from_syscall:
 	/* Now move the saved R0 (r0+1) longwords down the stack,
 	   leaving it just before the saved PC, overwriting either the
 	   saved handler_PC or the end of the exception info ... */
-	movl 12(sp), 16(sp)[r0]
+	movl 12(%sp), 16(%sp)[%r0]
 
 	/* ... and clear stack down to this point */
 
-	moval 16(sp)[r0], sp
+	moval 16(%sp)[%r0], %sp
 
 	/* Stack now looks like
 
@@ -189,7 +189,7 @@ ret_from_syscall:
 
 	/* Restore R0 and dismiss exception */
 
-	movl (sp)+, r0
+	movl (%sp)+, %r0
 	mtpr $31, $PR_IPL
 	rei
 
@@ -209,7 +209,7 @@ irqvec_stray:
                saved PSL */
 
 	pushr $0x3fff     /* Save FP to R0 */
-	pushl 56(sp)      /* copy return address (handler_PC) */
+	pushl 56(%sp)     /* copy return address (handler_PC) */
 	calls $1, unhandled_exception
 
 	/* If unhandled_exception() returns, then we must be
@@ -219,7 +219,7 @@ irqvec_stray:
 	   continue */
 
 	popr $0x3fff      /* restore R0 to FP */
-	moval 4(sp), sp   /* Remove handler_PC */
+	moval 4(%sp), %sp /* Remove handler_PC */
 	rei
 
 /* mcheck_handler is the handler for machine check exceptions. 
@@ -243,10 +243,10 @@ machine_check_handler:
  *             PSL 
  */
      pushr $0x3f	/* push all registers in case we can restart */ 
-     pushab 24(sp)      /* address of stack slot which holds byte count */
+     pushab 24(%sp)     /* address of stack slot which holds byte count */
      calls $1, machine_check  /* in reboot.c */
      popr   $0x3f       /* spring them off */
-     addl2  (sp)+,sp    /* get rid of the machine check frame */
+     addl2  (%sp)+,%sp  /* get rid of the machine check frame */
 		
      rei                /* dismiss */
 
