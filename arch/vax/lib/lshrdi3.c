@@ -25,7 +25,7 @@ typedef unsigned int USItype	__attribute__ ((mode (SI)));
 typedef		 int DItype	__attribute__ ((mode (DI)));
 typedef int word_type __attribute__ ((mode (__word__)));
 
-struct DIstruct {SItype high, low;};
+struct DIstruct {SItype low, high;};
 
 typedef union
 {
