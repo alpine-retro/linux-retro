@@ -1312,7 +1312,7 @@ static int __init dz_probe(struct vsbus_device *vsbus_dev)
 	/* FIXME: check this for NULL */
 	base_addr = (unsigned long) ioremap(vsbus_dev->phys_base, 16);
 
-	save_flags(flags); cli();
+	local_irq_save(flags);
 	for (i=0; i < DZ_NB_PORT;  i++) {
 		info = &multi[i]; 
 		lines[i] = info;
@@ -1393,7 +1393,7 @@ static int __init dz_probe(struct vsbus_device *vsbus_dev)
 	 * Order matters here... the trick is that flags is updated... in
 	 * request_irq - to immediatedly obliterate it is unwise.
 	 */
-	restore_flags(flags);
+	local_irq_restore(flags);
   
 	/* The bus-specific IRQ we are handed in the vsbus_dev
 	 * structure is the TX interrupt.  The RX is always the
