@@ -36,6 +36,6 @@ ENTRY(__strncpy_from_user)
 2:	subl2 r1, r0
 	ret
 	.section .fixup, "ax"	
-fault:	movl -EFAULT, r0
+fault:	movl $-EFAULT, r0
 	ret
 	.previous
