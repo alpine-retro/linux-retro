@@ -27,7 +27,6 @@ static char *lancestr = "LANCE";
 #include <linux/etherdevice.h>
 
 #include <asm/cacheflush.h>         /* for __flush_tlb_one */
-#include <asm/vsa.h>
 
 #include <asm/bus/vsbus.h>
 
