@@ -4,5 +4,5 @@
 
 obj-$(CONFIG_DELQA) += delqa.o
 obj-$(CONFIG_VAX_LANCE) += lance.o
-obj-$(CONFIG_SGEC) += sgec.o
+obj-$(CONFIG_VAX_SGEC) += sgec.o
 
