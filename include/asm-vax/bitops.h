@@ -488,7 +488,7 @@ found_first:
 	if (!tmp)
 		return result + size;
 found_middle:
-	return result + ffs(tmp);
+	return result + __ffs(tmp);
 }
 
 #define find_first_bit(addr, size) \
