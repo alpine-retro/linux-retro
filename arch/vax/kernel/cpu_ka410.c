@@ -24,16 +24,14 @@ void ka410_post_vm_init(void);
 const char *ka410_cpu_type_str(void);
 
 struct vax_mv mv_ka410 = {
-	.mv = {
-		.pre_vm_init = ka410_pre_vm_init,
-		.post_vm_init = ka410_post_vm_init,
-		.pre_vm_putchar = ka4x_prom_putchar,
-		.pre_vm_getchar = ka4x_prom_getchar,
-		.post_vm_putchar = dz11_putchar,
-		.post_vm_getchar = dz11_getchar,
-		.cpu_type_str = ka410_cpu_type_str,
-                .clock_init = ka4x_clock_init,
-	},
+	.pre_vm_init = ka410_pre_vm_init,
+	.post_vm_init = ka410_post_vm_init,
+	.pre_vm_putchar = ka4x_prom_putchar,
+	.pre_vm_getchar = ka4x_prom_getchar,
+	.post_vm_putchar = dz11_putchar,
+	.post_vm_getchar = dz11_getchar,
+	.cpu_type_str = ka410_cpu_type_str,
+	.clock_init = ka4x_clock_init,
 	.sidex = -1,
 };
 
