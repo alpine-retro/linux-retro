@@ -4,6 +4,9 @@ on LKML that do have impact for the VAX tree (ie. new Kconfig entries,
 function deprecation, ...) please add a note here so that in can be
 revised later on.
 
+- Mar 4, 2005: "Re: [PATCH] new driver for ITM Touch touchscreen"
+  Use input_set_abs_params() to set the coordinate range for the digitizer.
+
 - Mar 4, 2005, "[PATCH][0/10] verify_area cleanup"
   Check if we're using verify_area() anywhere and change it over to
   access_ok():
@@ -19,4 +22,11 @@ revised later on.
   Vojtech Pavlik prepared a patchset that shifts over all Input API drivers
   to something like the struct driver thing. lkkbd.c and vsxxxaa.c may need
   checking.
+
+- Apr 5, 2005: set_current_state()/schedule_timeout() -> msleep()
+  Not related to a specific mailing list post, but all code that possibly
+  waits using schedule_timeout() should probably changed like this:
+  -	set_current_state(TASK_UNINTERRUPTIBLE);
+  -	schedule_timeout(30*HZ/100);
+  +	msleep(300);
 
