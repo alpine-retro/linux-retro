@@ -43,5 +43,7 @@ extern void iounmap(void *addr);
 #define virt_to_bus virt_to_phys
 #define bus_to_virt phys_to_virt
 
+/* Needed for BIO layer.  Convert a struct page * to a physical address */
+#define page_to_phys(page)     (((page) - mem_map) << PAGE_SHIFT)
 
 #endif /* _VAX_ASM_VIRT_H */

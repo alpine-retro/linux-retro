@@ -53,22 +53,6 @@ struct thread_struct {
 /* At present only the pcb is here. */
 #define INIT_THREAD { INIT_PCB } 
 
-/* FIXME: tune this to the VAX memory map */
-
-/* This was what Andy had.  I don't understand this stuff yet,
- *   but I'm going to replace it with something similar to the
- *  i386 version, just to get stuff to compile.  We'll fix
- *  it later.  KPH 2000-04-25 
- *
- *  #define INIT_MMAP { &init_mm, PAGE_OFFSET,  PAGE_OFFSET+0x10000000, \
- *	PAGE_SHARED, VM_READ | VM_WRITE | VM_EXEC, NULL, &init_mm.mmap } 
-*/
-#define INIT_MMAP { &init_mm, PAGE_OFFSET, PAGE_OFFSET+0x10000000, NULL, \
-  PAGE_SHARED, VM_READ | VM_WRITE | VM_EXEC, 1, NULL, NULL }
-/*#define INIT_MMAP { &init_mm, 0, 0x10000000, NULL, \
-  PAGE_SHARED, VM_READ | VM_WRITE | VM_EXEC, 1, NULL, NULL }*/
-
-     
 #include <asm/ptrace.h>
 
 /* go with the flow here. Everyone else defines 
