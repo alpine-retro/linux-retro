@@ -412,7 +412,6 @@ static struct console iprcons_console = {
 	.name	= "ttyS",
 	.write	= iprcons_console_write,
 	.device	= uart_console_device,
-	.flags	= CON_PRINTBUFFER,
 	.index	= -1,
 	.data	= &iprcons_reg,
 };
