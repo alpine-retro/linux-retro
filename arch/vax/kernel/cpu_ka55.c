@@ -19,16 +19,15 @@
 
 static void ka55_prom_putchar(int c)
 {
-	asm ("
-			movl $0x2014044b, %%r11     # console page addr
-		1:
-			jsb *0x20(%%r11)           # ready to TX?
-			blbc %%r0, 1b
-			movl %0, %%r1
-			jsb *0x24(%%r11)           # TX char in R11"
-			: /* no outputs */
-			: "g"(c)
-			: "r0", "r1", "r11" );
+	asm (
+	"	movl $0x2014044b, %%r11		# console page addr	\n"
+	"1:	jsb *0x20(%%r11)		# ready to TX?		\n"
+	"	blbc %%r0, 1b						\n"
+	"	movl %0, %%r1						\n"
+	"	jsb *0x24(%%r11)		# TX char in R11	\n"
+	: /* no outputs */
+	: "g"(c)
+	: "r0", "r1", "r11");
 }
 
 static int ka55_prom_getchar(void)
