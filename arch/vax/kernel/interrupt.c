@@ -426,6 +426,7 @@ static inline void dispatch_irq(struct pt_regs *regs, struct irqvector *vec)
 	action = &vec->action;
 	vec_num = vec->vec_num;
 	
+	kstat_cpu(smp_processor_id()).irqs[vec_num]++;
         action->handler(vec_num, action->dev_id, regs);
 
         if (action->flags & SA_SAMPLE_RANDOM) {
@@ -459,6 +460,7 @@ static inline void do_irq(struct pt_regs *regs, struct irqvector *vec)
 
 static inline void do_exception(struct pt_regs *regs, struct irqvector *vec, void *excep_info)
 {
+	kstat_cpu(smp_processor_id()).irqs[vec->vec_num]++;
 	vec->excep_handler(regs, excep_info);
 }
 
@@ -783,34 +785,34 @@ int register_excep_handler(unsigned int vec_num,
 
 int show_interrupts(struct seq_file *p, void *v)
 {
-  int i;
-  struct irqvector *vector;
-  unsigned char *inside_vec;
+	int i;
+	struct irqvector *vector;
+	unsigned char *inside_vec;
+	
+	for (i = 0; i < NR_IRQS; i++) {
+		if (scb_vec_free (i))
+			continue;
 
-//  printk("get irq list: \n");
-   for (i=0; i<NR_IRQS; i++)
-    {
-      if (!scb_vec_free(i))
-	{
-	  inside_vec = SCB_VECTOR(i);
-	  
-	  /* We must mask off the bottom two bits.  They have meaning to
-	     to the hardware, and are not part of the actual target address */
-
-	  inside_vec = (unsigned char *) ((unsigned long)(inside_vec) & ~0x3);
-	  
-	  vector = (struct irqvector *)(inside_vec - 
-					offsetof(struct irqvector, inst_jsb));
-	  if (vector->action.name == NULL) 
-	  seq_printf(p, "%4d: %8d no interrupt vector name\n", vector->vec_num, 0);
-	   else
-	  seq_printf(p, "%4d: %8d %s\n", vector->vec_num, 0, vector->action.name);
+		inside_vec = SCB_VECTOR (i);
+		/*
+		 * We must mask off the bottom two bits. They have
+		 * meaning to the hardware, and are not part of
+		 * the actual target address
+		 */
+		inside_vec = (unsigned char *) ((unsigned long)(inside_vec) & ~0x3);
+		vector = (struct irqvector *)(inside_vec - 
+				offsetof (struct irqvector, inst_jsb));
+		if (vector->action.name == NULL)
+			seq_printf (p, "%4d: %8d no interrupt vector name\n", vector->vec_num, 0);
+		else
+			seq_printf (p, "%4d: %8d %s\n", vector->vec_num, kstat_irqs(i), vector->action.name);
 	}
-    }
-  return 0;
+
+	return 0;
 }
 
 /* empty for now. See arch/i386/kernel/irq.c for what this should do */
 void init_irq_proc(void)
 {
 }
+
