@@ -72,12 +72,12 @@ int mtpr_getchar(void)
 
 void ka46_48_49_prom_putchar(int c)
 {
-	asm(	"\t"
-		"movzbl %0, %%r2	# zero-extended byte convert.\n\t"
-		"jsb 0x20040068\n"
-		: /* nothing */
-		: "g" (c)
-		: "r2");
+	asm(
+	"	movzbl %0, %%r2		# zero-extended byte convert.	\n"
+	"	jsb 0x20040068						\n"
+	: /* nothing */
+	: "g"(c)
+	: "r2");
 }
  
 int ka46_48_49_prom_getchar(void)
@@ -89,12 +89,12 @@ int ka46_48_49_prom_getchar(void)
 
 void ka4x_prom_putchar(int c)
 {
-	asm(	"\t"
-		"movzbl %0, %%r2	# zero-extended byte convert.\n\t"
-		"jsb 0x20040058\n"
-			: /* nothing */
-			: "g" (c)
-			: "r2");
+	asm(
+	"	movzbl %0, %%r2		# zero-extended byte convert.	\n"
+	"	jsb 0x20040058						\n"
+	: /* nothing */
+	: "g"(c)
+	: "r2");
 }
 
 int ka4x_prom_getchar(void)
