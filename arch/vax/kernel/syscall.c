@@ -317,19 +317,19 @@ void syscall_handler(struct pt_regs *regs, void *excep_info)
 		nr_args = *user_ap;
 	}
 
-#ifdef DEBUG_VAX_CHECK_CHMx_ARGS
+#ifdef CONFIG_DEBUG_VAX_CHECK_CHMx_ARGS
 	/*
 	 * Check number of syscall arguments
 	 */
 	if (unlikely (syscall_num_args[sc_number] != nr_args)) {
 		printk (KERN_DEBUG "Stack mismatch (should=%d, caller=%d) on syscall %d\n",
 				syscall_num_args[sc_number], nr_args, sc_number);
-#ifdef DEBUG_VAX_CHECK_CHMx_ARGS_ABORT
+#ifdef CONFIG_DEBUG_VAX_CHECK_CHMx_ARGS_ABORT
 		regs->r0 = -EFAULT;
 		return;
-#endif /* DEBUG_VAX_CHECK_CHMx_ARGS_ABORT */
+#endif /* CONFIG_DEBUG_VAX_CHECK_CHMx_ARGS_ABORT */
 	}
-#endif /* DEBUG_VAX_CHECK_CHMx_ARGS */
+#endif /* CONFIG_DEBUG_VAX_CHECK_CHMx_ARGS */
 
 	/*
 	 * We pass all the user-supplied args plus the pointer to the
