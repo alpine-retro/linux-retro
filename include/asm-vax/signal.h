@@ -179,6 +179,10 @@ typedef struct sigaltstack {
 #ifdef __KERNEL__
 #include <asm/sigcontext.h>
 
+/* This forward declaration is required to silence warnings in
+   files that include linux/signal.h before linux/ptrace.h */
+struct pt_regs;
+
 #endif /* __KERNEL__ */
 
 #endif
