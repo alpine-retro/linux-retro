@@ -36,11 +36,12 @@ SUBDIRS += arch/vax/boot
 core-y += arch/vax/kernel/ arch/vax/mm/
 libs-y += arch/vax/lib/
 
-TOOLSDIR := arch/vax/boot/tools
-MKBOOTBLK := $(TOPDIR)/$(TOOLSDIR)/mkbootblk
+TOOLSDIR := arch/vax/tools
+MKBOOTBLK := $(obj)/$(TOOLSDIR)/mkbootblk
+SETCMDLINE := $(obj)/$(TOOLSDIR)/setcmdline
+SHOWCMDLINE := $(obj)/$(TOOLSDIR)/showcmdline
+
 DEFAULT_CMDLINE := root=/dev/nfs nfsroot=/home/disk_vax/vaxroot ip=bootp rw debug
-SETCMDLINE := $(TOPDIR)/$(TOOLSDIR)/setcmdline
-SHOWCMDLINE := $(TOPDIR)/$(TOOLSDIR)/showcmdline
 
 # Default target if none specified is to make a MOP image
 all: mopboot 
@@ -50,7 +51,7 @@ mopboot: vmlinux.SYS
 
 .PHONY: TOOLS
 TOOLS:
-	$(Q)$(MAKE) -f scripts/Makefile.build obj=$(TOOLSDIR)
+	$(Q)$(MAKE) $(build)=$(TOOLSDIR)
 
 # This will make a disk-bootable image.  dd this directly to a
 # disk and then tell your VAX to boot from this disk
