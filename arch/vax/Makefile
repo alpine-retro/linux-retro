@@ -49,7 +49,7 @@ mopboot: vmlinux.SYS
 
 .PHONY: TOOLS
 TOOLS:
-	@+$(MAKE) -C arch/$(ARCH)/boot/tools
+	@$(call descend,arch/$(ARCH)/boot/tools,$(1))
 
 # This will make a disk-bootable image.  dd this directly to a
 # disk and then tell your VAX to boot from this disk
