@@ -34,5 +34,7 @@ void foo (void)
 	BLANK ();
 	DEFINE (ASM_SBR_OFFSET,		sizeof (struct pgd_descriptor) * 2 + offsetof (struct pgd_descriptor, br));
 	DEFINE (ASM_SLR_OFFSET,		sizeof (struct pgd_descriptor) * 2 + offsetof (struct pgd_descriptor, lr));
+	BLANK ();
+	DEFINE (PAGE_OFFSET,		PAGE_OFFSET);
 }
 
