@@ -52,7 +52,10 @@ void __init disable_early_printk(void)
 			printk (KERN_WARNING "Not disabling early console "
 					"because it's still needed!\n");
 		else {
-			printk (KERN_INFO "Disabling early console\n");
+			printk (KERN_INFO "Disabling early console. If this "
+					"is the last text you see, try to "
+					"append \"console=ttyS0\" to the "
+					"kernel command line\n");
 			unregister_console(&early_console);
 			early_console_enabled = 0;
 		}
