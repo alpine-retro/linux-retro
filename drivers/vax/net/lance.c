@@ -25,9 +25,8 @@ static char *lancestr = "LANCE";
 #include <linux/netdevice.h>
 #include <linux/delay.h>
 #include <linux/etherdevice.h>
-//#include <linux/ioport.h>        /* for autoirq_setup/_report */
 
-#include <asm/pgalloc.h>         /* for __flush_tlb_one */
+#include <asm/cacheflush.h>         /* for __flush_tlb_one */
 #include <asm/vsa.h>
 
 /* Ugly kludge to deal with KA43 weirdness */
@@ -907,7 +906,6 @@ static int __init vax_lance_init(struct net_device *dev)
 	volatile struct lance_regs *ll;
 	int i;
 	unsigned char *esar;
-	unsigned long irq_probe_mask;
 
 	/* Could these base addresses be different on other CPUs? */
 	unsigned long lance_phys_addr=KA43_LAN_BASE;
@@ -1025,6 +1023,7 @@ static int __init vax_lance_init(struct net_device *dev)
 #ifndef CONFIG_VAX_4000HC
 	{
 	  int num, irq;
+	  unsigned long irq_probe_mask;
 
 	  irq_probe_mask = probe_irq_on();
 	  vsbus_probe_irq_on();
@@ -1045,27 +1044,31 @@ static int __init vax_lance_init(struct net_device *dev)
 
 #ifdef VAX_LANCE_AUTOPROBE_IRQ
 #ifndef CONFIG_VAX_4000HC
-	printk("Autoprobing LANCE interrupt vector...");
+	{
+		unsigned long irq_probe_mask;
+
+		printk("Autoprobing LANCE interrupt vector...");
 
 
-	irq_probe_mask = probe_irq_on();
-	vsbus_enable_int(lp->vsbus_int);
-	lance_stop(ll);
+		irq_probe_mask = probe_irq_on();
+		vsbus_enable_int(lp->vsbus_int);
+		lance_stop(ll);
 	
-	writereg(&ll->rap, LE_CSR0);
-	writereg(&ll->rdp, LE_C0_INEA|LE_C0_INIT);
+		writereg(&ll->rap, LE_CSR0);
+		writereg(&ll->rdp, LE_C0_INEA|LE_C0_INIT);
 #ifdef CONFIG_VSBUS
-	/*lp->vsbus_int=vsbus_probe_irq_report();*/
+		/*lp->vsbus_int=vsbus_probe_irq_report();*/
 #endif
 
-	/* Shouldn't we really load CSR1/2 with the address of a
-	   reasonable init block, just in case the LANCE goes and
-	   does something wild with whatever garbage it's currently
-	   pointing to? - KPH 2001-03-06 */
+		/* Shouldn't we really load CSR1/2 with the address of a
+		   reasonable init block, just in case the LANCE goes and
+		   does something wild with whatever garbage it's currently
+		   pointing to? - KPH 2001-03-06 */
 
-	writecsr0(ll, LE_C0_INEA|LE_C0_INIT);
+		writecsr0(ll, LE_C0_INEA|LE_C0_INIT);
 	
-	dev->irq=probe_irq_off(irq_probe_mask);
+		dev->irq=probe_irq_off(irq_probe_mask);
+	}
 
 	/* maybe we should stop the LANCE here? */
 
