@@ -17,6 +17,7 @@
  */
 
 #include <linux/config.h>
+#include <linux/device.h>
 #include <linux/init.h>
 #include <linux/module.h>
 #include <linux/tty.h>
@@ -405,15 +406,19 @@ static void iprcons_console_write(struct console *co, const char *p, unsigned in
 	__mtpr(old_inten_tx, PR_TXCS);
 }
 
+/*
+ * This is really just a forward declaration for the static struct
+ * uart_driver defined below
+ */
 
-extern struct uart_driver iprcons_reg;
+extern struct uart_driver iprcons_uart_driver;
 
 static struct console iprcons_console = {
 	.name	= "ttyS",
 	.write	= iprcons_console_write,
 	.device	= uart_console_device,
 	.index	= -1,
-	.data	= &iprcons_reg,
+	.data	= &iprcons_uart_driver,
 };
 
 static int __init iprcons_console_init(void)
@@ -431,7 +436,7 @@ console_initcall(iprcons_console_init);
 
 #endif /* CONFIG_SERIAL_CONSOLE */
 
-static struct uart_driver iprcons_reg = {
+static struct uart_driver iprcons_uart_driver = {
 	.owner		= THIS_MODULE,
 	.driver_name	= "ttyS",
 	.dev_name	= "ttyS",
@@ -441,23 +446,47 @@ static struct uart_driver iprcons_reg = {
 	.cons		= VAX_IPR_CONSOLE,
 };
 
-static int __init iprcons_init(void)
+static void __exit iprcons_exit(void)
+{
+	/*
+	 * FIXME: this is probably very broken.  How should
+	 * we handled module removal with the driver model
+	 * and the serial core involved?
+	 */
+	uart_remove_one_port(&iprcons_uart_driver, &iprcons_port);
+	uart_unregister_driver(&iprcons_uart_driver);
+}
+
+static int __init iprcons_probe(struct device *busdev)
 {
 	int ret;
 
 	printk(KERN_INFO "Serial: VAX IPR CPU console driver $Revision$\n");
 
-	ret = uart_register_driver(&iprcons_reg);
+	/*
+	 * We are a platform device.  We'll only get probed if
+	 * the per-cpu init code registers a platform device called
+	 * 'iprcons'.  So it's safe to go ahead and register the
+	 * UART driver here without checking the presence of any
+	 * hardware.
+	 */
+
+	ret = uart_register_driver(&iprcons_uart_driver);
 	if (ret == 0) {
-		uart_add_one_port(&iprcons_reg, &iprcons_port);
+		uart_add_one_port(&iprcons_uart_driver, &iprcons_port);
 	}
 	return ret;
 }
 
-static void __exit iprcons_exit(void)
+static struct device_driver iprcons_driver = {
+	.name	= "iprcons",
+	.bus	= &platform_bus_type,
+	.probe	= iprcons_probe,
+};
+
+static int __init iprcons_init(void)
 {
-	uart_remove_one_port(&iprcons_reg, &iprcons_port);
-	uart_unregister_driver(&iprcons_reg);
+	return driver_register(&iprcons_driver);
 }
 
 module_init(iprcons_init);
