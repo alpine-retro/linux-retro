@@ -10,6 +10,7 @@
 #include <linux/sched.h>
 #include <linux/kernel.h>
 #include <linux/mm.h>
+#include <linux/module.h>
 #include <asm/io.h>
 
 #include <asm/pgtable.h>
@@ -57,7 +58,7 @@ do_page_fault(struct accvio_info *info, struct pt_regs *regs)
 	struct vm_area_struct * vma;
 	struct task_struct *tsk = current;
 	struct mm_struct *mm = NULL;
-	unsigned fixup;
+	const struct exception_table_entry *fixup;
 
 #ifdef VAX_MM_DEBUG   
         printk("mmfault: pid %d fault at %8x, pc %8x, psl %8x, reason %8x\n",current->pid,info->addr, info->pc, info->psl, info->reason);
@@ -152,8 +153,8 @@ bad_area:
 no_context:
    
 	/* Are we prepared to handle this fault as an exception?  */
-	if ((fixup = search_exception_table(regs->pc)) != 0) {
-		regs->pc = fixup;
+	if ((fixup = search_exception_tables(regs->pc)) != NULL) {
+		regs->pc = fixup->fixup;
 		return;
 	}
 
