@@ -568,9 +568,6 @@ static int hook_scb_vector(unsigned int vec_num, struct irqvector *vec,
 
 	save_and_cli(flags);
 
-	if(vec_num == 0xb1)
-		dump_stack();
-
 	if (!scb_vec_free(vec_num)) {
 		restore_flags(flags);
 		printk("hook_scb_vector: SCB vector %04x (%p) already in use\n", 
