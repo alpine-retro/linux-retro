@@ -28,13 +28,7 @@ void ka55_init_devices(void);
 
 const char *ka55_cpu_type_str(void);
 
-struct ka55_machine_vector {
-	struct vax_mv mv;
-	unsigned int sidex;
-};
-
-struct ka55_machine_vector mv_ka55 = {
-	{
+struct vax_mv mv_ka55 = {
 		ka55_pre_vm_init,
 		ka55_post_vm_init,
 
@@ -55,8 +49,7 @@ struct ka55_machine_vector mv_ka55 = {
 		ka55_cpu_type_str,
 	        generic_clock_init,
 	        NULL,
-	},
-	0	/* System ID Extension from ROM */
+	.sidex = -1,	/* System ID Extension from ROM */
 };
 
 /* Defined over in drivers/char/dz.c */
