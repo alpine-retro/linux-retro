@@ -16,18 +16,18 @@
 
 static int __initdata early_console_enabled;
 
-static void __init early_console_write(struct console *cons, const char *p, unsigned int len)
+static void __init early_console_write(struct console *cons, const char *p,
+		unsigned int len)
 {
-	while(len--) {
+	while (len--) {
 		mv->post_vm_putchar(*p);
-    
+ 
 		if (*p == '\n') {
 			mv->post_vm_putchar('\r');
 		}
 		p++;
 	}
 }
-
 
 struct console __initdata early_console = {
 	.name	= "VAXcons",
