@@ -13,6 +13,7 @@
 
 #include <linux/types.h>	/* For NULL */
 #include <linux/kernel.h>	/* For printk */
+#include <linux/device.h>
 #include <asm/mtpr.h>
 #include <asm/mv.h>
 #include <asm/vaxcpu.h>
@@ -30,7 +31,10 @@ static void vxt_post_vm_init(void)
 
 static const char *vxt_cpu_type_str(void)
 {
-	return "VXT2000";
+	if (mv->sidex == 0x08050002 /* FIXME */)
+		return "VXT2000+";
+	else
+		return "probably VXT2000";
 }
 
 struct vax_mv mv_vxt = {
@@ -54,4 +58,19 @@ static struct cpu_match __CPU_MATCH cpu_vxt = {
         .sidex_mask = SOC_SIDEX_TYPE_MASK,
         .sidex_match = SOC_SIDEX_TYPE_VXT << SOC_SIDEX_TYPE_SHIFT
 };
+
+static struct platform_device vxt_diag_led_device = {
+	.name = "diag_led"
+};
+
+static int __init vxt_platform_device_init (void)
+{
+	if (!is_vxt ())
+		return -ENODEV;
+
+	platform_device_register (&vxt_diag_led_device);
+
+	return 0;
+}
+arch_initcall (vxt_platform_device_init);
 
