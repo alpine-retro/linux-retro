@@ -169,6 +169,7 @@ no_context:
 		address, reason, info->pc, info->psl);
         printk("\nStack dump\n"); 
         hex_dump((void *)(regs->sp), 256);
+	show_stack(current, NULL);
         show_regs(regs); 
         show_cpu_regs(); 
 
@@ -231,6 +232,7 @@ void accvio_handler(struct pt_regs *regs, void *excep_info)
 
 		printk("\nStack dump\n");
 		hex_dump((void *)(regs->sp), 256);
+		show_stack(current, NULL);
 		show_regs(regs);
 		show_cpu_regs();
 
@@ -265,6 +267,7 @@ void page_fault_handler(struct pt_regs *regs, void *excep_info)
 
 		printk("\nStack dump\n");
 		hex_dump((void *)(regs->sp), 256);
+		show_stack(current, NULL);
 		show_regs(regs);
 		show_cpu_regs();
 
