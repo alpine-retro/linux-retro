@@ -24,7 +24,7 @@ void ka42_pre_vm_init(void);
 void ka42_post_vm_init(void);
 const char *ka42_cpu_type_str(void);
 
-struct ka42_machine_vector mv_ka42 = {
+struct vax_mv mv_ka42 = {
 	ka42_pre_vm_init,
 	ka42_post_vm_init,
 
