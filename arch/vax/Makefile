@@ -12,7 +12,7 @@
 # Copyright (C) 1994 by Linus Torvalds
 #
 
-LDFLAGS=-m elf_vax
+#LDFLAGS=-m elf_vax
 OBJCOPYFLAGS=-O binary -R .note -R .comment -S
 
 
