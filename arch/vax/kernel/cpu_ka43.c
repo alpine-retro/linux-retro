@@ -268,6 +268,12 @@ static int __init ka43_platform_device_init(void)
 #ifdef CONFIG_VSBUS
                 vsbus_add_fixed_device(&ka43_vsbus_device.dev, "lance", 0x200e0000, 5);
                 vsbus_add_fixed_device(&ka43_vsbus_device.dev, "dz", 0x200a0000, 6);
+
+		/* Register internal SCSI bus */
+		vsbus_add_fixed_device(&ka43_vsbus_device.dev, "vax-5380-int", 0x200c0080, 1);
+
+		/* Register external SCSI bus */
+		vsbus_add_fixed_device(&ka43_vsbus_device.dev, "vax-5380-ext", 0x200c0180, 0);
 #endif
         }
 
