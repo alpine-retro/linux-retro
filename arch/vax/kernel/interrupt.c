@@ -534,6 +534,7 @@ ret_with_reschedule:
 
 //        printk("syscall: out of c code\n");
 done:
+	return;
 }
 
 /* These two functions, alloc_irqvector() and free_irqvector() are temporary
