@@ -196,15 +196,11 @@ vxt2694_getchar (void)
 void
 init_vxt2694_console (unsigned long phys_addr)
 {
-	char *teststring = "Hello you!";
-	int i;
-
 	if (vxt2694_addr)
 		return;
-	vxt2694_addr = ioremap (phys_addr, 256);
 
-	for (i = 0; i < strlen (teststring); i++)
-		vxt2694_putchar (teststring[i]);
+	vxt2694_addr = ioremap (phys_addr, 256);
+	return;
 }
 #endif /* CONFIG_CPU_VXT */
 
