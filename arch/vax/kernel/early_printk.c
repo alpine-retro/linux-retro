@@ -14,9 +14,9 @@
 #include <linux/init.h>
 #include <asm/mv.h>
 
-static int __initdata early_console_enabled;
+static int early_console_enabled;
 
-static void __init early_console_write(struct console *cons, const char *p,
+static void early_console_write(struct console *cons, const char *p,
 		unsigned int len)
 {
 	while (len--) {
@@ -27,7 +27,7 @@ static void __init early_console_write(struct console *cons, const char *p,
 	}
 }
 
-struct console __initdata early_console = {
+struct console early_console = {
 	.name	= "VAXcons",
 	.write	= early_console_write,
 	.flags	= CON_PRINTBUFFER,
@@ -48,9 +48,14 @@ void __init enable_early_printk(void)
 void __init disable_early_printk(void)
 {
 	if (early_console_enabled) {
-		printk("Disabling early console\n");
-		unregister_console(&early_console);
-		early_console_enabled = 0;
+		if (mv->keep_early_console)
+			printk (KERN_WARN "Not disabling early console "
+					"because it's still needed!\n");
+		else {
+			printk (KERN_INFO "Disabling early console\n");
+			unregister_console(&early_console);
+			early_console_enabled = 0;
+		}
 	}
 }
 
