@@ -10,6 +10,9 @@
 
 #include <linux/types.h>	/* For NULL */
 #include <linux/kernel.h>	/* For printk */
+#include <linux/init.h>
+#include <linux/device.h>
+
 #include <asm/mtpr.h>
 #include <asm/mv.h>
 #include <asm/vaxcpu.h>
@@ -77,4 +80,21 @@ struct vax_mv mv_ka650 = {
 	.cpu_type_str = ka650_cpu_type_str,
 	.clock_init = generic_clock_init,
 };
+
+static struct platform_device ka650_cqbic_device = {
+	.name = "cqbic"
+};
+
+static int __init ka650_platform_device_init(void)
+{
+	int retval = -ENODEV;
+
+	if (mv == &mv_ka650) {
+		retval = platform_device_register(&ka650_cqbic_device);
+	}
+
+	return retval;
+}
+
+arch_initcall(ka650_platform_device_init);
 
