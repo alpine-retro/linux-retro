@@ -25,7 +25,7 @@ static char *lancestr = "LANCE";
 #include <linux/netdevice.h>
 #include <linux/delay.h>
 #include <linux/etherdevice.h>
-#include <linux/ioport.h>        /* for autoirq_setup/_report */
+//#include <linux/ioport.h>        /* for autoirq_setup/_report */
 
 #include <asm/pgalloc.h>         /* for __flush_tlb_one */
 #include <asm/vsa.h>
@@ -907,6 +907,7 @@ static int __init vax_lance_init(struct net_device *dev)
 	volatile struct lance_regs *ll;
 	int i;
 	unsigned char *esar;
+	unsigned long irq_probe_mask;
 
 	/* Could these base addresses be different on other CPUs? */
 	unsigned long lance_phys_addr=KA43_LAN_BASE;
@@ -1024,14 +1025,15 @@ static int __init vax_lance_init(struct net_device *dev)
 #ifndef CONFIG_VAX_4000HC
 	{
 	  int num, irq;
-	  autoirq_setup(0);
+
+	  irq_probe_mask = probe_irq_on();
 	  vsbus_probe_irq_on();
 	  writereg(&ll->rap, LE_CSR0);
 	  writereg(&ll->rdp, LE_C0_INEA|LE_C0_INIT);
 	  writecsr0(ll, LE_C0_INEA|LE_C0_INIT);
 	  mdelay(1);
 	  num=vsbus_probe_irq_report();
-	  irq=autoirq_report(0);
+	  irq=probe_irq_off(irq_probe_mask);
 	  if (num)
 	    lp->vsbus_int=num;
 	}
@@ -1046,7 +1048,7 @@ static int __init vax_lance_init(struct net_device *dev)
 	printk("Autoprobing LANCE interrupt vector...");
 
 
-	autoirq_setup(0);
+	irq_probe_mask = probe_irq_on();
 	vsbus_enable_int(lp->vsbus_int);
 	lance_stop(ll);
 	
@@ -1063,7 +1065,7 @@ static int __init vax_lance_init(struct net_device *dev)
 
 	writecsr0(ll, LE_C0_INEA|LE_C0_INIT);
 	
-	dev->irq = autoirq_report(100);
+	dev->irq=probe_irq_off(irq_probe_mask);
 
 	/* maybe we should stop the LANCE here? */
 
