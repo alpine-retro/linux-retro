@@ -307,6 +307,11 @@ CONFIG_PROFILE=y
 CONFIG_PROFILE_SHIFT=2
 
 #
+# Security options
+#
+CONFIG_SECURITY_CAPABILITIES=y
+
+#
 # Library routines
 #
 CONFIG_CRC32=y

@@ -186,5 +186,6 @@ if [ "$CONFIG_PROFILE" = "y" ]; then
 fi
 endmenu
 
+source security/Config.in
 source lib/Config.in
 
