@@ -104,7 +104,7 @@ extern void dz_serial_console_init(void);
  * which needs to know exact CPU type.
  */
 static inline int is_ka43(void) {
-#ifdef CONFIG_CPU_KA42
+#ifdef CONFIG_CPU_KA43
 	return mv == &mv_ka43;
 #else
 	return 0;
