@@ -114,7 +114,6 @@ static void ka46_dma_init(void)
 	return;   
 }
 
-
 static void ka46_init_devices(void)
 {
 	printk("ka46: init_devices\n");
