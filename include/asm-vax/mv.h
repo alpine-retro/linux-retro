@@ -47,27 +47,6 @@ struct vax_mv {
 };
 #endif /* !__ASSEMBLY__ */
 
-/*
- * Offsets suitable for use in assembly code. These must be maintained
- * by hand (until someone finds a neat way of calculating them automagically)
- */
-#define MV_PRE_VM_INIT		0
-#define MV_POST_VM_INIT		4
-#define MV_PRE_VM_PUTCHAR	8
-#define MV_PRE_VM_GETCHAR	12
-#define MV_POST_VM_PUTCHAR	16
-#define MV_POST_VM_GETCHAR	20
-#define MV_CONSOLE_INIT		24
-#define MV_REBOOT		28
-#define MV_HALT         	32
-#define MV_MCHECK		36
-#define MV_INIT_DEVICES		40
-#define MV_CPU_TYPE_STR         44
-#define MV_CLOCK_INIT		48
-#define MV_CLOCK_BASE		52
-#define MV_SIDEX		56
-
-
 #ifndef __ASSEMBLY__
 extern struct vax_mv *mv;		/* Points to the applicable MV */
 
