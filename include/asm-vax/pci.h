@@ -12,4 +12,6 @@
  * atp Mar 2002
  */
 
+#define PCI_DMA_BUS_IS_PHYS     (0)
+
 #endif /* _ASM_VAX_PCI_H */
