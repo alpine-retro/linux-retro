@@ -39,12 +39,12 @@ struct vax_mv mv_vxt = {
 	.pre_vm_putchar = ka4x_prom_putchar,
 	.pre_vm_getchar = ka4x_prom_getchar,
 	.post_vm_putchar = vxt2694_putchar,
-	.post_vm_getchar = vxt2694_putchar,
+	.post_vm_getchar = vxt2694_getchar,
 	.cpu_type_str = vxt_cpu_type_str,
 	.clock_init = generic_clock_init,
 };
 
-static struct machvec_match __CPU_MATCH mvm_vxt = {
+static struct cpu_match __CPU_MATCH cpu_vxt = {
         .mv = &mv_vxt,
         .sid_mask = VAX_SID_FAMILY_MASK,
         .sid_match = VAX_SOC << VAX_SID_FAMILY_SHIFT,
