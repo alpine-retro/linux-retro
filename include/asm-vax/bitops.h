@@ -393,12 +393,18 @@ static __inline__ int ffs(int x)
 {
 	int r;
 
+	/*
+	 * FIXME: We're forcing the input to be in memory, but it would
+	 * be okay if it was in a register, too. However, if it's "g",
+	 * gcc may decide to put in an immediate value, which is not accepted
+	 * by CPU (and gas).
+	 */
 	__asm__("ffs $0, $32, %1, %0\n"
 		"bnequ 1f\n"
 		"movl $-1,%0\n"
 		"1:" 
 		: "=ir" (r) 
-		: "g" (x));
+		: "m" (x));
 	return r+1;
 }
 #endif
