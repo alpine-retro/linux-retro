@@ -399,13 +399,12 @@ static inline void dispatch_irq(struct pt_regs *regs, struct irqvector *vec)
 
 	action = &vec->action;
 	vec_num = vec->vec_num;
-	
-	kstat_cpu(smp_processor_id()).irqs[vec_num]++;
-        action->handler(vec_num, action->dev_id, regs);
 
-        if (action->flags & SA_SAMPLE_RANDOM) {
-                add_interrupt_randomness(vec_num);
-	}
+	kstat_cpu(smp_processor_id()).irqs[vec_num]++;
+	action->handler(vec_num, action->dev_id, regs);
+
+	if (action->flags & SA_SAMPLE_RANDOM)
+		add_interrupt_randomness(vec_num);
 }
 
 /* This is called once we know that an interrupt or exception is actually 
