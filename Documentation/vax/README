@@ -1,0 +1,199 @@
+
+Last updated Jul 10, 2000
+
+GETTING STARTED
+
+To play with this port you need the following:
+
+1. The cross-compiler and binutils
+2. The kernel sources
+3. A MOP server (mopd)
+4. A VAX with an ethernet card or SCSI interface
+
+Unfortunately, there are a few large downloads involved to get
+up and running...
+
+1.  The cross-compiler and binutils
+
+   First download the following:
+
+      From ftp://linux-vax.sourceforge.net/pub/linux-vax/tools/sources/
+
+                 binutils-2.9.1.0.25.tar.bz2
+                 egcs-1.1.2.tar.bz2
+
+      From ftp://linux-vax.sourceforge.net/pub/linux-vax/tools/patches/
+
+                 binutils-2.9.1.0.25-20000219.patch.bz2
+                 egcs-1.1.2-20000219.patch.bz2
+
+      From ftp://linux-vax.sourceforge.net/pub/linux-vax/tools/
+
+                 build-vax.sh
+                 one-tree-vax.sh
+
+   Create a new directory to unpack all this stuff in and untar the
+   egcs and binutils tarballs, apply the patches and copy in the shell
+   scripts:
+
+      $ mkdir vax-cross
+      $ cd vax-cross
+      $ tar xvf --use=bzip2 DOWNLOADS/binutils-2.9.1.0.25.tar.bz2
+      $ tar xvf --use=bzip2 DOWNLOADS/egcs-1.1.2.tar.bz2
+      $ cd binutils-2.9.1.0.25.current
+      $ patch -p1 < DOWNLOADS/binutils-2.9.1.0.25-20000219.patch
+      $ cd ../egcs-1.1.2.current
+      $ patch -p1 < DOWNLOADS/egcs-1.1.2-20000219.patch
+      $ cd ..
+      $ cp DOWNLOADS/one-tree-vax.sh DOWNLOADS/build-vax.sh .
+
+   Then create the combined binutils/egcs source tree and build it:
+
+      $ ./one-tree-vax.sh
+      $ ./build-vax.sh
+
+   These should complete without errors.  If you get errors, something
+   is seriously wrong and you probably won't get a correctly-installed
+   toolchain.  All object files and binaries will be created in 
+   vax-cross/b-vax-dec-linux without touching the source trees.
+
+   Then install them:
+
+      $ su -c './build-vax.sh install'
+
+   This will create programs in /usr/local/bin prefixed with vax-dec-linux-
+   (for example /usr/local/bin/vax-dec-linux-gcc) and directories
+   /usr/local/vax-dec-linux and /usr/local/lib/gcc-lib/vax-dec-linux.
+
+   This will not touch your current GCC installation.
+
+2. The kernel sources
+
+   Grab the sources from CVS:
+
+      $ cvs -d:pserver:anonymous@cvs.linux-vax.sourceforge.net:/cvsroot/linux-vax login 
+          (hit return at the password prompt). 
+
+      $ cvs -z9 -d:pserver:anonymous@cvs.linux-vax.sourceforge.net:/cvsroot/linux-vax co kernel 
+
+   cd into the kernel dir created by cvs and do
+
+      $ make oldconfig
+
+   to create a default .config.  (Don't go playing with the config, please.
+   It will probably just break the compile.)
+
+   Compile a network-bootable image by doing
+
+      $ make mopboot
+
+   This will generate plenty of compiler and linker warnings, but you should
+   end up with a vmlinux.SYS file sized about 280K.
+
+   If you are hacking around in arch/vax, you can do a quicker re-compile
+   by doing
+
+      $ make mopbootx
+
+   which just rebuilds stuff in arch/vax and re-links the kernel.
+
+   If you have your VAX and Linux machine on the same SCSI chain and 
+   you've got a scratch disk handy, you can do
+
+      $ make diskboot && dd if=vmlinux.dsk of=/dev/sdX
+
+   and then tell your VAX to boot from this disk.  This is faster than 
+   netbooting.
+
+   NOTE THAT THIS WILL DESTROY ANY FILESYSTEM AREADY ON THE DISK.
+ 
+                    YOU HAVE BEEN WARNED.
+
+3. A MOP server (mopd)
+
+   Sources at
+
+      http://www.mssl.ucl.ac.uk/~atp/linux-vax/download/mopd-linux.tar.gz
+
+   Compile and install.  Create the directory /tftpboot/mop.  mopd looks
+   here, and here only, when searching for boot images.
+
+   Create a link from /tftpboot/mop/<ether>.SYS to the vmlinux.SYS file
+   in your development tree.  <ether> is the ethernet address of your
+   VAX in _lowercase_ with no separators.  For example, mine is
+   08002b0db20f.SYS.
+
+   In can be useful to run mopd with the -d switch to see what it 
+   receives from the network.
+
+4. A VAX with an ethernet card or SCSI interface.
+
+   As we don't really have any hardware support in yet, hardware 
+   requirements are pretty minimal:
+
+      CPU
+      Serial console
+      8 MB ram
+      Ethernet card
+
+   So far we've had success reports from people with the following 
+   machines:
+
+      VAXstation 2000
+      VAXstation 3100/m30
+      VAXstation 3100/m76
+      VAXstation 3500
+      VAXstation II/GPX
+
+   First you'll want to get your VAX to stop at the >>> console prompt
+   at power up.  There is usually a switch on the CPU board, front
+   panel or rear panel (depending on the model) to select this.  Look for
+   a circle with a dot inside.
+
+   Hook your VAX up to a standalone terminal, such a VT-series terminal
+   or a serial port on your PC.  The VAX will probably have an MMJ 
+   serial connector.  I can't find a URL with the pin-out info for this
+   guy.
+
+   If you have an OS installed (e.g. VMS, Ultrix, NetBSD), it would be 
+   a good idea to take your disks offline, if your VAX has a handy way
+   to do this.  For example, the VS3500 has front panel switches to
+   take the internal disks offline.
+
+   At the >>> prompt, try B <return>, B XQA0 or B ESA0 and see if one 
+   of them tries to netboot (watch the output of mopd -d).
+
+   If it looks like mopd sent over a boot image, let us know what 
+   happens.  Depending on your hardware, you might get a kernel
+   version banner and some diagnostic output.  However, if we don't
+   support your serial console hardware, you'll probably just get an
+   error message such as 'HLT INST' and return to the >>> prompt.
+   If this happens, do the following:
+
+      >>> E PC
+      >>> E PSL
+      >>> E SP
+      >>> E/V @
+      >>> E
+      >>> E
+      >>> E
+      >>> E
+      >>> E
+      >>> E
+
+   And send us the output.  This will hopefully give us clues as
+   to how to get your serial console supported.
+
+   If your VAX has a SCSI interface and you have an external SCSI 
+   connector on your Linux box, you can connect both of them to
+   the same SCSI bus.  (Make sure the host adapters in each machine
+   have different SCSI IDs.  VAXen usually ship with the host adapter
+   set to ID 6, PCs are usually ID 7.)
+
+   Then you can copy a kernel image onto a disk on the bus and boot
+   from there.  
+
+   NOTE THAT THIS WILL DESTROY ANY FILESYSTEM AREADY ON THE DISK.
+ 
+                    YOU HAVE BEEN WARNED.
+

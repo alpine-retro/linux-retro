@@ -1,0 +1,60 @@
+$Id$
+atp Sept 2001
+
+  For more details on the memory layout and details of the process
+  page tables, see the memory.txt file in this directory.
+
+If you see this message in your system logs, then this file is for you;
+
+VAXMM: process 81292000 exceeded TASK_WSMAX (64MB) addr  4000000
+VAXMM pte_alloc: sending SIGSEGV to process 81292000
+VM: killing process as
+vax-dec-linux-gcc: Internal compiler error: program as got fatal signal 9
+
+  Due to the constraints of the VAX MMU, we need to decide at compile
+  time how much virtual address space to allocate to user processes.
+  The number of processes and the amount of memory is limited by a set
+  of #defines in the file.
+  
+  include/asm-vax/mm/task.h 
+  
+  This allows us to size the number of tasks and the amount of virtual
+  address space each one is allowed.
+  
+  Those defines are;
+  
+  TASK_WSMAX	This is the "process address space" in P0. This is normal
+                memory. If you run out of RAM, then this is the one to
+		pay attention to. In VMS terms this is like WSMAX.
+		TASK_WSMAX is the sum of TASK_TXTMAX and TASK_MMAPMAX
+
+  TASK_TXTMAX	This is largest program that can be run. The default value
+  		is about 6Mb. (Bear in mind that the program size on disk
+		may not reflect its size in memory, as it may have lots of 
+		debugging information and other stuff that wont be loaded
+		as a running program. 
+		
+  TASK_MMAPMAX  This is the memory used for the mmap() system call, and hence
+  		to the malloc library routine. This is the amount of address
+		space available for allocation by a running program. The 
+		default value is about 58Mb. If you see a warning about 
+		WSMAX being exceeded, whilst running a program, this is 
+		the one to increase. 
+  
+  TASK_STKMAX	The amount of address space in the P1 region. This is the amount
+  		of stack memory allocated to the process. The default value
+		is 4 Mb. 
+  
+  TASK_MAXUPRC  The maximum number of user processes allowed to run at any
+                one time. This is like BALSETCNT on VMS. The default value is
+		64. 
+		
+		
+  TASK_WSMAX = TASK_TXTMAX + TASK_MMAPMAX
+  
+  Decide if you want to run bigger programs (increase TXTMAX) or let the
+programs have more memory (MMAPMAX), or more programs (MAXUPRC).
+
+  However, don't set the sizes too much larger than you need, as you will 
+lose more RAM to the system page table (and thats unavailable for user 
+processes) the bigger these variables are. 
