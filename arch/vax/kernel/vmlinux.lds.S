@@ -3,6 +3,8 @@
  * Modified by Kenn Humborg <kenn@linux.ie>
  */
 
+#include <asm-generic/vmlinux.lds.h>
+
 /* As of 2.5.16, the jiffy counter is 64-bit and is called jiffies_64.
    For backward-compatibility, a symbol 'jiffies' needs to be aliased
    to the least-significant 32-bits of jiffies_64 */
@@ -27,6 +29,7 @@ SECTIONS
 
         /* Kernel C code starts here */
 	*(.text)
+	SCHED_TEXT;
 	*(.fixup)
 	*(.gnu.warning)
 	} = 0x9090
