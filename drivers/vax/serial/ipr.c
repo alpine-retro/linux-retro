@@ -32,7 +32,7 @@
 
 /* Need to think about major/minor numbers for this driver */
 #define SERIAL_VAX_IPR_MAJOR       4
-#define SERIAL_VAX_IPR_MINOR       0
+#define SERIAL_VAX_IPR_MINOR       64
 
 /* Register definitions */
 
