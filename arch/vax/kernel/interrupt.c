@@ -24,7 +24,6 @@
 #include <asm/pgalloc.h>
 #include <asm/scb.h>
 #include <asm/hardirq.h>
-#include <asm/softirq.h>
 #include <asm/cacheflush.h>
 #include <asm/tlbflush.h>
 
