@@ -31,9 +31,9 @@ struct vaxcpu {
    unsigned int n_pfn;
    unsigned int *scb;		/* address of the scb */
    unsigned int *rpb;		/* address of the rpb */
-} vax_cpu;
+};
 
-
+extern struct vaxcpu vax_cpu;
 
 /* from alpha port */
 

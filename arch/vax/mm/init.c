@@ -47,7 +47,7 @@ pmd_t swapper_pm_dir[2048] __attribute__ ((__aligned__(8192)));  /* two pages fo
  * physical RAM. In this routine we initialise the remaining areas of 
  * the memory, and system page table.
  */
-void __init paging_init()
+void __init paging_init(void)
 {
     hwpte_t *pte, *lastpte; 
     unsigned int ii;

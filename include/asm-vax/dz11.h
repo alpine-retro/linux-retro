@@ -37,6 +37,9 @@ struct dz11_regs {
 	u_short padding4;
 };
 
+/* This gets set to non-NULL once the I/O page has been mapped */
+extern volatile struct dz11_regs *dz11_addr;
+
 /* Definitions of bits in CSR */
 #define DZ11_CSR_MAINT  0x0008   /* read/write */
 #define DZ11_CSR_CLR    0x0010   /* read/write */
