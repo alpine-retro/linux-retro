@@ -9,8 +9,9 @@
  * buffers, which broke Dave's code.
  * 
  * While fixing this, I re-wrote it in C, only using assembler for
- * the carry-handling that is impossible to do in C.  The generated
- * assembler looks as good as Dave's. - Kenn Humborg, 2003-10-01
+ * the carry-handling that is impossible to do in C.  Some inspiration
+ * came from NetBSD :-)  The generated looks as good as Dave's.
+ *     - Kenn Humborg, 2003-10-01
  * 
  */
 
