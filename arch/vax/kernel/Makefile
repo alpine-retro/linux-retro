@@ -5,8 +5,6 @@
 # DON'T put your own dependencies here
 # unless it's something special (ie not a .c file).
 
-O_TARGET := kernel.o
-
 obj-y   := ptrace.o process.o setup.o regdump.o interrupt.o entry.o time.o \
 		syscall.o signal.o semaphore.o vax_dev_init.o\
 		init_task.o reboot.o cpu_generic.o \

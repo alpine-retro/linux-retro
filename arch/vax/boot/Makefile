@@ -5,12 +5,9 @@
 # DON'T put your own dependencies here
 # unless it's something special (ie not a .c file).
 
-all: head.o libboot.a
+O_TARGET := boot.o
 
-L_TARGET := libboot.a
-obj-y   := startup.o lib.o hexdump.o mmstart.o cpu_sel.o
-
-EXTRA_TARGETS = head.o
+obj-y   := head.o lib.o hexdump.o mmstart.o cpu_sel.o startup.o 
 
 include $(TOPDIR)/Rules.make
 
