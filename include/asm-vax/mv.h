@@ -44,6 +44,14 @@ struct vax_mv {
         unsigned int *clock_base;	/* Address of clock page for vsbus RTC */
 
 	unsigned int sidex;		/* If not available, it's set to 0 */
+
+	/* Flags for very CPU-specific features */
+	unsigned long nicr_required:1;	/* A value needs to be written to
+					   PR_NICR to get overrun (aka timer)
+					   interrupts */
+	unsigned long keep_early_console:1; /* Don't disable early console as
+					       requested, because there's not
+					       yet a real console driver */
 };
 #endif /* !__ASSEMBLY__ */
 
