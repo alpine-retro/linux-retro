@@ -26,11 +26,31 @@
 #include <linux/init.h>
 #include <linux/device.h>
 
+#include <asm/io.h>
 #include <asm/bus/vsbus.h>
 
-#include <asm/vsa.h>
-
 #define VSBUS_DEBUG 1
+
+static struct vsbus_registers *vs_cpu_ptr;
+
+static unsigned int vsbus_rom_vectors[VSBUS_NR_IRQS];
+
+int init_vsbus_adapter(unsigned int *vectors, unsigned long registers)
+{
+	if (vs_cpu_ptr) {
+		printk("vsbus: already initialized\n");
+		return -EBUSY;
+	}
+
+	memcpy(vsbus_rom_vectors, vectors, VSBUS_NR_IRQS * sizeof(unsigned int));
+
+	vs_cpu_ptr = ioremap(registers, 0x80);
+	if (!vs_cpu_ptr) {
+		return -EAGAIN;
+	}
+
+	return 0;
+}
 
 /* Interrupt vector handling on VSBUS devices is a bit unusual (for
    a VAX).  There are up to 8 interrupt sources.  Each source has
@@ -57,7 +77,21 @@
    at physical address 0x20040020, which contains the interrupt
    vectors.  The hardware-specific driver fills in this table. */
 
-unsigned int vsbus_rom_vectors[VSBUS_NR_IRQS];
+
+void vsbus_enable_int(int bit_nr)
+{
+	vs_cpu_ptr->vc_intmsk |= 1<<bit_nr;
+}
+
+void vsbus_clear_int(int bit_nr)
+{
+	vs_cpu_ptr->vc_intclr = 1<<bit_nr;
+}
+
+void vsbus_disable_int(int bit_nr)
+{
+	vs_cpu_ptr->vc_intmsk &= ~(1<<bit_nr);
+}
 
 unsigned int vsbus_irqindex_to_irq(unsigned int irqindex)
 {
@@ -97,7 +131,7 @@ int vsbus_request_irq(unsigned int vsbus_irqindex,
 	}
 
 	info = irqinfo + vsbus_irqindex;
-
+       
 	/* FIXME: need a semaphore here */
 
 	if (info->handler) {

@@ -25,7 +25,7 @@
 #include <asm/mtpr.h>
 #include <asm/mv.h>
 #include <asm/clock.h>		/* for TODR, if anyone feels like implementing it */
-#include <asm/vsa.h>
+#include <asm/bus/vsbus.h>
 #include <linux/mc146818rtc.h>	/* includes asm/mc146818rtc.h */
 				/*  - needed for offsets in debug output */
 

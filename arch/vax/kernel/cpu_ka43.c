@@ -23,7 +23,6 @@
 #include <asm/mtpr.h>
 #include <asm/mv.h>
 #include <asm/vaxcpu.h>
-#include <asm/vsa.h>
 #include <asm/tlbflush.h>
 #include <asm/ka43.h>
 #include <asm/clock.h>		/* For clock_init routines */
@@ -154,13 +153,6 @@ static void ka43_post_vm_init(void)
 	ka43_cache_reset();
 }
 
-static void ka43_init_devices(void)
-{
-#ifdef CONFIG_VSBUS
-	vsbus_setup();
-#endif /* CONFIG_VSBUS */
-}
-
 
 static const char *ka43_cpu_type_str(void)
 {
@@ -240,7 +232,6 @@ struct vax_mv mv_ka43 = {
 	.post_vm_putchar = dz11_putchar,
 	.post_vm_getchar = dz11_getchar,
 	.mcheck = ka43_mcheck,
-	.init_devices = ka43_init_devices,
 	.cpu_type_str = ka43_cpu_type_str,
 	.clock_init = ka4x_clock_init,
 };

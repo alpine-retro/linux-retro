@@ -1,5 +1,6 @@
 #ifndef _ASM_VAX_VSA_H
 #define _ASM_VAX_VSA_H
+#warning This file is obsolete - use <asm/bus/vsbus.h>
 
 struct vs_cpu {
 	unsigned long vs_hltcod;
@@ -22,15 +23,8 @@ struct vs_cpu {
 };
 
 extern int vsbus_setup(void);
-extern int vsbus_enable_int(int bit_nr);
-extern int vsbus_disable_int(int bit_nr);
-extern int vsbus_clear_int(int bit_nr);
 extern int vsbus_probe_irq(void);
 extern int vsbus_probe_irq_on(void);
 extern unsigned char vsbus_probe_irq_report(void);
-
-#define VSA_CLOCK_BASE	 0x200b0000
-#define VSA_BASE_REGS 0x20080000
-#define VSA_KA55_BASE_REGS 0x25c00000
 
 #endif /* _ASM_VAX_VSA_H */

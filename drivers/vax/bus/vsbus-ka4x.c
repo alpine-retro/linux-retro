@@ -19,24 +19,25 @@
 
 static int __init vsbus_ka4x_probe(struct device *busdev)
 {
-	/*
-	 * Map the area where we expect to find our device
-	 * interrupt vectors and copy them somewhere more
-	 * convenient
-	 */
+	unsigned int *vectors;
+	int retval;
 
-	unsigned int *rom_vectors;
+        /*
+         * Map the area where we expect to find our device
+         * interrupt vectors so that we can copy them somewhere 
+	 * more convenient
+         */
 
-	rom_vectors = ioremap(0x20040020, 0x20);
-	if (!rom_vectors) {
+	vectors = ioremap(0x20040020, 0x20);
+	if (!vectors) {
 		return -EAGAIN;
 	}
 
-	memcpy(vsbus_rom_vectors, rom_vectors, 0x20);
+	retval = init_vsbus_adapter(vectors, VSA_BASE_REGS);
 
-	iounmap(rom_vectors);
+	iounmap(vectors);
 
-	return 0;
+	return retval;
 }
 
 static struct device_driver vsbus_ka4x_driver = {

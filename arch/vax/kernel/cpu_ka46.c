@@ -18,7 +18,6 @@
 #include <asm/mtpr.h>
 #include <asm/mv.h>
 #include <asm/vaxcpu.h>
-#include <asm/vsa.h>
 #include <asm/ka46.h>
 #include <asm/clock.h>   /* for clock_init routines */
 #include <asm/bus/vsbus.h>
@@ -121,9 +120,6 @@ static void ka46_dma_init(void)
 static void ka46_init_devices(void)
 {
 	printk("ka46: init_devices\n");
-#ifdef CONFIG_VSBUS
-	vsbus_setup();
-#endif /* CONFIG_VSBUS */
 	
 	/* Initialise the DMA area */
 	ka46_dma_init();
