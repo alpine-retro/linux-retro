@@ -12,6 +12,7 @@
 #include <linux/kernel.h>
 #include <linux/mm.h>
 #include <linux/bootmem.h>
+#include <linux/console.h>
 #include <linux/init.h>
 #include <linux/string.h>
 #include <linux/delay.h>
@@ -182,6 +183,13 @@ void __init setup_arch(char **cmdline_p)
 	setup_smp();
 #endif
 
+#ifdef CONFIG_FB
+	/*
+	 * We need a dummy console up at cons_init time, otherwise there'll
+	 * be no VTs allocated for the real fbdev console to later take over.
+	 */
+	conswitchp = &dummy_con;
+#endif
 }
 
 
