@@ -71,11 +71,6 @@ void vax_start_kernel(void)
 	}
 #endif
 
-	/*
-	 * Interrupts are still disabled. Do necessary setups, then
-	 * enable them.
-	 */
-
 	printk("RPB info: .l_pfncnt=0x%08x, .l_vmb_version=0x%08x, "
 			".l_badpgs=0x%08x\n", boot_rpb.l_pfncnt,
 			boot_rpb.l_vmb_version, boot_rpb.l_badpgs);
