@@ -275,7 +275,19 @@ static inline int pte_none(pte_t pte)           { return (!pte_val(pte)); }
 static inline int pte_present(pte_t pte)        { return (pte_val(pte) & _PAGE_VALID); }
 
 extern pte_t * pte_offset(pmd_t * dir, unsigned long address);
-					      
+
+/* These variants on pte_offset are for i386 where pages of PTEs might
+   be in highmem and thus have to be re-mapped < 4GB before accessing.
+   The pte_unmap() functions undo whatever has to be done by the _map()
+   functions */
+#define pte_offset_kernel(dir, address)		pte_offset(dir, address)
+#define pte_offset_map(dir, address)		pte_offset(dir, address)
+#define pte_offset_map_nested(dir, address)	pte_offset(dir, address)
+#define pte_unmap(pte)				/* nothing to undo */
+#define pte_unmap_nested(pte)			/* nothing to undo */
+
+
+
 /* items to manipulate a hwpte (for the S0 tables ) */
 
 static inline void set_hwpte(hwpte_t *ptep, hwpte_t pte)
