@@ -10,18 +10,6 @@
 #include <asm/system.h>   /* for HALT */
 #include <asm/vaxcpu.h>   /* CPU type definitions */
 
-extern struct vax_mv mv_ka410;
-extern struct vax_mv mv_ka630;
-extern struct vax_mv mv_ka640;
-extern struct vax_mv mv_ka650;
-extern struct vax_mv mv_ka660;
-extern struct vax_mv mv_ka42;
-extern struct vax_mv mv_ka43;
-extern struct vax_mv mv_ka46;
-extern struct vax_mv mv_ka55;
-extern struct vax_mv mv_vxt;
-
-
 struct vax_mv *idcpu_uvax2(unsigned int sid)
 {
 	unsigned int subtype;
