@@ -31,9 +31,9 @@ LDFLAGS_vmlinux=-N -nostartfiles -nostdlib \
 
 # Tell the top-level makefile about the addition arch-specific
 # stuff that's needed
-HEAD = arch/vax/boot/built-in.o
+HEAD = arch/vax/boot/head.o
 
-SUBDIRS += arch/vax/boot
+init-y += arch/vax/boot/
 core-y += arch/vax/kernel/ arch/vax/mm/
 libs-y += arch/vax/lib/
 
