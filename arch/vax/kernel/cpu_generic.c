@@ -104,13 +104,15 @@ int ka4x_prom_getchar(void)
 	return 0;
 }
 
-#ifdef CONFIG_DZ
+//#ifdef CONFIG_DZ
 /************************************************************************/
 /* These functions can be used by implementations that do console I/O
    via a DZ11-compatible chip (KA410, KA42 and KA43 CPUs).  These functions can 
    only be used after VM is enabled and the DZ11 registers have been 
    mapped by map_dz11_regs(). */
 
+
+volatile struct dz11_regs *dz11_addr;
 
 /* This is the serial line on the DZ11 that we should use as the
    console.  Normally it is line 3 */
@@ -168,5 +170,5 @@ void init_dz11_console(unsigned long dz11_phys_addr, unsigned int line)
 	dz11_addr = ioremap(dz11_phys_addr, sizeof(*dz11_addr));
 	dz11_line = line;
 }
-#endif /* CONFIG_DZ */
+//#endif /* CONFIG_DZ */
 
