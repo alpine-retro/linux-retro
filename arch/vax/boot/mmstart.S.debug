@@ -1,0 +1,151 @@
+# vax/mm/mmstart.S 
+# Copyright 1998 atp. 
+# How to go from mapen=0 to mapen=1 (farmers method)
+#
+# FIXME: all this needs to be initdata..
+
+# SPTE must already be set up + loaded by the time we get here...
+# page align this function because we want to map it in P0 space
+.globl _VAX_start_mm
+.balign 0x200
+_VAX_start_mm:
+	.word 0xffc	# protect registers r2->r11
+	movl sp,r8	# save the stack pointer
+	movl fp,r9	# save the frame pointer
+	clrl r4			# clear the decks
+	clrl r5 
+	clrl r6
+	clrl r10
+	movab _VAX_start_mm, r10 	# This is where we start mapping
+	ashl $-9, r10, r4        # calculate the pfn of the start of this fn
+	movab P0_table,r3        # Phys address of our P0 table
+	addl2 $0x80000000,r3	 # virtual address of our P0 table
+	ashl $0x02, r4, r5	 # P0 PTE offset in bytes
+	movl r5, r10
+	jsb printint
+	jsb crlf
+	subl2 r5, r3		 # fake P0BR in bytes
+	ashl $-2, r5, r6	 # fake P0LR in PTEs	 
+	addl2 $0x08, r6		 # add in length of table
+	mtpr r3, $0x08		 # load P0BR
+	movl r3, r10
+	jsb printint
+	jsb crlf
+	mtpr r6, $0x09		 # load P0LR
+	movl r6, r10
+	jsb printint
+	jsb crlf
+	mtpr $0x80000000,$0x0A	 # make sure P1BR is sensible
+	mtpr $0x200000,  $0x0B	 # and zero length
+	movab P0_table,r3	 # Phys address of P0table.
+	movl 0x08,r2
+P0fill:	movl (r3), r1		 # fill the P0table with the right pfns
+	addl2 r4, r1
+	movl r1, (r3)
+	addl2 $0x04, r3
+	sobgtr r2, P0fill
+	jsb crlf
+	movab vreloc, r6	# where we want to end up (phys)
+	addl2 $0x80000000, r6	# & virt
+	movl r6, r10 
+	jsb printint
+	jsb crlf
+#
+# fixup stack 
+#
+	jsb crlf
+	movl 8(sp), r10
+	jsb printint
+	jsb space
+	movl 12(sp), r10
+	jsb printint
+	jsb space
+	movl 16(sp), r10
+	jsb printint
+	jsb crlf
+	addl2 $0x80000000, 8(sp) # saved ap.
+	addl2 $0x80000000, 12(sp)# fixup saved fp
+	addl2 $0x80000000, 16(sp)# fixup saved pc
+	movl 8(sp), r10
+	jsb printint
+	jsb space
+	movl 12(sp), r10
+	jsb printint
+	jsb space
+	movl 16(sp), r10
+	jsb printint
+	jsb crlf
+	movl fp, r10
+	jsb printint
+	jsb crlf
+# active stack
+        movl sp, r10
+	subl2 $0x80, r10
+	movl $0x40, r9
+#	jsb hexdump
+#	halt
+        movl sp, r8
+	addl2 $0x80000000, r8
+	movl r8, sp		# fixup sp to virtual address
+	movl sp, r10
+	jsb printint
+	jsb crlf
+	movl fp, r8
+	addl2 $0x80000000, r8
+	movl r8, fp		# fixup fp to virtual address
+	movl fp, r10
+	jsb printint
+	jsb crlf
+	movpsl r10
+	jsb printint
+	jsb crlf
+	movab _printk, r10
+	jsb printint
+	jsb crlf
+	movab vreloc, r6	# where we want to end up (phys)
+	addl2 $0x80000000, r6	# & virt
+	movl r6, r10 
+	jsb printint
+	jsb crlf
+	movab vreloc, r6	# where we want to end up (phys)
+	addl2 $0x80000000, r6	# & virt
+        mtpr $1, $0x38		# switch on mm.
+	nop
+	jmp (r6)
+	halt
+vreloc:	nop			# made it. now fixup sp fp and stack frame
+	nop			# cant use prom routines now. 	
+	movl sp,r10
+	movl fp,r11
+#	pushab PK_str1
+#	halt
+#	movab _printk, r10
+	mtpr $0,$0x38
+	jsb printint
+	jsb crlf 
+	movl r11,r10
+	jsb printint
+	jsb crlf 
+	mtpr $1,$0x38
+#	halt
+#	pushl $0x00000041
+#	calls $1, _dc7085_putchar
+#	halt
+        nop
+	ret
+
+.globl PK_str1
+PK_str1:
+.align 1
+.ascii "value = %8.8x\n\0"
+
+# This the initial P0 page table we use to springboard to S0 space 
+# it is used only for mapping this function. so the enabling
+# of virtual memory and jmp to S0 space needs to happen here.
+#
+# initial flags are kernel_write, valid , accessed  
+# we align this on a page boundary
+.globl P0_table
+.balign 0x200
+P0_table: 	
+        .int 0xA0000000, 0xA0000001, 0xA0000002, 0xA0000003, 0xA0000004, 0xA0000005, 0xA0000006, 0xA0000007
