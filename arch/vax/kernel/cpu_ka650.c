@@ -54,6 +54,8 @@ struct ka650_machine_vector mv_ka650 = {
 
 unsigned int *ka650_cacr = (unsigned int *)0x20084000;
 
+extern void iprcons_serial_console_init(void);
+
 void ka650_pre_vm_init(void)
 {
    mv_ka650.sidex = *(unsigned int *)CVAX_SIDEX_ADDR;
@@ -95,7 +97,9 @@ void ka650_post_vm_init(void)
    /* Writing to PR_CADR on the CVAX chip implicitly clears the level 1 cache */
    __mtpr(KA650_CADR_S2E|KA650_CADR_S1E|KA650_CADR_ISE|KA650_CADR_DSE, PR_CADR);
 
-   register_console(&vax_console);
+#if defined(CONFIG_SERIAL_IPR) && defined(CONFIG_SERIAL_CONSOLE)
+   iprcons_serial_console_init();
+#endif
 
    printk("KA650 sidex = %08x\n", mv_ka650.sidex);
 }
