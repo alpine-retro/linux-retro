@@ -75,7 +75,6 @@ static void ka48_pre_vm_init(void)
 	ka48_cache_disable();
 	ka48_cache_clear();
 	ka48_cache_enable();
-	mv_ka48.sidex = *(unsigned int *)SOC_SIDEX_ADDR;
 	__mtpr(PR_ACCS, 2);	/* Enable floating points */
 }
 
@@ -130,8 +129,7 @@ struct vax_mv mv_ka48 = {
 	.clock_init = ka4x_clock_init,
 };
 
-#ifdef USE_NEW_VECTORS
-static struct machvec_match __CPU_MATCH mvm_ka48 = {
+static struct cpu_match __CPU_MATCH cpumatch_ka48 = {
         .mv = &mv_ka48,
         .sid_mask = VAX_SID_FAMILY_MASK,
         .sid_match = VAX_SOC << VAX_SID_FAMILY_SHIFT,
@@ -139,7 +137,6 @@ static struct machvec_match __CPU_MATCH mvm_ka48 = {
         .sidex_mask = SOC_SIDEX_TYPE_MASK,
         .sidex_match = SOC_SIDEX_TYPE_KA48 << SOC_SIDEX_TYPE_SHIFT,
 };
-#endif /* USE_NEW_VECTORS */
 
 static struct platform_device ka48_vsbus_device = {
 	.name = "ka4x-vsbus"

@@ -20,11 +20,6 @@
 #include <asm/clock.h>		/* For clock_init routines */
 #include <asm/bus/vsbus.h>
  
-static void ka42_pre_vm_init(void)
-{
-	mv_ka42.sidex = *(unsigned int *)CVAX_SIDEX_ADDR;
-}
-
 static void ka42_post_vm_init(void)
 {
 #define KA42_CADR_S2E 0x80
@@ -45,7 +40,6 @@ static const char *ka42_cpu_type_str(void)
 }
 
 struct vax_mv mv_ka42 = {
-	.pre_vm_init = ka42_pre_vm_init,
 	.post_vm_init = ka42_post_vm_init,
 	.pre_vm_putchar = ka4x_prom_putchar,
 	.pre_vm_getchar = ka4x_prom_getchar, 
@@ -55,8 +49,7 @@ struct vax_mv mv_ka42 = {
 	.clock_init = ka4x_clock_init,
 };
 
-#ifdef USE_NEW_VECTORS
-static struct machvec_match __CPU_MATCH mvm_ka42 = {
+static struct cpu_match __CPU_MATCH cpu_match_ka42 = {
         .mv = &mv_ka42,
         .sid_mask = VAX_SID_FAMILY_MASK,
         .sid_match = VAX_CVAX << VAX_SID_FAMILY_SHIFT,
@@ -65,7 +58,6 @@ static struct machvec_match __CPU_MATCH mvm_ka42 = {
         .sidex_mask = CVAX_SIDEX_TYPE_MASK,
         .sidex_match = CVAX_SIDEX_TYPE_VS3100 << CVAX_SIDEX_TYPE_SHIFT,
 };
-#endif /* USE_NEW_VECTORS */
 
 static struct platform_device ka42_vsbus_device = {
 	.name = "ka4x-vsbus"

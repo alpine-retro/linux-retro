@@ -40,8 +40,7 @@ struct vax_mv mv_ka410 = {
 	.clock_init = ka4x_clock_init,
 };
 
-#ifdef USE_NEW_VECTORS
-static struct machvec_match __CPU_MATCH mvm_ka410 = {
+static struct cpu_match __CPU_MATCH cpumatch_ka410 = {
         .mv = &mv_ka410,
         .sid_mask = VAX_SID_FAMILY_MASK | UVAX2_SID_SUBTYPE_MASK,
         .sid_match = (VAX_UVAX2 << VAX_SID_FAMILY_SHIFT) |
@@ -50,5 +49,4 @@ static struct machvec_match __CPU_MATCH mvm_ka410 = {
         .sidex_mask = 0x00000000,
         .sidex_match = 0x00000000,
 };
-#endif /* USE_NEW_VECTORS */
 

@@ -123,21 +123,12 @@ static const char *ka49_cpu_type_str(void)
 	return "KA49";
 }
 
-static void ka49_pre_vm_init(void)
-{
-#ifndef USE_NEW_VECTORS
-	mv_ka49.sidex = * (unsigned int *) NVAX_SIDEX_ADDR;
-#endif
-	// KA46: __mtpr(PR_ACCS, 2);	/* Enable floating points */
-}
-
 static void ka49_init_devices(void)
 {
 	printk ("ka49: init_devices\n");
 }
 
 struct vax_mv mv_ka49 = {
-	.pre_vm_init = ka49_pre_vm_init,
 	.post_vm_init = ka49_post_vm_init,
 	.pre_vm_putchar = ka46_48_49_prom_putchar,
 	.pre_vm_getchar = ka46_48_49_prom_getchar,
@@ -148,8 +139,7 @@ struct vax_mv mv_ka49 = {
 	.clock_init = ka4x_clock_init,
 };
 
-#ifdef USE_NEW_VECTORS
-static struct machvec_match __CPU_MATCH mvm_ka49 = {
+static struct cpu_match __CPU_MATCH cpumatch_ka49 = {
 	.mv = &mv_ka49,
 	.sid_mask = VAX_SID_FAMILY_MASK,
 	.sid_match = VAX_NVAX << VAX_SID_FAMILY_SHIFT,
@@ -158,7 +148,6 @@ static struct machvec_match __CPU_MATCH mvm_ka49 = {
 					   SID + SIDEX, so keep it tight */
 	.sidex_match = 0x02000104,
 };
-#endif /* USE_NEW_VECTORS */
 
 static struct platform_device ka49_vsbus_device = {
 	.name = "ka4x-vsbus"

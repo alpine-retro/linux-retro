@@ -65,11 +65,6 @@ static char *ka43_mctype[MC43_MAX + 1] = {
 	"undefined data bus state",     /* Code 19: Bus error */
 };
 
-static void ka43_pre_vm_init(void)
-{
-	mv_ka43.sidex = *(unsigned int *)RIGEL_SIDEX_ADDR;
-}
-
 static void ka43_cache_disable(volatile unsigned int *creg_addr)
 {
 	__mtpr(KA43_PCS_REFRESH, PR_PCSTS);	/* Disable primary cache */
@@ -225,7 +220,6 @@ void ka43_diagmem_remap(unsigned long int address, unsigned long int size)
 }
 
 struct vax_mv mv_ka43 = {
-	.pre_vm_init = ka43_pre_vm_init,
 	.post_vm_init = ka43_post_vm_init,
 	.pre_vm_putchar = ka4x_prom_putchar,
 	.pre_vm_getchar = ka4x_prom_getchar,
@@ -236,8 +230,7 @@ struct vax_mv mv_ka43 = {
 	.clock_init = ka4x_clock_init,
 };
 
-#ifdef USE_NEW_VECTORS
-static struct machvec_match __CPU_MATCH mvm_ka43 = {
+static struct cpu_match __CPU_MATCH cpumatch_ka43 = {
         .mv = &mv_ka43,
         .sid_mask = VAX_SID_FAMILY_MASK,
         .sid_match = VAX_RIGEL << VAX_SID_FAMILY_SHIFT,
@@ -245,7 +238,6 @@ static struct machvec_match __CPU_MATCH mvm_ka43 = {
         .sidex_mask = 0x00000000, /* don't care */
         .sidex_match = 0x00000000,
 };
-#endif /* USE_NEW_VECTORS */
 
 static struct platform_device ka43_vsbus_device = {
         .name = "ka4x-vsbus"
