@@ -247,6 +247,7 @@ void reserved_instr_handler(struct pt_regs *regs, void *unused)
 	
 	printk("\nStack dump\n"); 
 	hex_dump((void *)(regs->sp), 256);
+	dump_stack();
 	show_regs(regs); 
 	show_cpu_regs(); 
 
@@ -329,6 +330,7 @@ void resam_handler(struct pt_regs *regs, void *unused)
 	
 	printk("\nStack dump\n"); 
 	hex_dump((void *)(regs->sp), 256);
+	dump_stack();
 	show_regs(regs); 
 	show_cpu_regs(); 
 

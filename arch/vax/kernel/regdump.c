@@ -8,6 +8,7 @@
 
 #include <linux/types.h>
 #include <linux/kernel.h>
+#include <linux/kallsyms.h>
 
 #include <asm/call_std.h>
 #include <asm/mtpr.h>
@@ -104,22 +105,20 @@ void hex_dump(void *addr, unsigned int bytes)
 	unsigned int i;
 	unsigned int x;
 
-	for (i=0; i<bytes/4; i++) {
-		if (i%4 == 0) {
+	for (i=0; i < bytes / 4; i++) {
+		if (i % 4 == 0) {
 			printk("  %08lx ", (unsigned long)(p+i));
 		}
-	     if ((unsigned int)(p+i)<PAGE_OFFSET){
-		if (get_user(x, p+i)) {
-			printk(" --------");
+		if ((unsigned int)(p+i)<PAGE_OFFSET) {
+			if (get_user(x, p+i)) {
+				printk(" --------");
+			} else {
+				printk(" %08x", x);
+			}
 		} else {
+			x= *(p+i);
 			printk(" %08x", x);
 		}
-	   } else {
-	      x= *(p+i);
-			printk(" %08x", x);
-		}
-	      
-		   
 		if (i%4 == 3) {
 			printk("\n");
 		}
@@ -139,14 +138,34 @@ void show_trace_task(struct task_struct * tsk)
 }
 #endif
 
-void show_stack(struct task_struct *task, unsigned long *sp)
+void show_stack(struct task_struct *task, unsigned long *stack)
 {
-	printk("show_stack: FIXME - implement this\n");
+	unsigned long addr;
+
+	if (!stack)
+		stack = (unsigned long *) &stack;
+
+	printk("Call Trace:\n");
+	
+	while (((long) stack & (THREAD_SIZE-1)) != 0) {
+		addr = *stack++;
+		if (kernel_text_address (addr)) {
+			printk(" [<%08lx>] ", addr);
+			print_symbol("%s\n", addr);
+		}
+	}
+	
+	printk("\n");
+
+	return;
 }
 
 void dump_stack(void)
 {
-	vax_dump_stack(0);
+	unsigned long stack;
+
+	vax_dump_stack (0);
+	show_stack (current, &stack);
 }
 
 void vax_dump_stack(unsigned int frames)
@@ -264,8 +283,9 @@ void vaxpanic(char *reason)
 {
    if (reason) printk(KERN_CRIT "panic: %s\n",reason);
    
-   printk(KERN_CRIT "\nStack dump\n"); 
+   printk(KERN_CRIT "\nStack dump ------------\n"); 
    hex_dump((void *)__mfpr(PR_KSP), 256);
+   show_stack (current, NULL);
    dump_cur_regs(1); /* us and parent */ 
    show_cpu_regs(); 
    machine_halt();
