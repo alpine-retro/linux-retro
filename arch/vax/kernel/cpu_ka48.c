@@ -10,14 +10,18 @@
 
 #include <linux/types.h>	/* For NULL */
 #include <linux/kernel.h>	/* For printk */
+#include <linux/init.h>
+#include <linux/device.h>
 #include <linux/mm.h>
 #include <linux/config.h>
+
 #include <asm/mtpr.h>
 #include <asm/mv.h>
 #include <asm/vaxcpu.h>
 #include <asm/vsa.h>
 #include <asm/ka48.h>
 #include <asm/clock.h>		/* For clock_init routines */
+#include <asm/bus/vsbus.h>
 
 static void ka48_post_vm_init(void)
 {
@@ -130,3 +134,24 @@ struct vax_mv mv_ka48 = {
 	.clock_init = ka4x_clock_init,
 };
 
+static struct platform_device ka48_vsbus_device = {
+	.name = "ka4x-vsbus"
+};
+
+static int __init ka48_platform_device_init(void)
+{
+	int retval;
+
+	if (mv != &mv_ka48) {
+		return -ENODEV;
+	}
+
+	retval = platform_device_register(&ka48_vsbus_device);
+	if (!retval) {
+		vsbus_add_fixed_device(&ka48_vsbus_device.dev, "lance", 0x200e0000, 5);
+	}
+
+	return retval;
+}
+ 
+arch_initcall(ka48_platform_device_init);
