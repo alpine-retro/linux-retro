@@ -79,6 +79,10 @@ config CPU_KA46
 	bool "Support for KA46 (VAXstation 4000 Model 60)"
 	default n
 
+config CPU_KA48
+	bool "Support for KA48 (VAXstation 4000 VLC)"
+	default n
+
 config CPU_KA55
 	bool "Support for KA55"
 	default n
@@ -94,11 +98,11 @@ source "init/Kconfig"
 # It's needed for FB console, but if we compile in VT support,
 # it currently Oopses. - 20031010 jbglaw
 #
-# source "drivers/input/Kconfig"
+source "drivers/input/Kconfig"
 #
 # source "drivers/char/Kconfig"
 #
-# source "drivers/video/Kconfig"
+source "drivers/video/Kconfig"
 
 source "fs/Kconfig.binfmt"
 
@@ -229,5 +233,6 @@ endmenu
 
 source "security/Kconfig"
 source "crypto/Kconfig"
+source "sound/Kconfig"
 source "lib/Kconfig"
 
