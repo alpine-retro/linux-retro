@@ -50,11 +50,11 @@ unsigned long get_cmos_time(void);
 
 void __init time_init(void)
 {
-        /* initialise the hardware clock */
-        mv->clock_init();
+	/* initialise the hardware clock */
+	mv->clock_init();
 
-        /* read cmos time */
-        xtime.tv_nsec = 0;
+	/* read cmos time */
+	xtime.tv_nsec = 0;
 	xtime.tv_sec = get_cmos_time();
 	wall_to_monotonic.tv_sec = -xtime.tv_sec;
 	wall_to_monotonic.tv_nsec = -xtime.tv_nsec;
@@ -65,10 +65,10 @@ void __init time_init(void)
 	}
 
 	/* Set the clock ticking and enable clock interrupts */
-        __mtpr(ICCS_ERROR | ICCS_INTERRUPT |   /* clear error and interrupt bits */
-		ICCS_TRANSFER |                /* Load ICR from NICR */
-		ICCS_INTENABLE | ICCS_RUN,     /* enable interrupts and go */
-		 PR_ICCS);
+	__mtpr(ICCS_ERROR | ICCS_INTERRUPT |	/* clear error and interrupt bits */
+			ICCS_TRANSFER |		/* Load ICR from NICR */
+			ICCS_INTENABLE |	/* enable interrupts... */
+			ICCS_RUN, PR_ICCS);	/* ...and go */
 }
 
 
