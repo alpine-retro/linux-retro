@@ -11,12 +11,16 @@
 
 #include <linux/types.h>	/* For NULL */
 #include <linux/kernel.h>	/* For printk */
+#include <linux/init.h>
+#include <linux/device.h>
 #include <linux/config.h>
 #include <asm/mtpr.h>
 #include <asm/mv.h>
 #include <asm/vaxcpu.h>
 #include <asm/vsa.h>
 #include <asm/clock.h>		/* For clock_init routines */
+
+#include <asm/bus/vsbus.h>
  
 static void ka42_pre_vm_init(void)
 {
@@ -60,4 +64,26 @@ struct vax_mv mv_ka42 = {
 	.cpu_type_str = ka42_cpu_type_str,
 	.clock_init = ka4x_clock_init,
 };
+
+static struct platform_device ka42_vsbus_device = {
+	.name = "ka4x-vsbus"
+};
+
+static int __init ka42_platform_device_init(void)
+{
+	int retval;
+
+	if (mv != &mv_ka42) {
+		return -ENODEV;
+	}
+
+	retval = platform_device_register(&ka42_vsbus_device);
+	if (!retval) {
+		vsbus_add_fixed_device(&ka42_vsbus_device.dev, "lance", 0x200e0000, 5);
+	}
+	
+	return retval;
+}
+
+arch_initcall(ka42_platform_device_init);
 

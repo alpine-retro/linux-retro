@@ -12,12 +12,16 @@
 #include <linux/kernel.h>  /* For printk */
 #include <linux/mm.h>
 #include <linux/config.h>
+#include <linux/init.h>
+#include <linux/device.h>
+
 #include <asm/mtpr.h>
 #include <asm/mv.h>
 #include <asm/vaxcpu.h>
 #include <asm/vsa.h>
 #include <asm/ka46.h>
 #include <asm/clock.h>   /* for clock_init routines */
+#include <asm/bus/vsbus.h>
  
 
 unsigned long int *ka46_dmamap;
@@ -136,4 +140,26 @@ struct vax_mv mv_ka46 = {
 	.cpu_type_str = ka46_cpu_type_str,
 	.clock_init = ka4x_clock_init,
 };
+
+static struct platform_device ka46_vsbus_device = {
+	.name = "ka4x-vsbus"
+};
+
+static int __init ka46_platform_device_init(void)
+{
+	int retval;
+
+	if (mv != &mv_ka46) {
+		return -ENODEV;
+	}
+
+	retval = platform_device_register(&ka46_vsbus_device);
+	if (!retval) {
+		vsbus_add_fixed_device(&ka46_vsbus_device.dev, "lance", 0x200e0000, 1);
+	}
+
+	return retval;
+}
+
+arch_initcall(ka46_platform_device_init);
 
