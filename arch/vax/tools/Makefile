@@ -3,6 +3,9 @@
 host-progs := mkbootblk setcmdline
 extra-y := mkbootblk setcmdline showcmdline
 
+quiet_cmd_showcmdline = LN      $@ -> $<
+cmd_showcmdline = ln -f $< $@
+
 $(obj)/showcmdline: $(obj)/setcmdline
-	ln -f $< $@
+	$(call cmd,showcmdline)
 
