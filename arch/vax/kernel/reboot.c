@@ -21,38 +21,41 @@ extern void show_cpu_regs(void);
 
 void machine_halt(void)
 {
-	if (mv->halt == NULL) {
+	if (!mv->halt) {
 		printk("machine_halt: cpu-specific halt not implemented"
 			" - HALTing\n");
 		HALT;
 	}
 
 	mv->halt();
-	while (1);
+	while (1)
+		/* wait */;
 }
 
 void machine_restart(char *cmd)
 {
-	if (mv->reboot == NULL) {
+	if (!mv->reboot) {
 		printk("machine_restart: cpu-specific reboot not implemented"
 			" - HALTing\n");
 		HALT;
 	}
 
 	mv->reboot();
-	while (1);
+	while (1)
+		/* wait */;
 }
 
 void machine_power_off(void)
 {
-	if (mv->halt == NULL) {
+	if (!mv->halt) {
 		printk("machine_power_off: cpu-specific halt not implemented"
 			" - HALTing\n");
 		HALT;
 	}
 
 	mv->halt();
-	while (1);
+	while (1)
+		/* wait */;
 }
 
 /* This is called directly, from entry.S 
@@ -62,7 +65,7 @@ void machine_power_off(void)
  */
 void machine_check(void *stkframe)
 {
-	if (mv->mcheck == NULL) {
+	if (!mv->mcheck) {
             printk("machine check - CPU specific handler not implemented - halting\n");
 	    show_cpu_regs();
             machine_halt();	 
