@@ -81,8 +81,7 @@ struct task_struct *__switch_to(struct task_struct* prev, struct task_struct* ne
 	"	rei							\n"
 	"1:	ret		# return now before anything munges R0	\n"
 	: /* no outputs */
-	: "r"(pcbb), "g"(PR_PCBB), "g"(31), "g"(PR_IPL)
-	: /* no clobbers */);
+	: "r"(pcbb), "g"(PR_PCBB), "g"(31), "g"(PR_IPL));
 
 	/* Never get to here because of the RET instruction above */
 	return NULL;
