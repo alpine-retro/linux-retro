@@ -174,6 +174,10 @@ static irqreturn_t do_timer_interrupt(int vec_num, void *dev_id, struct pt_regs 
 
 	do_timer(regs);
 
+#ifndef CONFIG_SMP
+	update_process_times(user_mode(regs));
+#endif
+
 	/*
 	 * If we have an externally synchronized Linux clock, then update
 	 * CMOS clock accordingly every ~11 minutes. Set_rtc_mmss() has to be
