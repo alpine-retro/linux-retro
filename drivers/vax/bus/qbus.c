@@ -14,6 +14,7 @@
 #include <linux/sched.h>
 #include <linux/init.h>
 #include <linux/slab.h>
+#include <linux/interrupt.h>
 
 #include <asm/bus/qbus.h>
 
@@ -156,7 +157,7 @@ int qbus_vector_to_irq(unsigned int vector)
 
 
 int qbus_request_irq(unsigned int irq,
-        void (*handler)(int, void *, struct pt_regs *),
+        irqreturn_t (*handler)(int, void *, struct pt_regs *),
         unsigned long irqflags,
         const char * devname,
         void *dev_id)
