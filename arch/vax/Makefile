@@ -96,12 +96,7 @@ listfile:
 
 CLEAN_FILES += include/asm-$(ARCH)/asm_offsets.h
 
-#
-# Automagically generate *correct* offsets of structure elements within
-# their respective struct. This is currently commented out. Our dated
-# GCC doesn't know about offsetof(struct foo, element_bar) ...
-#
-# prepare: include/asm-$(ARCH)/asm_offsets.h
+prepare: include/asm-$(ARCH)/asm_offsets.h
 arch/$(ARCH)/kernel/asm-offsets.s: include/asm include/linux/version.h \
                                    include/config/MARKER
 include/asm-$(ARCH)/asm_offsets.h: arch/$(ARCH)/kernel/asm-offsets.s

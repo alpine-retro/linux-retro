@@ -1,7 +1,7 @@
 # Copyright atp Nov 1998 - utility debug routines.
 
 #include <asm/mtpr.h>
-#include <asm/mv.h>
+#include <asm/asm_offsets.h>
 
 .section .vaxbootlib
 

@@ -8,12 +8,12 @@
 #      Some of this stuff could be in .init sections and thrown away.
 #
 
-#include <linux/init.h>   /* For __INITDATA */
-#include <asm/mtpr.h>     /* Processor register definitions */
-#include <asm/mv.h>       /* machine vector definitions */
-#include <asm/page.h>     /* get PAGE_OFFSET definition */
-#include <asm/pgtable.h>  /*  PTE definitions  */
-#include <asm/irq.h>      /* interrupt stack definitions */
+#include <linux/init.h>		/* For __INITDATA */
+#include <asm/mtpr.h>		/* Processor register definitions */
+#include <asm/asm_offsets.h>	/* machine vector definitions */
+#include <asm/page.h>		/* get PAGE_OFFSET definition */
+#include <asm/pgtable.h>	/*  PTE definitions  */
+#include <asm/irq.h>		/* interrupt stack definitions */
 
 .section .vaxboot
 .globl _stext
