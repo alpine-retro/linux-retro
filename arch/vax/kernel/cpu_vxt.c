@@ -56,6 +56,7 @@ struct vxt_machine_vector mv_vxt = {
 	}
 };
 
+extern unsigned long dz_serial_console_init(unsigned long, unsigned long);
 
 void vxt_pre_vm_init(void)
 {
