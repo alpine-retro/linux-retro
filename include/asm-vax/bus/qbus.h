@@ -33,19 +33,35 @@ int qbus_register_device(struct qbus_device *);
 int qbus_register_driver(struct qbus_driver *);
 void qbus_unregister_driver(struct qbus_driver *);
 
-/* Eventually these functions will be moved to a bus_ops structure */
+/* In each of these bus ops, the first argument is a reference
+   to the bus adapter device */
+struct qbus_ops {
+	struct vax_dmamap *	(*dma_map)(struct device *busdev, void *start, unsigned int len);
+	void 			(*dma_unmap)(struct device *busdev, struct vax_dmamap *map);
+	void			(*dma_dumpmap)(struct device *busdev);
+	int 			(*vector_to_irq)(struct device *busdev, unsigned int vector);
 
-void qbus_dumpmap(void);
-struct vax_dmamap *qbus_alloc_mapregs(void *start, unsigned int len);
-void qbus_unmap(struct vax_dmamap *mapping);
+	int 			(*request_irq)(struct device *busdev, unsigned int vector,
+				        irqreturn_t (*handler)(int, void *, struct pt_regs *),
+				        unsigned long irqflags, const char * devname, void *dev_id);
+	unsigned int 		(*reserve_vector)(struct device *busdev, unsigned int vector);
+	unsigned int 		(*alloc_vector)(struct device *busdev);
+	void 			(*free_vector)(struct device *busdev, unsigned int vector);
+	void *			(*ioremap)(struct device *busdev, unsigned int bus_addr, unsigned int size);
+};
+
+
+void qbus_dumpmap(struct device *busdev);
+struct vax_dmamap *qbus_alloc_mapregs(struct device *busdev, void *start, unsigned int len);
+void qbus_unmap(struct device *busdev, struct vax_dmamap *mapping);
 
 /* What system IRQ vector corresponds to the QBUS vector? */
 
-int qbus_vector_to_irq(unsigned int vector);
+int qbus_vector_to_irq(struct device *busdev, unsigned int vector);
 
 /* Wrapper around request_irq() */
 
-int qbus_request_irq(unsigned int qbus_vector, 
+int qbus_request_irq(struct device *busdev, unsigned int qbus_vector, 
 	irqreturn_t (*handler)(int, void *, struct pt_regs *),
 	unsigned long irqflags, 
 	const char * devname,
@@ -54,21 +70,21 @@ int qbus_request_irq(unsigned int qbus_vector,
 /* Mark a specific QBUS vector as unavailable for dynamic allocation.
    Returns 0 if was previously available, 1 if previously reserved */
 
-unsigned int qbus_reserve_vector(unsigned int vector);
+unsigned int qbus_reserve_vector(struct device *busdev, unsigned int vector);
 
 /* Return an available interrupt vector */
 
-unsigned int qbus_alloc_vector(void);
+unsigned int qbus_alloc_vector(struct device *busdev);
 
 /* Mark a QBUS interrupt vector as available */
 
-void qbus_free_vector(unsigned int vector);
+void qbus_free_vector(struct device *busdev, unsigned int vector);
 
 
 /* Wraps ioremap() so that device drivers don't have to know where
    the QBUS I/O space is located in physical memory */
 
-void *qbus_ioremap(unsigned int bus_addr, unsigned int size);
+void *qbus_ioremap(struct device *busdev, unsigned int bus_addr, unsigned int size);
 
 /* Define this for symmetry */
 #define qbus_iounmap(addr) iounmap(addr)

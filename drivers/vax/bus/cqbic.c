@@ -33,9 +33,17 @@
 #define CQBIC_IOSPACE_BASE 0x20000000
 #define CQBIC_IOSPACE_SIZE 0x00002000
 
-static unsigned int *cqbic_mapregbase;
+static struct device_driver cqbic_driver;
 
-static DECLARE_BITMAP(qbus_vector_bitmap, QBUS_NUM_VECTORS);
+struct cqbic_private {
+	struct qbus_ops	*bus_ops;
+
+	DECLARE_BITMAP(vector_bitmap, QBUS_NUM_VECTORS);
+
+	unsigned int *	mapregbase;
+	unsigned long	iospace_phys_base;
+	unsigned int	scb_offset;
+};
 
 /* Given a (start, len), how many pagelets does this span? */
 
@@ -50,7 +58,7 @@ static unsigned int num_pagelets(void *start, unsigned int len)
 	return end_pagelet - start_pagelet + 1;
 }
 
-static int find_n_free(unsigned int n)
+static int find_n_free(struct cqbic_private *cqbic, unsigned int n)
 {
 	int i;
 	int j;
@@ -58,7 +66,7 @@ static int find_n_free(unsigned int n)
 	i = 0;
 	while (i < (8192 - n)) {
 		for (j=0; j<n; j++) {
-			if (cqbic_mapregbase[i+j]) {
+			if (cqbic->mapregbase[i+j]) {
 				/* This reg in use */
 				break;
 			}
@@ -84,9 +92,10 @@ static int find_n_free(unsigned int n)
    OK if we allow the allocation granularity to be 8 registers. - KPH
 */
 
-struct vax_dmamap *qbus_alloc_mapregs(void *start, unsigned int len)
+static struct vax_dmamap *cqbic_alloc_mapregs(struct device *busdev, void *start, unsigned int len)
 {
 	struct vax_dmamap *map;
+	struct cqbic_private *cqbic = (struct cqbic_private *)busdev->driver_data;
 
 	map = kmalloc(sizeof(struct vax_dmamap), GFP_ATOMIC);
 	if (map != NULL) {
@@ -95,7 +104,7 @@ struct vax_dmamap *qbus_alloc_mapregs(void *start, unsigned int len)
 
 		pagelets = num_pagelets(start, len);
 
-		reg = find_n_free(pagelets);
+		reg = find_n_free(cqbic, pagelets);
 		if (reg != -1) {
 			unsigned int pfn;
 			unsigned int reg_value;
@@ -105,7 +114,7 @@ struct vax_dmamap *qbus_alloc_mapregs(void *start, unsigned int len)
 			reg_value = (pfn & 0xfffff) | 0x80000000;
 
 			for (i = reg; i < reg + pagelets; i++, reg_value++) {
-				cqbic_mapregbase[i] = reg_value;
+				cqbic->mapregbase[i] = reg_value;
 			}
 
 			map->reg = reg;
@@ -126,91 +135,102 @@ struct vax_dmamap *qbus_alloc_mapregs(void *start, unsigned int len)
 	return map;
 }
 
-void qbus_unmap(struct vax_dmamap *map)
+static void cqbic_unmap(struct device *busdev, struct vax_dmamap *map)
 {
+	struct cqbic_private *cqbic = (struct cqbic_private *)busdev->driver_data;
+
 #if CQBIC_DEBUG
 	printk("Zapping map registers 0x%04x to 0x%04x\n", map->reg, map->reg + map->pagelets - 1);
 #endif
 	while (map->pagelets--) {
-		cqbic_mapregbase[map->reg] = 0;
+		cqbic->mapregbase[map->reg] = 0;
 		map->reg++;
 	}
 	kfree(map);
 }
 
-void qbus_dumpmap(void)
+static void cqbic_dumpmap(struct device *busdev)
 {
 	int i;
+	struct cqbic_private *cqbic = (struct cqbic_private *)busdev->driver_data;
 
 	for (i=0; i<CQBIC_NUMMAPREGS; i++) {
-		if (cqbic_mapregbase[i] != 0) {
+		if (cqbic->mapregbase[i] != 0) {
 			printk("CQBIC map reg %04x = %08x (-> %08x)\n", i, 
-				cqbic_mapregbase[i],
-				(cqbic_mapregbase[i] & 0xfffff) << PAGELET_SHIFT);
+				cqbic->mapregbase[i],
+				(cqbic->mapregbase[i] & 0xfffff) << PAGELET_SHIFT);
 		}
 	}
 }
 		
 
-/* Traditionally, QBUS interrupt vectors are multiples of 4.
-   The CQBIC maps QBUS interrupts to the second page of the SCB 
-   (each page of the SCB contains 128 vectors, hence the '+ 128'). */
+/* Traditionally, QBUS interrupt vectors are multiples of 4. */
 
-int qbus_vector_to_irq(unsigned int vector)
+static int cqbic_vector_to_irq(struct device *busdev, unsigned int vector)
 {
-	return (vector / 4) + 128;
+	struct cqbic_private *cqbic = (struct cqbic_private *)busdev->driver_data;
+
+	return (vector / 4) + cqbic->scb_offset;
 }
 
-int qbus_request_irq(unsigned int vector,
+static int cqbic_request_irq(struct device *busdev, unsigned int vector,
         irqreturn_t (*handler)(int, void *, struct pt_regs *),
         unsigned long irqflags,
         const char * devname,
         void *dev_id)
 {
-	return request_irq(qbus_vector_to_irq(vector), handler, irqflags, devname, dev_id);
+	return request_irq(cqbic_vector_to_irq(busdev, vector), 
+				handler, irqflags, devname, dev_id);
 }
 
 /* Mark a specific QBUS vector as unavailable for dynamic allocation.
    Returns 0 if was previously available, 1 if previously reserved */
 
-unsigned int qbus_reserve_vector (unsigned int vector)
+static unsigned int cqbic_reserve_vector(struct device *busdev, unsigned int vector)
 {
-	return test_and_set_bit(vector / 4, qbus_vector_bitmap);
+	struct cqbic_private *cqbic = (struct cqbic_private *)busdev->driver_data;
+
+	return test_and_set_bit(vector / 4, cqbic->vector_bitmap);
 }
 
 /* Locate an available interrupt vector and mark it reserved.  Return 0 
    if none available.  */
 
-unsigned int qbus_alloc_vector(void)
+static unsigned int cqbic_alloc_vector(struct device *busdev)
 {
+	struct cqbic_private *cqbic = (struct cqbic_private *)busdev->driver_data;
 	unsigned int vector;
 
 	do {
-		vector = 4 * find_first_zero_bit(qbus_vector_bitmap, QBUS_NUM_VECTORS);
+		vector = 4 * find_first_zero_bit(cqbic->vector_bitmap, QBUS_NUM_VECTORS);
 		if (!vector) {
 			return 0;
 		}
-	} while (qbus_reserve_vector(vector));
+	} while (cqbic_reserve_vector(busdev, vector));
 
 	return vector;
 }
 
-/* Mark a QBUS interrupt vector as available */
+/* Mark an interrupt vector as available again */
 
-void qbus_free_vector(unsigned int vector)
+static void cqbic_free_vector(struct device *busdev, unsigned int vector)
 {
+	struct cqbic_private *cqbic = (struct cqbic_private *)busdev->driver_data;
+
 	vector = vector / 4;
 	if (vector) {
-		clear_bit(vector, qbus_vector_bitmap);
+		clear_bit(vector, cqbic->vector_bitmap);
 	}
 }
 
-void *qbus_ioremap(unsigned int bus_addr, unsigned int size)
+static void *cqbic_ioremap(struct device *busdev, unsigned int bus_addr, unsigned int size)
 {
-	return ioremap(CQBIC_IOSPACE_BASE + bus_addr, size);
+	struct cqbic_private *cqbic = (struct cqbic_private *)busdev->driver_data;
+
+	return ioremap(cqbic->iospace_phys_base + bus_addr, size);
 }
 
-static void __init cqbic_device_detected(unsigned int csr_offset)
+static void __init cqbic_device_detected(struct device *parent, unsigned int csr_offset)
 {
 	struct qbus_device *qbus_dev;
 
@@ -225,46 +245,88 @@ static void __init cqbic_device_detected(unsigned int csr_offset)
 
 	qbus_dev->csr = csr_offset;
 	qbus_dev->dev.bus = &qbus_bus_type;
+	qbus_dev->dev.parent = parent;
 
 	snprintf(qbus_dev->dev.bus_id, sizeof(qbus_dev->dev.bus_id),
-		"qbus%o", QBUS_OCTAL_CSR(csr_offset));
+		"%s-%o", parent->bus_id, QBUS_OCTAL_CSR(csr_offset));
 
 	qbus_register_device(qbus_dev);
 }
 
-static int __init cqbic_init(void)
+static struct qbus_ops cqbic_bus_ops = {
+	.dma_map	= cqbic_alloc_mapregs,
+	.dma_unmap	= cqbic_unmap,
+	.dma_dumpmap	= cqbic_dumpmap,
+	.vector_to_irq	= cqbic_vector_to_irq,
+	.request_irq	= cqbic_request_irq,
+	.reserve_vector	= cqbic_reserve_vector,
+	.alloc_vector	= cqbic_alloc_vector,
+	.free_vector	= cqbic_free_vector,
+	.ioremap	= cqbic_ioremap,
+};
+
+static int __init cqbic_probe(struct device *busdev)
 {
 	int i;
 	void *cqbic_iospace;
+	struct cqbic_private *cqbic;
+
+	cqbic = kmalloc(sizeof(*cqbic), GFP_KERNEL);
+	if (!cqbic) {
+		return -ENOMEM;
+	}
+
+	memset(cqbic, 0, sizeof(*cqbic));
+
+	busdev->driver_data = cqbic;
+
+	cqbic->bus_ops = &cqbic_bus_ops;
+
+	cqbic->iospace_phys_base = CQBIC_IOSPACE_BASE;
+
+	/* The CQBIC maps QBUS interrupts to the second page of the SCB 
+	   (each page of the SCB contains 128 vectors). */
+	cqbic->scb_offset = 128;
 
 	/* Mark vector 0 as reserved */
-	set_bit(0, qbus_vector_bitmap);
+	set_bit(0, cqbic->vector_bitmap);
 
-	cqbic_mapregbase = (unsigned int *)ioremap(CQBIC_MAPREGPHYS, 
+	cqbic->mapregbase = (unsigned int *)ioremap(CQBIC_MAPREGPHYS, 
 				CQBIC_NUMMAPREGS * sizeof(unsigned int));
 #if CQBIC_DEBUG
-	printk("CQBIC map registers mapped at %p\n", cqbic_mapregbase);
+	printk("CQBIC map registers mapped at %p\n", cqbic->mapregbase);
 #endif
 
 	for (i=0; i<CQBIC_NUMMAPREGS; i++) {
-		cqbic_mapregbase[i] = 0;
+		cqbic->mapregbase[i] = 0;
 	}
 
 	/* Now we scan the qbus and look for CSR addresses that have
 	   something living there.  When we find a device, create a
 	   driver model struct device for it */
 
-	cqbic_iospace = ioremap(CQBIC_IOSPACE_BASE, CQBIC_IOSPACE_SIZE);
+	cqbic_iospace = ioremap(cqbic->iospace_phys_base, CQBIC_IOSPACE_SIZE);
 
 	for (i=0; i<CQBIC_IOSPACE_SIZE; i+=8) {
 		if (iospace_probew(cqbic_iospace + i)) {
-			cqbic_device_detected(i);
+			cqbic_device_detected(busdev, i);
 		}
 	}
 
 	iounmap(cqbic_iospace);
 
 	return 0;
+}
+
+static struct device_driver cqbic_driver = {
+	.name   = "cqbic",
+	.bus	= &platform_bus_type,
+	.probe	= cqbic_probe,
+};
+
+int __init cqbic_init(void)
+{                                        
+	return driver_register(&cqbic_driver);
 }
 
 subsys_initcall(cqbic_init);

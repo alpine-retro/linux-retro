@@ -20,6 +20,70 @@
 #define QBUS_DEBUG 0
 
 
+/* These DMA, memory mapping and IRQ handling functions isolate 
+   drivers for QBUS devices from the details of how the QBUS
+   is hooked up to the rest of the system */
+
+struct vax_dmamap *qbus_alloc_mapregs(struct device *busdev, void *start, unsigned int len)
+{
+	struct qbus_ops *ops = *(struct qbus_ops **)busdev->driver_data;
+	return ops->dma_map(busdev, start, len);
+}
+
+void qbus_unmap(struct device *busdev, struct vax_dmamap *map)
+{
+	struct qbus_ops *ops = *(struct qbus_ops **)busdev->driver_data;
+	ops->dma_unmap(busdev, map);
+}
+
+void qbus_dumpmap(struct device *busdev)
+{
+	struct qbus_ops *ops = *(struct qbus_ops **)busdev->driver_data;
+	ops->dma_dumpmap(busdev);
+}
+
+int qbus_vector_to_irq(struct device *busdev, unsigned int vector)
+{
+	struct qbus_ops *ops = *(struct qbus_ops **)busdev->driver_data;
+	return ops->vector_to_irq(busdev, vector);
+}
+
+int qbus_request_irq(struct device *busdev, unsigned int vector,
+	irqreturn_t (*handler)(int, void *, struct pt_regs *),
+	unsigned long irqflags,
+	const char * devname,
+	void *dev_id)
+{
+	struct qbus_ops *ops = *(struct qbus_ops **)busdev->driver_data;
+	return ops->request_irq(busdev, vector, handler, irqflags, devname, dev_id);
+}
+
+unsigned int qbus_reserve_vector(struct device *busdev, unsigned int vector)
+{
+	struct qbus_ops *ops = *(struct qbus_ops **)busdev->driver_data;
+	return ops->reserve_vector(busdev, vector);
+}
+
+unsigned int qbus_alloc_vector(struct device *busdev)
+{
+	struct qbus_ops *ops = *(struct qbus_ops **)busdev->driver_data;
+	return ops->alloc_vector(busdev);
+}
+
+void qbus_free_vector(struct device *busdev, unsigned int vector)
+{
+	struct qbus_ops *ops = *(struct qbus_ops **)busdev->driver_data;
+	ops->free_vector(busdev, vector);
+}
+
+void *qbus_ioremap(struct device *busdev, unsigned int bus_addr, unsigned int size)
+{
+	struct qbus_ops *ops = *(struct qbus_ops **)busdev->driver_data;
+	return ops->ioremap(busdev, bus_addr, size);
+}
+
+
+
 /* These functions support the QBUS device type for the driver model */
 
 static ssize_t qbus_show_csr(struct device *dev, char *buf)
