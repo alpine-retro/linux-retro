@@ -1,0 +1,204 @@
+#include <linux/delay.h>
+#include <linux/init.h>
+#include <linux/kernel.h>
+#include <linux/module.h>
+#include <linux/types.h>
+#include <asm/diag_led.h>
+#include <asm/io.h>
+#include <asm/mv.h>
+
+
+/*
+ * This driver is licensed under the terms of the GNU General Public
+ * License Version 2 (GPLv2) or any later version.
+ *
+ * (C) 2004 by Jan-Benedict Glaw <jbglaw@lug-owl.de>
+ */
+
+#define DIAG_LED_DEBUG
+
+
+MODULE_AUTHOR ("Jan-Benedict Glaw <jbglaw@lug-owl.de>");
+MODULE_LICENSE ("GPL\0 100% pure GPL, with no tricks");
+MODULE_DESCRIPTION ("Hackish driver for VAXens diagnostic LEDs");
+
+static volatile uint16_t *diag;
+static int inverted;
+
+
+/*
+ * This function tries to find a base address. If you get a message
+ * that your system isn't yet supported, add the correct address
+ * right here.
+ */
+static unsigned long __inline__
+diag_led_get_base (void)
+{
+	inverted = 0;
+
+	if (is_ka46 ()) {
+		inverted = 1;
+		return DIAG_LED_KA46_BASE;
+	}
+
+	printk (KERN_ERR "No base address known for your machine yet!\n");
+	return 0;
+}
+
+/*
+ * A binary "1" for a lit LED, a binary "0" for an off LED
+ */
+int
+diag_led_set_state (unsigned char state)
+{
+	uint16_t w_state;
+
+	if (!diag)
+		return -ENODEV;
+
+	w_state = state;
+	if (inverted)
+		w_state ^= 0xffff;
+
+	*diag = w_state;
+
+	return 0;
+}
+
+unsigned char
+diag_led_get_state (void)
+{
+	uint16_t w_state;
+
+	if (!diag) {
+		printk (KERN_ERR "Attention, there's no diag LEDs known on "
+				"your system!!!\n");
+		dump_stack ();
+		return 0;
+	}
+
+	w_state = *diag;
+
+	if (inverted)
+		return (w_state & 0xff) ^ 0xff;
+	else
+		return w_state & 0xff;
+}
+
+/*
+ * led_num = 0 --> first LED
+ * led_num = 1 --> second LED
+ * led_num = 2 --> third LED
+ * ...
+ */
+int
+diag_led_on (int led_num)
+{
+	unsigned char state;
+
+	if (led_num < 0 || led_num > 7) {
+		printk (KERN_ERR "led_num out of range!\n");
+		dump_stack ();
+		return -EINVAL;
+	}
+
+	state = diag_led_get_state ();
+	state |= 1 << led_num;
+
+	return diag_led_set_state (state);
+}
+
+/*
+ * led_num = 0 --> first LED
+ * led_num = 1 --> second LED
+ * led_num = 2 --> third LED
+ * ...
+ */
+int
+diag_led_off (int led_num)
+{
+	unsigned char state;
+
+	if (led_num < 0 || led_num > 7) {
+		printk (KERN_ERR "led_num out of range!\n");
+		dump_stack ();
+		return -EINVAL;
+	}
+
+	state = diag_led_get_state ();
+	state &= ~(1 << led_num);
+
+	return diag_led_set_state (state);
+}
+
+#ifdef DIAG_LED_DEBUG
+static void
+diag_led_knight_rider (void)
+{
+	int i, j;
+
+	for (i = 0; i < 10; i++) {
+		for (j = 0; i < 7; j++) {
+			diag_led_set_state (1 << j);
+			mdelay (30);
+		}
+		for (j = 7; j > 1; j--) {
+			diag_led_set_state (1 << j);
+			mdelay (30);
+		}
+	}
+
+	return;
+}
+#endif /* DIAG_LED_DEBUG */
+
+/*
+ * Find memory base and map that address
+ */
+int __init
+diag_led_init (void)
+{
+	unsigned long base_address = diag_led_get_base ();
+
+	if (!base_address)
+		return -ENODEV;
+
+	diag = ioremap (base_address, 2);
+	if (!diag) {
+		/* FIXME: Register with /proc/iomem */
+		printk (KERN_ERR "Failed to ioremap (0x%08lx, 2)\n", base_address);
+		return -ENOMEM;
+	}
+
+	printk (KERN_INFO "Using diagnostic LEDs at 0x%08lx (virt 0x%p)\n",
+			base_address, diag);
+#ifdef DIAG_LED_DEBUG
+	diag_led_knight_rider ();
+#endif /* DIAG_LED_DEBUG */
+
+	return 0;
+}
+
+/*
+ * unmap the diag LEDs
+ */
+void __exit
+diag_led_exit (void)
+{
+	if (diag) {
+		printk (KERN_INFO "Shutting down diag LEDs at virt 0x%p\n",
+				diag);
+		iounmap ((void *) diag);
+	}
+
+	return;
+}
+
+EXPORT_SYMBOL (diag_led_set_state);
+EXPORT_SYMBOL (diag_led_get_state);
+EXPORT_SYMBOL (diag_led_on);
+EXPORT_SYMBOL (diag_led_off);
+
+module_init (diag_led_init);
+module_exit (diag_led_exit);
+

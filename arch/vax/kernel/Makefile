@@ -24,6 +24,7 @@ obj-$(CONFIG_CPU_KA660)	+= cpu_ka660.o
 obj-$(CONFIG_CPU_VXT)	+= cpu_vxt.o
 
 obj-$(CONFIG_MODULES)	+= module.o
+obj-$(CONFIG_VAX_DIAG_LED)	+= diag_led.o
 
-obj-$(CONFIG_EARLY_PRINTK) += early_printk.o
+obj-$(CONFIG_EARLY_PRINTK)	+= early_printk.o
 
