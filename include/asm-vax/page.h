@@ -4,4 +4,3 @@
 #include <asm/mm/page.h>
 
 #endif /* _VAX_PAGE_H */
-
