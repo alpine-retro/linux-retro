@@ -15,6 +15,7 @@ SECTIONS
   /* kernel is based in S0 space at 0x80100000 */
   . = 0x80000000 + 0x100000;
 
+  /* read-only */
   _text = .;			/* Text and read-only data */
   __kernel_start = .;
   .text : {
@@ -45,6 +46,7 @@ SECTIONS
   __ksymtab : { *(__ksymtab) }
   __stop___ksymtab = .;
 
+  /* writeable */
   .data : {			/* Data */
 	*(.data)
 	CONSTRUCTORS
@@ -55,13 +57,14 @@ SECTIONS
   . = ALIGN(8192);		/* init_task */
   .data.init_task : { *(.data.init_task) }
 
+  /* will be freed after init */
   . = ALIGN(4096);		/* Init code and data */
   __init_begin = .;
-  .text.init : { *(.text.init) }
-  .data.init : { *(.data.init) }
+  .init.text : { *(.init.text) }
+  .init.data : { *(.init.data) }
   . = ALIGN(16);
   __setup_start = .;
-  .setup.init : { *(.setup.init) }
+  .init.setup : { *(.init.setup) }
   __setup_end = .;
   __initcall_start = .;
   .initcall.init : {
@@ -90,8 +93,8 @@ SECTIONS
 
   /* Sections to be discarded */
   /DISCARD/ : {
-        *(.text.exit)
-        *(.data.exit)
+        *(.exit.text)
+        *(.exit.data)
         *(.exitcall.exit)
         }
 
