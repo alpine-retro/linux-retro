@@ -184,6 +184,8 @@ diag_led_init (void)
 	diag_led_knight_rider ();
 #endif /* DIAG_LED_DEBUG */
 
+	diag_led_set_state (0x00);
+
 	return 0;
 }
 
