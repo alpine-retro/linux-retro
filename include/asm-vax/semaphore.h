@@ -1,3 +1,6 @@
+#ifndef _VAX_SEMAPHORE_H
+#define _VAX_SEMAPHORE_H
+
 /*
  *  $Id$
  * 
@@ -11,9 +14,6 @@
  *  Derived from "include/asm-i386/semaphore.h"
  *    (C) Copyright 1996 Linus Torvalds
  */
-
-#ifndef _VAX_SEMAPHORE_H
-#define _VAX_SEMAPHORE_H
 
 #include <linux/linkage.h>
 
