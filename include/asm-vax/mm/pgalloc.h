@@ -27,11 +27,11 @@
  *  So, there are 0x800 pages of 'ptes' per pgd. Keeping track of which page 
  *  is mapped where, requires a pmd with 0x800 entries. 
  */
-#include <asm/processor.h>
-#include <linux/threads.h>
-#include <asm/mm/virtmap.h>
-#include <linux/vmalloc.h>
-#include <asm/mm/task.h>
+
+#include <linux/gfp.h>
+
+/* Forward declaration to avoid having to pull in all of linux/mm.h */
+struct mm_struct;
 
 #ifndef CONFIG_SMP
 extern struct pgd_cache {
