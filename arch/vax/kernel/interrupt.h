@@ -1,11 +1,12 @@
-/* 
-   $Id$
+#ifndef _VAX_KERNEL_INTERRUPT_H
+#define _VAX_KERNEL_INTERRUPT_H
 
-   This file contains private definitions for the interrupt and
-   exception handling code in interrupt.c.  I don't expect that
-   anyone else should need these definitions.  If so, then we'll
-   have to move them to include/asm-vax instead.
-*/
+/*
+ * This file contains private definitions for the interrupt and
+ * exception handling code in interrupt.c. I don't expect that
+ * anyone else should need these definitions. If so, then we'll
+ * have to move them to include/asm-vax instead.
+ */
 
 #include <linux/interrupt.h>
 
@@ -18,10 +19,10 @@
    irqvector is used instead */
 
 struct stray_handler {
-	unsigned char inst_jsb;       /* JSB instruction, 0x16 */
-	unsigned char inst_addr_mode; /* Absolute addr mode, 0x9F */
-	void *dest_addr;              /* Address of irqvec_stray */
-	unsigned short flags;         /* Used for probe_irq() */
+	unsigned char inst_jsb;		/* JSB instruction, 0x16 */
+	unsigned char inst_addr_mode;	/* Absolute addr mode, 0x9F */
+	void *dest_addr;		/* Address of irqvec_stray */
+	unsigned short flags;		/* Used for probe_irq() */
 } __attribute__ ((__packed__));
 
 /* Bits in stray_handler.flags */
@@ -69,3 +70,5 @@ extern void resam_handler(struct pt_regs *regs, void *unused);
 extern void arith_handler(struct pt_regs *regs, void *excep_info);
 extern void bpt_handler(struct pt_regs *regs, void *excep_info);
 extern void tpend_handler(struct pt_regs *regs, void *excep_info);
+
+#endif /* _VAX_KERNEL_INTERRUPT_H */
