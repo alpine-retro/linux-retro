@@ -78,9 +78,10 @@ SECTIONS
   }
   __initcall_end = .;
 
-  .init.ramfs ALIGN(4096): {
+  . = ALIGN(4096);
+  .init.ramfs : {
 	__initramfs_start = .;
-	*(.init.initramfs)
+	*(.init.ramfs)
 	__initramfs_end = .;
   }
 
