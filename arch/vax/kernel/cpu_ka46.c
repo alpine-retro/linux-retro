@@ -32,13 +32,7 @@ void ka46_init_devices(void);
 const char *ka46_cpu_type_str(void);
 unsigned long int *ka46_dmamap;
 
-struct ka46_machine_vector {
-	struct vax_mv mv;
-	unsigned int sidex;
-};
-
-struct ka46_machine_vector mv_ka46 = {
-	{
+struct vax_mv mv_ka46 = {
 		ka46_pre_vm_init,
 		ka46_post_vm_init,
 
@@ -57,9 +51,8 @@ struct ka46_machine_vector mv_ka46 = {
 		ka46_init_devices,          /* init_devices */
 		ka46_cpu_type_str,
                 ka4x_clock_init,   /* dallas rtc init */
-                NULL                  /* clock base */
-	},
-	0	/* System ID Extension from ROM */
+                NULL,                  /* clock base */
+		.sidex = -1,
 };
 
 /* Defined over in drivers/char/dz.c */
