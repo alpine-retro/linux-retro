@@ -117,29 +117,23 @@ static inline void print_pte(pte_t *ptep)
  * 
  *   See asm-i386/pgtable-3level.h for background.
  */
-/* D.A. May 2001 - FIXME: this needs cleaning up, hacked in a mk_pte and
- __mk_pte... will clean up later.. our mk_pte is being use incorrectly
- in some VAX code so I needed __mk_pte.
- */
 
-static inline pte_t __mk_pte(unsigned long int page, pgprot_t pgprot)
-{
-   	pte_t pte;
-   	pte_val(pte) = (__pa(page) >> PAGELET_SHIFT) | pgprot_val(pgprot);
-   	return pte;
-}
+#define pte_page(x) 	pfn_to_page(pte_pfn(x))
 
-#define mk_pte(page, pgprot) __mk_pte(((page)-mem_map)<<PAGE_SHIFT,(pgprot))
-/* This takes a physical page address that is used by the remapping functions */
-static inline pte_t mk_pte_phys(unsigned long int physpage, pgprot_t pgprot)
-{
-   	pte_t pte;
-   	pte_val(pte) = ((unsigned long)(physpage) >> PAGELET_SHIFT) | pgprot_val(pgprot);
-   	return pte;
-}
-
-#define pte_page(x) (mem_map+(unsigned long)(((pte_val(x) & PAGE_PFN_MASK) \
+#define pte_pfn(x) 	((unsigned long)(((pte_val(x) & PAGE_PFN_MASK) \
 				     >> (PAGE_SHIFT - PAGELET_SHIFT))))
+
+/* Create a PTE from a PFN and a page protection.  Note that the PFN
+   passed in is a PAGE-sized PFN, not a PAGELET-sized PFN */
+static inline pte_t pfn_pte(unsigned long pfn, pgprot_t pgprot)
+{
+   	pte_t pte;
+   	pte_val(pte) = (pfn << (PAGE_SHIFT - PAGELET_SHIFT)) | pgprot_val(pgprot);
+   	return pte;
+}
+
+#define mk_pte(page, pgprot)	pfn_pte(page_to_pfn(page), pgprot)
+
 
 /*  
  * This requires that pte_set is called after pte_modify 
