@@ -15,6 +15,7 @@
 #define EX(insn, arg0, arg1, handler) \
 9:	 insn	arg0, arg1; \
 	.section __ex_table, "a"; \
+	.align 2 ; \
 	.long 9b, handler; \
 	.previous
 	

@@ -16,6 +16,7 @@
 #define EX(insn, addr, reg, handler) \
 9:	insn	addr, reg; \
 	.section __ex_table, "a"; \
+	.align 2 ; \
 	.long 9b, handler; \
 	.previous 
 

@@ -16,6 +16,7 @@
 #define EX(insn, addr, reg, handler) \
 9:	insn	addr, reg; \
 	.section __ex_table, "a"; \
+	.align 2 ; \
 	.long 9b, handler; \
 	.previous 
 	
@@ -35,6 +36,6 @@ ENTRY(__strncpy_from_user)
 2:	subl2 r1, r0
 	ret
 	.section .fixup, "ax"	
-fault:	movl r0, -EFAULT
+fault:	movl -EFAULT, r0
 	ret
 	.previous
