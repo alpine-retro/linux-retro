@@ -40,7 +40,7 @@ void generic_clock_init(void)
 void ka4x_clock_init(void)
 {
   mv->clock_base = ioremap(VSA_CLOCK_BASE,1); /* 1 page */
-  printk("Mapped RTC clock page (v %8lx p %8lx )\n",mv->clock_base,VSA_CLOCK_BASE);
+  printk("Mapped RTC clock page (v %p p %08x )\n",mv->clock_base,VSA_CLOCK_BASE);
   
   printk("RTC date is %2.2d:%2.2d:%4.4d %2.2d:%2.2d:%2.2d\n", 
 	CMOS_READ(RTC_DAY_OF_MONTH), CMOS_READ(RTC_MONTH), CMOS_READ(RTC_YEAR),
