@@ -563,6 +563,10 @@ handle_signal(int canrestart, unsigned long sig, siginfo_t *info,
 	if (canrestart) {
 		/* If so, check system call restarting.. */
 		switch (regs->r0) {
+			case -ERESTART_RESTARTBLOCK:
+				current_thread_info()->restart_block.fn = do_no_restart_syscall;
+				/* fallthrough */
+
 			case -ERESTARTNOHAND:
 				/* ERESTARTNOHAND means that the syscall should only be
 				   restarted if there was no handler for the signal, and since
