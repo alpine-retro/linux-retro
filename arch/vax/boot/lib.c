@@ -3,23 +3,25 @@
 
 #include <asm/mv.h>
 
-void __init boot_putchar(unsigned int c)
+#include "boot_sections.h"
+
+void __boot boot_putchar(unsigned int c)
 {
 	mv->pre_vm_putchar(c);
 }
 
-void __init boot_crlf(void)
+void __boot boot_crlf(void)
 {
 	boot_putchar('\n');
 	boot_putchar('\r');
 }
 
-void __init boot_printspace(void)
+void __boot boot_printspace(void)
 {
 	boot_putchar(' ');
 }
 
-void __init boot_printstr(char *s)
+void __boot boot_printstr(char *s)
 {
 	while (*s) {
 		boot_putchar(*s);
@@ -27,7 +29,7 @@ void __init boot_printstr(char *s)
 	}
 }
 
-void __init boot_printchar(unsigned int c)
+void __boot boot_printchar(unsigned int c)
 {
 	if ((c >= 0x20) && (c <= 0x7e)) {
 		boot_putchar(c);
@@ -36,7 +38,7 @@ void __init boot_printchar(unsigned int c)
 	}
 }
 
-void __init boot_printint(unsigned int x)
+void __boot boot_printint(unsigned int x)
 {
 	int i;
 	int d;
@@ -50,7 +52,7 @@ void __init boot_printint(unsigned int x)
 	}
 }
 
-void boot_memzero(unsigned char *addr, unsigned int size)
+void __boot boot_memzero(unsigned char *addr, unsigned int size)
 {
 	while (size) {
 		*addr = 0;

@@ -23,9 +23,9 @@ SECTIONS
   .text : {
         /* boot code comes first.  The fact that it is linked
            at 0x80100000 doesn't matter because it's all 
-           hand-crafted position-independent code */
-        *(.vaxboot)
-        *(.vaxbootlib)
+           position-independent code */
+	*(.boot.text)
+	*(.boot.data)
 
         /* Kernel C code starts here */
 	*(.text)

@@ -11,7 +11,10 @@
 #include <asm/page.h>
 #include <asm/pgtable.h>
 
-.section .vaxbootlib
+#include "boot_sections.h"
+
+__BOOT
+
 .globl VAX_start_mm
 .balign 0x200
 VAX_start_mm:

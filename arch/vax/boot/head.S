@@ -14,7 +14,10 @@
 #include <asm/pgtable.h>	/*  PTE definitions  */
 #include <asm/irq.h>		/* interrupt stack definitions */
 
-.section .vaxboot
+#include "boot_sections.h"
+
+__BOOT
+
 .globl _stext
 _stext:
 .globl start
