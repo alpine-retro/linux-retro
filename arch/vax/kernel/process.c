@@ -111,12 +111,7 @@ int copy_thread(int unused1, unsigned long clone_flags, unsigned long usp,
    struct pt_regs *child_regs;
    void *stack_top;
 		      
-   /* stack top is at the end of the task_union
-      - take the pointer, add in the size of task_union, 
-        and then drop by a longword to keep it within the 
-        current union 
-    */
-   stack_top = ((union task_union *)p)+1; 
+   stack_top = (unsigned char *)(p->thread_info) + THREAD_SIZE;
    stack_top -= 4;
    
    child_stack = (struct new_thread_stack *)(stack_top) - 1;

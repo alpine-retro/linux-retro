@@ -474,6 +474,7 @@ sys_call_table:
 	.long sys_madvise
 	.long sys_getdents64       /* 220 */
 	.long sys_fcntl64  
+	.long sys_tkill
 	/*
 	
          * NOTE!! This doesn't have to be exact - we just have

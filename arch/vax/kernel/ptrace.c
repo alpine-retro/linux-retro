@@ -39,7 +39,7 @@ static struct pt_regs *ptrace_find_vax_regs(struct task_struct *child)
 	unsigned long *pc1, *pc2;
 	void *stack_top;
 
-	stack_top = ((union task_union *)child)+1; 
+	stack_top = child->thread_info + THREAD_SIZE; 
 	stack_top -= 4;
 
 	
@@ -272,15 +272,9 @@ asmlinkage int sys_ptrace(long request, long pid, long addr, long data)
 		if ((unsigned long) data > _NSIG)
 			break;
 		if (request == PTRACE_SYSCALL) {
-			if (!(child->ptrace & PT_SYSCALLTRACE)) {
-				child->ptrace |= PT_SYSCALLTRACE;
-				child->work.syscall_trace++;
-			}	
+			set_tsk_thread_flag(child, TIF_SYSCALL_TRACE);
 		} else {
-			if (child->ptrace & PT_SYSCALLTRACE) {
-				child->ptrace &= ~PT_SYSCALLTRACE;
-				child->work.syscall_trace--;
-			}
+			clear_tsk_thread_flag(child, TIF_SYSCALL_TRACE);
 		}
 		child->exit_code = data;
 		wake_up_process(child);
@@ -308,10 +302,7 @@ asmlinkage int sys_ptrace(long request, long pid, long addr, long data)
                 res = -EIO;
                 if ((unsigned long) data > _NSIG)
 		        break;
-		if (child->ptrace & PT_SYSCALLTRACE) {
-			child->ptrace &= ~PT_SYSCALLTRACE;
-			child->work.syscall_trace--;
-		}
+		clear_tsk_thread_flag(child, TIF_SYSCALL_TRACE);
 		if ((child->ptrace & PT_DTRACE)==0)
 		  child->ptrace |= PT_DTRACE;
 		
@@ -336,7 +327,7 @@ asmlinkage int sys_ptrace(long request, long pid, long addr, long data)
 		goto out;
 	}
 out_tsk:
-	free_task_struct(child);
+	put_task_struct(child);
 out:
 	unlock_kernel();
 	return res;
@@ -344,8 +335,9 @@ out:
 
 asmlinkage void syscall_trace(void)
 {
-	if ((current->ptrace & (PT_PTRACED|PT_SYSCALLTRACE))
-			!= (PT_PTRACED|PT_SYSCALLTRACE))
+	if (!test_thread_flag(TIF_SYSCALL_TRACE))
+		return;
+	if (!(current->ptrace & PT_PTRACED))
 		return;
 	current->exit_code = SIGTRAP;
 	current->state = TASK_STOPPED;

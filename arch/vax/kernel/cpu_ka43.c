@@ -167,8 +167,10 @@ void ka43_cache_reset(void)
    * Resetting the cache involves disabling it, then clear it and enable again.
    */
    ka43_cache_disable(ka43_creg_addr);
+#if 0
    ka43_cache_clear(ka43_ctag_addr);
    ka43_cache_enable(ka43_creg_addr);
+#endif
 }
 
 void ka43_init_devices(void)
@@ -207,8 +209,13 @@ void ka43_mcheck(void *stkframe)
    
    /* Unknown error state, panic/halt the machine */
    printk("KA43: Machine Check - unknown error state - halting\n");
-   machine_halt();
 
+   printk("\nStack dump\n"); 
+   hex_dump((void *)(&stkframe), 256);
+   dump_cur_regs(1);
+   show_cpu_regs();
+
+   machine_halt();
 }
 
 /* slap the KA43_DIAGMEM bit on an area of S0 memory - used by drivers */

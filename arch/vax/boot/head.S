@@ -315,7 +315,7 @@ sparefill2:
 # my loading KSP with the top of the kernel stack for the 'init task'
 # and faking a saved PC/PSL on the interrupt stack which we then
 # 'return' to
-    moval init_task_union, r0
+    moval init_thread_union, r0
     addl2 $8192, r0            # taken from <linux/sched.h>
     mtpr r0,$PR_KSP
 

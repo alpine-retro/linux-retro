@@ -542,7 +542,7 @@ ret_with_reschedule:
 	}
    
 	/* check for pending signals */
-	if (current->work.sigpending != 0) {
+	if (test_tsk_thread_flag(current, TIF_SIGPENDING)) {
 	   /* FIXME: do we need to check the IPL here (i386 does a sti here) */
 	   /* FIXME: oldset? */
 	   do_signal(0,regs);
