@@ -144,9 +144,7 @@ static struct machvec_match __CPU_MATCH mvm_ka46 = {
 	.mv = &mv_ka46,
 	.sid_mask = VAX_SID_FAMILY_MASK,
 	.sid_match = VAX_MARIAH << VAX_SID_FAMILY_SHIFT,
-	.sidex_addr = RIGEL_SIDEX_ADDR, /* This is bogus: mariah isn't rigel
-					   and so it should have an own
-					   define! */
+	.sidex_addr = MARIAH_SIDEX_ADDR,
 	.sidex_mask = 0x00000000,
 	.sidex_match = 0x00000000,
 };

@@ -54,3 +54,16 @@ struct vax_mv mv_vxt = {
 	.clock_init = generic_clock_init,
 };
 
+#ifdef USE_NEW_VECTORS
+static struct machvec_match __CPU_MATCH mvm_vxt = {
+        .mv = &mv_vxt,
+        .sid_mask = VAX_SID_FAMILY_MASK,
+        .sid_match = VAX_SOC << VAX_SID_FAMILY_SHIFT,
+
+        .sidex_addr = SOC_SIDEX_ADDR,
+
+        .sidex_mask = SOC_SIDEX_TYPE_MASK,
+        .sidex_match = SOC_SIDEX_TYPE_VXT << SOC_SIDEX_TYPE_SHIFT
+};
+#endif /* USE_NEW_VECTORS */
+

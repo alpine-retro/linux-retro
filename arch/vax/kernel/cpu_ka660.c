@@ -37,3 +37,17 @@ struct vax_mv mv_ka660 = {
 	.clock_init = generic_clock_init,
 };
 
+#ifdef USE_NEW_VECTORS
+static struct machvec_match __CPU_MATCH mvm_ka660 = {
+        .mv = &mv_ka660,
+        .sid_mask = VAX_SID_FAMILY_MASK,
+        .sid_match = VAX_SOC << VAX_SID_FAMILY_SHIFT,
+
+        .sidex_addr = SOC_SIDEX_ADDR,
+
+        .sidex_mask = SOC_SIDEX_TYPE_MASK | SOC_Q22_SUBTYPE_MASK,
+        .sidex_match = (SOC_SIDEX_TYPE_Q22 << SOC_SIDEX_TYPE_SHIFT) |
+                        (SOC_Q22_SUBTYPE_KA660 << SOC_Q22_SUBTYPE_SHIFT),
+};
+#endif /* USE_NEW_VECTORS */
+

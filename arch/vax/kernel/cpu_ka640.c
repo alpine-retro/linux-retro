@@ -55,3 +55,17 @@ struct vax_mv mv_ka640 = {
 	.clock_init = generic_clock_init,
 };
 
+#ifdef USE_NEW_VECTORS
+static struct machvec_match __CPU_MATCH mvm_ka640 = {
+        .mv = &mv_ka640,
+        .sid_mask = VAX_SID_FAMILY_MASK,
+        .sid_match = VAX_CVAX << VAX_SID_FAMILY_SHIFT,
+
+        .sidex_addr = CVAX_SIDEX_ADDR,
+
+        .sidex_mask = CVAX_SIDEX_TYPE_MASK | CVAX_Q22_SUBTYPE_MASK,
+        .sidex_match = (CVAX_SIDEX_TYPE_Q22 << CVAX_SIDEX_TYPE_SHIFT) |
+                        (CVAX_Q22_SUBTYPE_KA640 << CVAX_Q22_SUBTYPE_SHIFT),
+};
+#endif /* USE_NEW_VECTORS */
+
