@@ -47,7 +47,7 @@ union scb_and_device_vectors __attribute((__aligned__(PAGE_SIZE))) scb;
 
    An entry in the list is free if the dest_addr field is zero, and 
    is in use if non-zero */
-static struct irqvector irqvectors[NR_IRQVECTORS];
+struct irqvector irqvectors[NR_IRQVECTORS];
 
 /* Default handlers for each SCB vector */
 static struct stray_handler stray_handlers[NR_IRQS];

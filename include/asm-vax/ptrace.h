@@ -38,7 +38,27 @@ struct pt_regs {
 	unsigned long int r8;
 	unsigned long int r9;
 	unsigned long int r10;
-	unsigned long int r11;	/* note: we keep current in r11 */
+	unsigned long int r11;
+   	unsigned long int ap;
+   	unsigned long int fp;
+   	unsigned long int sp;
+   	unsigned long int pc;
+        struct psl_fields psl;
+};
+
+struct user_regs_struct {
+	unsigned long int r0;
+	unsigned long int r1;
+	unsigned long int r2;
+	unsigned long int r3;
+	unsigned long int r4;
+	unsigned long int r5;
+	unsigned long int r6;
+	unsigned long int r7;
+	unsigned long int r8;
+	unsigned long int r9;
+	unsigned long int r10;
+	unsigned long int r11;
    	unsigned long int ap;
    	unsigned long int fp;
    	unsigned long int sp;
@@ -48,8 +68,6 @@ struct pt_regs {
 
 /* ok, this may need a FIXME: later. user_regs_struct is the 
  * regs structure expected by userspace. see comment in asm-i386/user.h */
-
-typedef struct pt_regs  user_regs_struct; 
 
 /* Arbitrarily choose the same ptrace numbers as used by the Sparc code. */
 #define PTRACE_GETREGS            12
