@@ -674,7 +674,7 @@ static void dz_flush_chars (struct tty_struct *tty)
  * main output routine.
  * ------------------------------------------------------------------- 
  */
-static int dz_write (struct tty_struct *tty, int from_user,
+static int dz_write (struct tty_struct *tty,
                      const unsigned char *buf, int count)
 {
 	struct dz_serial *info;
@@ -690,56 +690,23 @@ static int dz_write (struct tty_struct *tty, int from_user,
 	if (!tmp_buf)
 		tmp_buf = tmp_buffer;
 
-	if (from_user) {
-		down (&tmp_buf_sem);
-		while (1) {
-			c = MIN(count, MIN(DZ_XMIT_SIZE - info->xmit_cnt - 1,
-			                   DZ_XMIT_SIZE - info->xmit_head));
-			if (c <= 0)
-				break;
+	while (1) {
+		save_and_cli(flags);
 
-			c -= copy_from_user (tmp_buf, buf, c);
-			if (!c) {
-				if (!ret)
-					ret = -EFAULT;
-				break;
-			}
-
-			save_and_cli(flags);
-
-			c = MIN(c, MIN(DZ_XMIT_SIZE - info->xmit_cnt - 1,
-			               DZ_XMIT_SIZE - info->xmit_head));
-			memcpy(info->xmit_buf + info->xmit_head, tmp_buf, c);
-			info->xmit_head = ((info->xmit_head + c) &
-					   (DZ_XMIT_SIZE - 1));
-			info->xmit_cnt += c;
-			restore_flags(flags);
-
-			buf += c;
-			count -= c;
-			ret += c;
+		c = MIN(count, MIN(DZ_XMIT_SIZE - info->xmit_cnt - 1,
+		                   DZ_XMIT_SIZE - info->xmit_head));
+		if (c <= 0) {
+			restore_flags (flags);
+			break;
 		}
-		up(&tmp_buf_sem);
-	} else {
-		while (1) {
-			save_and_cli(flags);
+		memcpy(info->xmit_buf + info->xmit_head, buf, c);
+		info->xmit_head = ((info->xmit_head + c) & (DZ_XMIT_SIZE-1));
+		info->xmit_cnt += c;
+		restore_flags(flags);
 
-			c = MIN(count, MIN(DZ_XMIT_SIZE - info->xmit_cnt - 1,
-			                   DZ_XMIT_SIZE - info->xmit_head));
-			if (c <= 0) {
-				restore_flags (flags);
-				break;
-			}
-			memcpy(info->xmit_buf + info->xmit_head, buf, c);
-			info->xmit_head = ((info->xmit_head + c) &
-			                   (DZ_XMIT_SIZE-1));
-			info->xmit_cnt += c;
-			restore_flags(flags);
-
-			buf += c;
-			count -= c;
-			ret += c;
-		}
+		buf += c;
+		count -= c;
+		ret += c;
 	}
 
 	if (info->xmit_cnt) {
@@ -1255,7 +1222,7 @@ dz_serio_write (struct serio *serio, unsigned char one_byte)
 	unsigned long flags;
 
 	spin_lock_irqsave (&dz_serio_lock, flags);
-	dz_write (info->tty, 0, &one_byte, sizeof (one_byte));
+	dz_write (info->tty, &one_byte, sizeof (one_byte));
 	spin_unlock_irqrestore (&dz_serio_lock, flags);
 
 	return 0;

@@ -234,7 +234,7 @@ static void dz_close (struct tty_struct *, struct file *);
 static void dz_hangup (struct tty_struct *);
 static void show_serial_version (void);
 
-static int dz_write (struct tty_struct *, int, const unsigned char *, int);
+static int dz_write (struct tty_struct *, const unsigned char *, int);
 static int dz_write_room (struct tty_struct *);
 static int dz_chars_in_buffer (struct tty_struct *);
 static int startup (struct dz_serial *);
