@@ -68,8 +68,6 @@ o  When a driver (or other code) calls request_irq(), we allocate a data
    clears the stack down as far as the original saved PC and PSL and does
    an REI.
 
-Anyone playing around with this stuff really needs to read the Interrupts
-and Exceptions chapter in the VAX Architecture Reference Manual.
+Anyone playing around with this stuff really needs to read the Exceptions
+and Interrupts chapter in the VAX Architecture Reference Manual.
 
-
-   
