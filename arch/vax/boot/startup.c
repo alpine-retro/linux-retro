@@ -49,46 +49,52 @@ extern void enable_early_printk(void);
 
 void vax_start_kernel(void)
 {
-   /* set the number of 4k pages */
-   max_pfn = max_hwpfn/8;
-   
-   /* Protect us from interrupt stack overflows */
-   guard_int_stack();
+	/* Set the number of 4k pages */
+	max_pfn = max_hwpfn / 8;
 
-   mv->post_vm_init();
+	/* Protect us from interrupt stack overflows */
+	guard_int_stack();
+
+	if (mv->post_vm_init)
+		mv->post_vm_init();
 
 #ifdef CONFIG_EARLY_PRINTK
-   enable_early_printk();
+	enable_early_printk();
 #endif
 
-   printk(vax_linux_banner);
+	printk(vax_linux_banner);
 
-   #ifdef __SMP__
-   static int boot_cpu = 1;
-   /* "current" has been set up, we need to load it now */
-    if (!boot_cpu)
-           initialize_secondary();
-           boot_cpu = 0;
-   #endif
-     
-     /*
-      * Interrupts are still disabled. Do necessary setups, then
-      * enable them
-      */
+#ifdef __SMP__
+	{
+		static int boot_cpu = 1;
+		/* "current" has been set up, we need to load it now */
+		if (!boot_cpu)
+			initialize_secondary();
+		boot_cpu = 0;
+	}
+#endif
 
-   printk("RPB info:  l_pfncnt: %08x, .l_vmb_version: %08x .l_badpgs: %08x\n",
-                 boot_rpb.l_pfncnt, boot_rpb.l_vmb_version, boot_rpb.l_badpgs);
+	/*
+	 * Interrupts are still disabled. Do necessary setups, then
+	 * enable them.
+	 */
 
-   printk("Physical memory: %08x HW pagelets, %08lx pages  (%dKB)\n", 
-                  max_hwpfn, max_pfn, max_hwpfn/2);
+	printk("RPB info: .l_pfncnt=0x%08x, .l_vmb_version=0x%08x, "
+			".l_badpgs=0x%08x\n", boot_rpb.l_pfncnt,
+			boot_rpb.l_vmb_version, boot_rpb.l_badpgs);
 
-   printk("CPU type: %s, SID: %08x\n", mv->cpu_type_str(), vax_cpu.sid);
+	printk("Physical memory: 0x%08x HW pagelets, 0x%08lx pages (%dKB)\n",
+			max_hwpfn, max_pfn, max_hwpfn/2);
 
-   printk("VM: mapped physical from %x to %x, iomap from %lx\n", PAGE_OFFSET, PAGE_OFFSET+(max_hwpfn*512), IOMAP_START);
-   printk("VM: vmalloc from %lx to %lx\n", VMALLOC_START, VMALLOC_END);
-   printk("VM: ptemap from %lx to %lx for %d processes\n",TASKPTE_START, TASKPTE_END,TASK_MAXUPRC); 
-   printk("calling start_kernel...\n\n");
-   start_kernel();
+	printk("CPU type: %s, SID: 0x%08x\n", mv->cpu_type_str(), vax_cpu.sid);
 
+	printk("VM: mapped physical from 0x%x to 0x%x, iomap from %lx\n",
+			PAGE_OFFSET, PAGE_OFFSET + (max_hwpfn * 512),
+			IOMAP_START);
+	printk("VM: vmalloc from 0x%lx to 0x%lx\n", VMALLOC_START, VMALLOC_END);
+	printk("VM: ptemap from 0x%lx to 0x%lx for %d processes\n",
+			TASKPTE_START, TASKPTE_END, TASK_MAXUPRC);
+	printk("calling start_kernel...\n\n");
+	start_kernel();
 }
 
