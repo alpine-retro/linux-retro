@@ -158,11 +158,10 @@ define_bool CONFIG_VT n
 if [ "$CONFIG_VT" = "y" ]; then
   bool 'Support for console on virtual terminal' CONFIG_VT_CONSOLE
 fi
-tristate 'Standard/generic (dumb) serial support' CONFIG_SERIAL
+tristate 'Serial port support' CONFIG_SERIAL
 if [ "$CONFIG_SERIAL" = "y" ]; then
   bool 'DZ11 Serial Support' CONFIG_DZ
-  bool 'CPU register-based Serial Console Support' CONFIG_SERIAL_MTPR
-  bool 'KA640/650/655 Serial Console Support' CONFIG_SERIAL_KA650
+  bool 'CPU register-based Serial Console Support' CONFIG_SERIAL_IPR
   bool '   Support for console on serial port' CONFIG_SERIAL_CONSOLE
 fi
 bool 'Unix98 PTY support' CONFIG_UNIX98_PTYS
