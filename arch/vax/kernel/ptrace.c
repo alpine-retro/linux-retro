@@ -187,9 +187,9 @@ asmlinkage int sys_ptrace(long request, long pid, long addr, long data)
 		child->ptrace |= PT_PTRACED;
 
 		write_lock_irq(&tasklist_lock);
-		if (child->p_pptr != current) {
+		if (child->parent != current) {
 			REMOVE_LINKS(child);
-			child->p_pptr = current;
+			child->parent = current;
 			SET_LINKS(child);
 		}
 		write_unlock_irq(&tasklist_lock);
@@ -205,7 +205,7 @@ asmlinkage int sys_ptrace(long request, long pid, long addr, long data)
 		if (request != PTRACE_KILL)
 			goto out_tsk;
 	}
-	if (child->p_pptr != current)
+	if (child->parent != current)
 		goto out_tsk;
 	switch (request) {
 	case PTRACE_PEEKTEXT: /* read word at location addr. */ 
