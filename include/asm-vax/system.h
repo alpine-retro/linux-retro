@@ -51,7 +51,10 @@ extern void switch_to(struct task_struct*, struct task_struct*);
 #define wmb() mb()
 #define set_mb(var, value)    do { xchg(&var, value); } while (0)
 #define set_wmb(var, value)    do { var = value; wmb(); } while (0)
+
 #define smp_mb()        mb()
+#define smp_rmb()       rmb()
+#define smp_wmb()       wmb()
 
 #define getipl() __mfpr(PR_IPL)
 
