@@ -154,6 +154,14 @@ static inline int is_ka49(void) {
 #endif
 }
 
+static inline int is_vxt(void) {
+#ifdef CONFIG_CPU_VXT
+	return mv == &mv_vxt;
+#else
+	return 0;
+#endif
+}
+
 #endif /* !__ASSEMBLY__ */
 
 #endif /* __VAX_MV_H_ */
