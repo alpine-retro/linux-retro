@@ -7,6 +7,10 @@
 #
 .globl hexdump
 hexdump:
+# This is broken since the C code can clobber r0 to r5 and this
+# code has not been updated for this
+	halt
+
 # move offset to start dumping at into r4
 #	movl $0xffa800,r4
 #	movl ap,r4
