@@ -133,11 +133,6 @@ config VSBUS
 	bool "Support for VAXstation bus"
 	default n
 
-config VAX_4000HC
-	bool "Hardcode 4000/60 (temporary for now - DA)"
-	depends VSBUS
-	default n
-
 endmenu
 
 source "drivers/block/Kconfig"
