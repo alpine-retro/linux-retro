@@ -102,8 +102,6 @@ config SCSI_VAX_53C94
 
 endif
 
-endmenu
-
 source "fs/Kconfig"
 
 source "drivers/base/Kconfig"
