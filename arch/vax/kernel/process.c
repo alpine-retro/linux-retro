@@ -29,11 +29,11 @@
 
 void cpu_idle(void)
 {
-	/* endless idle loop with no priority at all */
+	/* Endless idle loop with no priority at all */
 
-	while(1) {
+	while (1) {
 		/* Although we are an idle CPU, we do not want to 
-		   get into the scheduler unnecessarily.  */
+		   get into the scheduler unnecessarily. */
 		if (need_resched()) {
 			schedule();
 		}
@@ -102,12 +102,12 @@ struct task_struct *__switch_to(struct task_struct* prev, struct task_struct* ne
    point the handler_PC field at this 'exception info'. */
 
 struct new_thread_stack {
-   struct pt_regs regs;
-   unsigned long saved_r0;          /* will be overwritten by regs->r0 */
-   unsigned long *excep_info_size;  /* must point to excep_info */
-   unsigned long excep_info;        /* must contain the value 1 */
-   unsigned long saved_pc;          /* will be overwritten by regs->pc */
-   struct psl_fields saved_psl;
+	struct pt_regs regs;
+	unsigned long saved_r0;		/* Will be overwritten by regs->r0 */
+	unsigned long *excep_info_size;	/* Must point to excep_info */
+	unsigned long excep_info;	/* Must contain the value 1 */
+	unsigned long saved_pc;		/* Will be overwritten by regs->pc */
+	struct psl_fields saved_psl;
 };
 
 /* Defined in entry.S */
@@ -117,50 +117,56 @@ int copy_thread(int unused1, unsigned long clone_flags, unsigned long usp,
 		unsigned long unused2,
 		struct task_struct *p, struct pt_regs *regs)
 {
-   struct new_thread_stack *child_stack;
-   struct pt_regs *child_regs;
-   void *stack_top;
-		      
-   stack_top = (unsigned char *)(p->thread_info) + THREAD_SIZE;
-   stack_top -= 4;
-   
-   child_stack = (struct new_thread_stack *)(stack_top) - 1;
+	struct new_thread_stack *child_stack;
+	struct pt_regs *child_regs;
+	void *stack_top;
+
+	stack_top = (unsigned char *)(p->thread_info) + THREAD_SIZE;
+	stack_top -= 4;
+
+	child_stack = (struct new_thread_stack *)(stack_top) - 1;
 
 #ifdef VAX_PROCESS_DEBUG   
-   printk("copy_thread: pid %d, task 0x%08lx, kstack_top %p, usp 0x%08lx, ksp %p\n", 
-   	p->pid, (unsigned long)p, stack_top, usp, child_stack); 
-#endif   
-   child_regs = &child_stack->regs;
+	printk("copy_thread: pid %d, task 0x%08lx, kstack_top %p, "
+			"usp 0x%08lx, ksp %p\n", p->pid, (unsigned long)p,
+			stack_top, usp, child_stack); 
+#endif
 
-   *child_regs = *regs;
-   child_regs->r0 = 0;   /* fork() returns 0 in child */
+	child_regs = &child_stack->regs;
 
-   child_stack->excep_info = 1;
-   child_stack->excep_info_size = &child_stack->excep_info;
-   child_stack->saved_psl = regs->psl;
+	*child_regs = *regs;
+	child_regs->r0 = 0;	/* fork() returns 0 in child */
 
-   p->thread.pcb.ksp = (unsigned long)child_stack;
-   p->thread.pcb.usp = usp;
-   p->thread.pcb.pc = (unsigned long)ret_from_fork;
-   p->thread.pcb.psl = __psl;
+	child_stack->excep_info = 1;
+	child_stack->excep_info_size = &child_stack->excep_info;
+	child_stack->saved_psl = regs->psl;
 
-   /* New thread must start with IPL 31 to prevent any interrupts
-      from occuring between the time it is first scheduled (in __switch_to
-      above) and when ret_from_fork calls schedule_tail().  If an 
-      interrupt comes in during this time, schedule() might get called
-      from do_irq_excep() before schedule_tail() has released the
-      runqueue lock (in finish_task_switch) */
-   p->thread.pcb.psl.ipl = 31;   
-   
-   /* We could speed this up by loading the register values into 
-      the PCB and start the new thread just before the REI in
-      entry.S, letting the regular context switching load the
-      registers from the PCB.  However, once signal and bottom-half
-      handling go into the ret_from_syscall path, then things might
-      change.  So I'll stick with this 'obviously correct' method
-      for now.  KPH 2000-10-30 */
+	p->thread.pcb.ksp = (unsigned long)child_stack;
+	p->thread.pcb.usp = usp;
+	p->thread.pcb.pc = (unsigned long)ret_from_fork;
+	p->thread.pcb.psl = __psl;
 
-   return 0;
+	/*
+	 * New thread must start with IPL 31 to prevent any interrupts
+	 * from occuring between the time it is first scheduled (in __switch_to
+	 * above) and when ret_from_fork calls schedule_tail().  If an
+	 * interrupt comes in during this time, schedule() might get called
+	 * from do_irq_excep() before schedule_tail() has released the
+	 * runqueue lock (in finish_task_switch)
+	 */
+	p->thread.pcb.psl.ipl = 31;
+
+	/*
+	 * We could speed this up by loading the register values into
+	 * the PCB and start the new thread just before the REI in
+	 * entry.S, letting the regular context switching load the
+	 * registers from the PCB.  However, once signal and bottom-half
+	 * handling go into the ret_from_syscall path, then things might
+	 * change.  So I'll stick with this 'obviously correct' method
+	 * for now.  KPH 2000-10-30
+	 */
+
+	return 0;
 }
 
 void flush_thread(void)
@@ -179,7 +185,6 @@ static ATTRIB_NORET void kernel_thread_exit(int exitcode)
 /*
  * Create a kernel thread
  */
-
 pid_t kernel_thread(int (*fn)(void *), void * arg, unsigned long flags)
 {
 	asm("	clrl -(%%sp)		\n
@@ -243,41 +248,41 @@ int sys_vfork(struct pt_regs *regs)
 int sys_execve(char *filename, char **argv, char **envp,
 	struct pt_regs *regs)
 {
-        int error;
-        char *tmpname;
+	int error;
+	char *tmpname;
 
-        tmpname = getname(filename);
-        error = PTR_ERR(tmpname);
-        if (IS_ERR(tmpname))
-                goto out;
-        error = do_execve(tmpname, argv, envp, regs);
-	if (error == 0) {
+	tmpname = getname(filename);
+	error = PTR_ERR(tmpname);
+	if (IS_ERR(tmpname))
+		goto out;
+
+	error = do_execve(tmpname, argv, envp, regs);
+	if (error == 0)
 		current->ptrace &= ~PT_DTRACE;
-	}
-        putname(tmpname);
+	putname(tmpname);
 out:
-        return error;
+	return error;
 }
 
 int dump_fpu(struct pt_regs *regs, elf_fpregset_t *fpu)
 {
-  /* no FPU support .. YET - D.A. 25 Feb 2001 */
-  return 0;
+	/* no FPU support .. YET - D.A. 25 Feb 2001 */
+	return 0;
 }
 
 void start_thread(struct pt_regs *regs, unsigned long new_pc, unsigned long new_sp)
 {
-  
 #ifdef VAX_PROCESS_DEBUG
-  printk("PID %d: starting thread %8lX %8lX %8lX\n", current->pid, new_pc, new_sp, regs->sp);
-#endif   
-  set_fs(USER_DS);
-  regs->pc = new_pc+2;
-  regs->sp = new_sp;
-  regs->ap = new_sp;
-  regs->fp = new_sp;
-  regs->psl.prevmode = PSL_MODE_USER;
-  regs->psl.accmode = PSL_MODE_USER;
-  /* write the sp into the user stack pointer register */
-  __mtpr(new_sp, PR_USP);
+	printk("PID %d: starting thread %8lX %8lX %8lX\n", current->pid, new_pc, new_sp, regs->sp);
+#endif
+	set_fs(USER_DS);
+	regs->pc = new_pc + 2;
+	regs->sp = new_sp;
+	regs->ap = new_sp;
+	regs->fp = new_sp;
+	regs->psl.prevmode = PSL_MODE_USER;
+	regs->psl.accmode = PSL_MODE_USER;
+	/* write the sp into the user stack pointer register */
+	__mtpr(new_sp, PR_USP);
 }
+
