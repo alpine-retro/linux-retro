@@ -1,6 +1,8 @@
 #ifndef __VAX_CACHEFLUSH_H 
 #define __VAX_CACHEFLUSH_H
 
+#include <linux/mm.h>
+
 /* 
  * cacheflush.h.  Definitions for cache structures/routines.
  * Copyright atp Jan 2001 
