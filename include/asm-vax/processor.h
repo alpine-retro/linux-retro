@@ -11,8 +11,6 @@
 
 
 #include <asm/pcb.h> 	/* process control block definition */
-#include <asm/page.h>
-#include <asm/vaxcpu.h> /* CPU type definitions */
 #include <asm/mm/task.h> /* task memory space defines */
 
 /*
