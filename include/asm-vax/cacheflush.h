@@ -17,6 +17,8 @@
 #define flush_cache_page(vma, vmaddr)		do { } while (0)
 #define flush_page_to_ram(page)			do { } while (0)
 #define flush_dcache_page(page)			do { } while (0)
+#define flush_cache_vmap(start, end)		do { } while (0)
+#define flush_cache_vunmap(start, end)		do { } while (0)
 
 /* Flushing the instruction cache is all-or-nothing on VAX. */
 #define flush_icache_range(start, end)			flush_icache()
@@ -33,6 +35,15 @@ static inline void flush_icache(void)
 		"	rei            \n"
 		"1:                      " : : );
 }
+
+
+#define copy_to_user_page(vma, page, vaddr, dst, src, len) \
+	do { memcpy(dst, src, len); \
+		flush_icache_user_range(vma, page, vaddr, len); \
+	} while (0)
+
+#define copy_from_user_page(vma, page, vaddr, dst, src, len) \
+	memcpy(dst, src, len)
 		
 
 #endif /* __VAX_MM_CACHE_H */
