@@ -5,4 +5,3 @@
 #include <asm-generic/sections.h>
 
 #endif /* __VAX_SECTIONS_H */
-
