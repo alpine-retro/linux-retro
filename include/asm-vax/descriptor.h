@@ -46,4 +46,4 @@ struct dsc_descriptor {
    void *pointer;
 };
 
-#endif _VAX_DESCRIPTOR_H
+#endif /* _VAX_DESCRIPTOR_H */
