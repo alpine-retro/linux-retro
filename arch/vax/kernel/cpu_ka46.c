@@ -150,6 +150,8 @@ struct machvec_match mvm_ka46 = {
 	.sidex_mask = 0x00000000,
 	.sidex_match = 0x00000000,
 };
+
+SET_VECTOR (mvm_ka46);
 #endif /* USE_NEW_VECTORS */
 
 static struct platform_device ka46_vsbus_device = {
