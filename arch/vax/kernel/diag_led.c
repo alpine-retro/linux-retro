@@ -19,7 +19,7 @@
 
 
 MODULE_AUTHOR ("Jan-Benedict Glaw <jbglaw@lug-owl.de>");
-MODULE_LICENSE ("GPL\0 100% pure GPL, with no tricks");
+MODULE_LICENSE ("GPL");
 MODULE_DESCRIPTION ("Hackish driver for VAXens diagnostic LEDs");
 
 static volatile uint16_t *diag;
