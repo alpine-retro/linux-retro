@@ -2,6 +2,8 @@
 # Makefile for the Linux/VAX kernel device drivers.
 #
 
-subdir-y :=	bus char net
+obj-y += bus/
+obj-y += char/
+obj-y += net/
 
 include $(TOPDIR)/Rules.make

@@ -2,8 +2,6 @@
 # Makefile for the Linux/VAX character device drivers.
 #
 
-O_TARGET := vaxchar.o
-
 obj-y :=
 obj-m :=
 obj-n :=

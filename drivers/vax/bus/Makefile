@@ -2,8 +2,6 @@
 # Makefile for the Linux/VAX bus device drivers.
 #
 
-O_TARGET := vaxbus.o
-
 obj-y :=
 obj-m :=
 obj-n :=
