@@ -10,4 +10,6 @@ all: head.o libboot.a
 L_TARGET := libboot.a
 obj-y   := startup.o lib.o hexdump.o mmstart.o cpu_sel.o
 
+EXTRA_TARGETS = head.o
+
 include $(TOPDIR)/Rules.make
