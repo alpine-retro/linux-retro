@@ -102,6 +102,11 @@ static inline void pte_free(struct page *pte_page)
 	__free_page(pte_page);
 }
 
+/* We don't need the generic TLB shootdown stuff yet.  Might need it for
+   SMP later */
+#define pmd_free_tlb(tlb, pmd)		pmd_free(pmd)
+#define pte_free_tlb(tlb, pte_page)	pte_free(pte_page)
+
 /* in arch/vax/mm/pgalloc.c */
 pgd_t *pgd_alloc(struct mm_struct *mm);
 void pgd_populate(struct mm_struct *mm, pgd_t *pgd, pmd_t *pmd);
