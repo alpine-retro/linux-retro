@@ -69,6 +69,7 @@ extern void __switch_to(struct task_struct*, struct task_struct*);
 #define rmb() mb()
 #define wmb() mb()
 #define read_barrier_depends() mb()
+#define smp_read_barrier_depends() mb()
 #define set_mb(var, value)	do { var = value; mb(); } while (0)
 #define set_wmb(var, value)	do { var = value; wmb(); } while (0)
 
