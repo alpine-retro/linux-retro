@@ -8,9 +8,10 @@
 
 #include <linux/kernel.h>
 
-/* any preparation needed before a context switch ? */
-#define prepare_to_switch()	do { } while(0)
-
+#define prepare_arch_schedule(prev)	do { } while(0)
+#define finish_arch_schedule(prev)	do { } while(0)
+#define prepare_arch_switch(rq)		do { } while(0)
+#define finish_arch_switch(rq)		spin_unlock_irq(&(rq)->lock)
 
 
 #include <asm/psl.h>
@@ -35,7 +36,7 @@
 
 struct task_struct;	/* one of the stranger aspects of C forward declarations.. */
 
-extern void switch_to(struct task_struct*, struct task_struct*);
+extern void switch_to(struct task_struct*, struct task_struct*, struct task_struct *);
 
 /* mb is the alpha instruction to cause serialisation of memory
    operations. According to a software note in section 5.5.4 of 
