@@ -92,6 +92,7 @@ extern int ka4x_prom_getchar(void);
 extern void dz11_putchar(int c);
 extern int dz11_getchar(void);
 extern void init_dz11_console(unsigned long dz11_phys_addr, unsigned int line);
+extern unsigned long dz_serial_console_init(unsigned long, unsigned long);
 
 /*
  * FIXME: These should be removed eventually after there's no more code
