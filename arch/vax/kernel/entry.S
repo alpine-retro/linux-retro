@@ -245,19 +245,31 @@ machine_check_handler:
  * know in advance how many longwords of exception info have been pushed.
  *
  * The interrupt stack at this point looks like this 
- *       SP:   longword count of exception info 
+         SP:   handler_PC (inside the irqvector)
+ *             longword count of exception info 
  *             exception longwords
  *                :
  *             PC
  *             PSL 
  */
-     pushr $0x3f	/* push all registers in case we can restart */ 
-     pushab 24(%sp)     /* address of stack slot which holds byte count */
-     calls $1, machine_check  /* in reboot.c */
-     popr   $0x3f       /* spring them off */
-     addl2  (%sp)+,%sp  /* get rid of the machine check frame */
+	addl2 $4, %sp		/* Discard the pointer into the irqvector */
+	tstl probe_resume_addr	/* Are we executing an iospace_probeX() call? */
+	bneq probing		/* Branch if yes */
+
+	pushr $0x3f		/* push all registers in case we can restart */ 
+	pushab 24(%sp)		/* address of stack slot which holds byte count */
+	calls $1, machine_check	/* in reboot.c */
+	popr   $0x3f		/* spring them off */
+	addl2  (%sp)+,%sp	/* get rid of the machine check frame */
 		
-     rei                /* dismiss */
+	rei			/* dismiss */
+
+probing:
+	addl2  (%sp)+,%sp	/* get rid of the machine check frame */
+	mtpr $0x0f, $PR_MCESR	/* clear the machine check error summary register,
+				   (taken from NetBSD) */
+	movl probe_resume_addr, (%sp)
+	rei			/* Return to the handler address */
 
 .data
 .globl sys_call_table

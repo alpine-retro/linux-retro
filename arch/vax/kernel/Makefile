@@ -8,7 +8,7 @@
 extra-y := vmlinux.lds.s
 
 obj-y   := ptrace.o process.o setup.o regdump.o interrupt.o entry.o time.o \
-		syscall.o signal.o semaphore.o vax_dev_init.o \
+		ioprobe.o syscall.o signal.o semaphore.o vax_dev_init.o \
 		init_task.o reboot.o cpu_generic.o clock.o \
 
 obj-$(CONFIG_CPU_KA42)	+= cpu_ka42.o
