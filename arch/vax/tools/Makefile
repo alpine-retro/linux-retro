@@ -1,6 +1,6 @@
 
 
-host-progs := mkbootblk setcmdline
+hostprogs-y := mkbootblk setcmdline
 extra-y := mkbootblk setcmdline showcmdline
 
 quiet_cmd_showcmdline = LN      $@ -> $<
