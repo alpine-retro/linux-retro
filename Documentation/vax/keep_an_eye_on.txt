@@ -30,3 +30,8 @@ revised later on.
   -	schedule_timeout(30*HZ/100);
   +	msleep(300);
 
+- Apr 5, 2005: __iomem markers
+  The result of ioremap() and pci_iomap() etc. shall be assigned to variables
+  like "void __iomem *ioaddr;".  This helps the "sparse" tool to find
+  pointer access errors.
+
