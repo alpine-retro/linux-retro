@@ -68,24 +68,21 @@ struct task_struct *__switch_to(struct task_struct* prev, struct task_struct* ne
 
         /* svpctx should deal with writing the stuff into *prev */
         
-	asm(	"\t"
-		"movpsl -(%%sp)\n\t"
-		"pushab 1f\n\t"
-		"mtpr %2, %3	/* Raise IPL to 31 */\n\t"
-		"svpctx		/* Causes switch to interrupt stack */\n\t"
-		"mtpr %0, %1	/* Load pcbb into PR_PCCB */\n\t"
-		"ldpctx		/* Loads registers and switches back to\n\t"
-		"		   kernel stack.  Also leaves PC/PSL of\n\t"
-		"		   new process on kernel stack for an\n\t"
-		"		   immediate REI */\n\t"
-		"rei\n"
-		"1:\n\t"
-		"ret		/* return now before anything munges R0 */\n"
-		: /* no outputs */
-		: "r"(pcbb), "g"(PR_PCBB),
-		"g"(31), "g"(PR_IPL)
-		/* no clobbers */
-	);
+	asm(
+	"	movpsl -(%%sp)						\n"
+	"	pushab 1f						\n"
+	"	mtpr %2, %3	# Raise IPL to 31			\n"
+	"	svpctx		# Causes switch to interrupt stack	\n"
+	"	mtpr %0, %1	# Load pcbb into PR_PCCB		\n"
+	"	ldpctx		# Loads registers and switches back to	\n"
+	"			# kernel stack. Also leaves PC/PSL of	\n"
+	"			# new process on kernel stack for an	\n"
+	"			# immediate REI				\n"
+	"	rei							\n"
+	"1:	ret		# return now before anything munges R0	\n"
+	: /* no outputs */
+	: "r"(pcbb), "g"(PR_PCBB), "g"(31), "g"(PR_IPL)
+	: /* no clobbers */);
 
 	/* Never get to here because of the RET instruction above */
 	return NULL;
@@ -188,21 +185,19 @@ static ATTRIB_NORET void kernel_thread_exit(int exitcode)
  */
 pid_t kernel_thread(int (*fn)(void *), void * arg, unsigned long flags)
 {
-	asm(	"\t"
-		"clrl -(%%sp)\n\t"
-		"movl %0, -(%%sp)\n\t"
-		"pushl $0x2\n\t"
-		"movl %%sp, %%ap\n\t"
-		"chmk %1\n\t"
-		"tstl %%r0\n\t"
-		"beql child\n\t"
-		"ret\n"
-		"child:\n"
-	     	: /* no outputs */
-		: "g"(flags|CLONE_VM),
-		  "g"(__NR_clone)
-		: "r0", "ap"
-	);
+	asm(
+	"	clrl -(%%sp)		\n"
+	"	movl %0, -(%%sp)	\n"
+	"	pushl $0x2		\n"
+	"	movl %%sp, %%ap		\n"
+	"	chmk %1			\n"
+	"	tstl %%r0		\n"
+	"	beql child		\n"
+	"	ret			\n"
+	"child:				\n"
+	: /* no outputs */
+	: "g"(flags | CLONE_VM), "g"(__NR_clone)
+	: "r0", "ap");
 
 	/* In child.  At this point SP points to the very top of
 	   our kernel stack, so we cannot pop anything off.  That
