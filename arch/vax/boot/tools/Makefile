@@ -1,9 +1,7 @@
 
 host-progs := mkbootblk setcmdline
 
-all: $(host-progs)
-
-showcmdline: setcmdline
+$(obj)/showcmdline: $(obj)/setcmdline
 	ln -f $< $@
 
 include $(TOPDIR)/Rules.make
