@@ -350,6 +350,7 @@ out_tsk:
 	put_task_struct(child);
 out:
 	unlock_kernel();
+
 	return res;
 }
 
@@ -359,12 +360,14 @@ asmlinkage void syscall_trace(void)
 		return;
 	if (!(current->ptrace & PT_PTRACED))
 		return;
+
 	current->exit_code = SIGTRAP;
 	current->state = TASK_STOPPED;
 	notify_parent(current, SIGCHLD);
 	schedule();
+
 	/*
-	 * this isn't the same as continuing with a signal, but it will do
+	 * This isn't the same as continuing with a signal, but it will do
 	 * for normal use.  strace only continues with a signal if the
 	 * stopping signal is not SIGTRAP.  -brl
 	 */
@@ -373,3 +376,4 @@ asmlinkage void syscall_trace(void)
 		current->exit_code = 0;
 	}
 }
+
