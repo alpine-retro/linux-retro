@@ -10,9 +10,6 @@
 
 #define prepare_arch_schedule(prev)	do { } while(0)
 #define finish_arch_schedule(prev)	do { } while(0)
-#define prepare_arch_switch(rq)		do { } while(0)
-#define finish_arch_switch(rq)		spin_unlock_irq(&(rq)->lock)
-
 
 #include <asm/psl.h>
 
@@ -36,7 +33,10 @@
 
 struct task_struct;	/* one of the stranger aspects of C forward declarations.. */
 
-extern void switch_to(struct task_struct*, struct task_struct*, struct task_struct *);
+/* This macro wrapper around switch_to() means that the compiler
+   doesn't need to push the unused 3rd argument on the stack */
+extern void __switch_to(struct task_struct*, struct task_struct*);
+#define switch_to(prev, next, last)	__switch_to((prev), (next))
 
 /* mb is the alpha instruction to cause serialisation of memory
    operations. According to a software note in section 5.5.4 of 
@@ -74,8 +74,11 @@ extern void switch_to(struct task_struct*, struct task_struct*, struct task_stru
         __r0;                                                   \
 })
 
-#define __cli()			setipl(31)
-
+#define local_irq_save(flags)           ((flags) = getipl())
+#define local_irq_save_off(flags)	((flags) = swpipl(31))
+#define local_irq_restore(flags)	setipl(flags)
+#define local_irq_disable()		setipl(31)
+ 
 /* If we're handling an interrupt (i.e. the IS bit is set in the
    PSL and we're on the interrupt stack), then we must not enable
    interrupts by dropping IPL all the way to 0.  If we do, and 
@@ -85,7 +88,7 @@ extern void switch_to(struct task_struct*, struct task_struct*, struct task_stru
 
    So, instead, we drop IPL to 1 if we're running on the interrupt
    stack, thus making sure that REI will be kept happy. */
-/* since 2.4.6, there is now a local_irq_enable -> __sti() in 
+/* since 2.4.6, there is now a local_irq_enable in 
  * the softirq/tasklet code - which is fine, except when we are 
  * interrupted servicing a device interrupt with IPL=0x14 (say).
  * in this case, if we set IPL to 1, we return to the higher IPL
@@ -94,7 +97,7 @@ extern void switch_to(struct task_struct*, struct task_struct*, struct task_stru
  */
 
 extern __inline__ void
-__sti(void)
+local_irq_enable(void)
 {
 	if (__psl.is) {
 	   if (__psl.prevmode != PSL_MODE_KERNEL) {
@@ -106,39 +109,8 @@ __sti(void)
 	}
 }
 
-#define __save_flags(flags)	((flags) = getipl())
-#define __save_and_cli(flags)	((flags) = swpipl(31))
-#define __restore_flags(flags)	setipl(flags)
-
-#define local_irq_save(flags)           __save_and_cli(flags)
-#define local_irq_restore(flags)        __restore_flags(flags)
-#define local_irq_disable()             __cli()
-#define local_irq_enable()              __sti()
- 
 #ifdef __SMP__
-
-extern int global_irq_holder;
-
-#define save_and_cli(flags)     (save_flags(flags), cli())
-
-extern void __global_cli(void);
-extern void __global_sti(void);
-extern unsigned long __global_save_flags(void);
-extern void __global_restore_flags(unsigned long flags);
-
-#define cli()                   __global_cli()
-#define sti()                   __global_sti()
-#define save_flags(flags)	((flags) = __global_save_flags())
-#define restore_flags(flags)    __global_restore_flags(flags)
-
-#else /* __SMP__ */
-
-#define cli()			__cli()
-#define sti()			__sti()
-#define save_flags(flags)	__save_flags(flags)
-#define save_and_cli(flags)	__save_and_cli(flags)
-#define restore_flags(flags)	__restore_flags(flags)
-
+#error SMP not supported
 #endif /* __SMP__ */
 
 #define nop() __asm__ __volatile__ ("nop")
