@@ -25,12 +25,11 @@
 #include <asm/page.h>
 #include <asm/mv.h>
 #include <asm/tlbflush.h>
+#include <asm/setup.h>
 
-#define COMMAND_LINE_SIZE 256  
 
 extern char *kernel_cmd_line; 	/* kernel command line from head.S */
-static char command_line[COMMAND_LINE_SIZE];
-char saved_command_line[COMMAND_LINE_SIZE];
+char command_line[COMMAND_LINE_SIZE];
 
 /* Defined in arch/vax/mm/init.c */
 extern void paging_init(void);
