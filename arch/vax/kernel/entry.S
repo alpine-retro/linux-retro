@@ -67,7 +67,7 @@ ENTRY(irqvec_handler)
 	extzv $22, $2, 4(%sp), -(%sp)	/* Extract PREVMODE field from saved
 					 * PSL and save on stack (because we
 					 * don't have any spare registers yet) */
-	cmpzv $24, $2, 8(%sp), (%sp)   /* Is PREVMODE == CURMODE? */
+	cmpzv $24, $2, 8(%sp), (%sp)	/* Is PREVMODE == CURMODE? */
 	beql same_mode
 	mfpr (%sp),(%sp)		/* HACK ALERT!  The processor modes are 0..3
 					 * for kernel..user mode.  The stack pointer
