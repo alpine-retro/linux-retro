@@ -15,6 +15,7 @@
 #include <asm/mv.h>
 #include <asm/simple_io.h>
 #include <asm/vaxcpu.h>
+#include <asm/clock.h>   /* for clock_init routines */
 
 void ka640_pre_vm_init(void);
 void ka640_post_vm_init(void);
@@ -44,7 +45,10 @@ struct ka640_machine_vector mv_ka640 = {
 	   
                 NULL,          /* init_devices */
 
-		ka640_cpu_type_str
+		ka640_cpu_type_str,
+	        generic_clock_init,
+	        NULL
+	     
 	},
 	0	/* System ID Extension from ROM */
 };

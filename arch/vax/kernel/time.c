@@ -8,6 +8,9 @@
  *  22-oct-2000: Erik Mouw
  *     Added some simple do_gettimeofday() and do_settimeofday()
  *     functions. Not tested due to lack of disk space.
+ * 
+ *  24 Apr 2002: atp. Finally got round to doing this properly. 
+ *               We now use the CMOS clock.
  *
  */
 
@@ -18,17 +21,35 @@
 #include <linux/kernel.h>
 #include <linux/sched.h>
 #include <linux/init.h>
+#include <linux/time.h>
 
 #include <asm/irq.h>
 #include <asm/mtpr.h>
 #include <asm/clock.h>
+#include <linux/mc146818rtc.h>
 
+spinlock_t rtc_lock = SPIN_LOCK_UNLOCKED;
+extern rwlock_t xtime_lock;
+/* last time the cmos clock got updated */
+static long last_rtc_update;
+
+/* protos */
+static int set_rtc_mmss(unsigned long nowtime);
 static void do_timer_interrupt(int vec_num, void *dev_id, struct pt_regs *regs);
+static unsigned long do_gettimeoffset(void);
+void time_init(void);
+void do_gettimeofday(struct timeval *tv);
+void do_settimeofday(struct timeval *tv);
+unsigned long get_cmos_time(void);
 
 void __init time_init(void)
 {
-	xtime.tv_usec = 0;
-	xtime.tv_sec = 0;
+        /* initialise the hardware clock */
+        mv->clock_init();
+
+        /* read cmos time */
+        xtime.tv_usec = 0;
+	xtime.tv_sec = get_cmos_time();
 
 	if (request_irq(0x30, do_timer_interrupt, 0, "timer", NULL)) {
 		printk("Panic: unable to register timer interrupt handler\n");
@@ -42,13 +63,91 @@ void __init time_init(void)
 		 PR_ICCS);
 }
 
-/* This is the interrupt service routine for the timer interrupt */
 
+/*
+ * In order to set the CMOS clock precisely, set_rtc_mmss has to be
+ * called 500 ms after the second nowtime has started, because when
+ * nowtime is written into the registers of the CMOS clock, it will
+ * jump to the next second precisely 500 ms later. Check the Motorola
+ * MC146818A or Dallas DS12887 data sheet for details.
+ *
+ * BUG: This routine does not handle hour overflow properly; it just
+ *      sets the minutes. Usually you'll only notice that after reboot!
+ */
+static int set_rtc_mmss(unsigned long nowtime)
+{
+	int retval = 0;
+	int real_seconds, real_minutes, cmos_minutes;
+	unsigned char save_control, save_freq_select;
+
+	/* gets recalled with irq locally disabled */
+	spin_lock(&rtc_lock);
+	save_control = CMOS_READ(RTC_CONTROL); /* tell the clock it's being set */
+	CMOS_WRITE((save_control|RTC_SET), RTC_CONTROL);
+
+	save_freq_select = CMOS_READ(RTC_FREQ_SELECT); /* stop and reset prescaler */
+	CMOS_WRITE((save_freq_select|RTC_DIV_RESET2), RTC_FREQ_SELECT);
+
+	cmos_minutes = CMOS_READ(RTC_MINUTES);
+	if (!(save_control & RTC_DM_BINARY) || RTC_ALWAYS_BCD)
+		BCD_TO_BIN(cmos_minutes);
+
+	/*
+	 * since we're only adjusting minutes and seconds,
+	 * don't interfere with hour overflow. This avoids
+	 * messing with unknown time zones but requires your
+	 * RTC not to be off by more than 15 minutes
+	 */
+	real_seconds = nowtime % 60;
+	real_minutes = nowtime / 60;
+	if (((abs(real_minutes - cmos_minutes) + 15)/30) & 1)
+		real_minutes += 30;		/* correct for half hour time zone */
+	real_minutes %= 60;
+
+	if (abs(real_minutes - cmos_minutes) < 30) {
+		if (!(save_control & RTC_DM_BINARY) || RTC_ALWAYS_BCD) {
+			BIN_TO_BCD(real_seconds);
+			BIN_TO_BCD(real_minutes);
+		}
+		CMOS_WRITE(real_seconds,RTC_SECONDS);
+		CMOS_WRITE(real_minutes,RTC_MINUTES);
+	} else {
+		printk(KERN_WARNING
+		       "set_rtc_mmss: can't update from %d to %d\n",
+		       cmos_minutes, real_minutes);
+		retval = -1;
+	}
+
+	/* The following flags have to be released exactly in this order,
+	 * otherwise the DS12887 (popular MC146818A clone with integrated
+	 * battery and quartz) will not reset the oscillator and will not
+	 * update precisely 500 ms later. You won't find this mentioned in
+	 * the Dallas Semiconductor data sheets, but who believes data
+	 * sheets anyway ...                           -- Markus Kuhn
+	 */
+	CMOS_WRITE(save_control, RTC_CONTROL);
+	CMOS_WRITE(save_freq_select, RTC_FREQ_SELECT);
+	spin_unlock(&rtc_lock);
+
+	return retval;
+}
+
+
+/* This is the interrupt service routine for the timer interrupt */
 static void do_timer_interrupt(int vec_num, void *dev_id, struct pt_regs *regs)
 {
 	unsigned int iccs;
 
-	iccs = __mfpr(PR_ICCS);
+	/*
+	 * Here we are in the timer irq handler. We just have irqs locally
+	 * disabled but we don't know if the timer_bh is running on the other
+	 * CPU. We need to avoid to SMP race with it. NOTE: we don' t need
+	 * the irq version of write_lock because as just said we have irq
+	 * locally disabled. -arca
+	 */
+	write_lock(&xtime_lock);
+
+        iccs = __mfpr(PR_ICCS);
 
 	if (iccs & ICCS_ERROR) {
 		printk("Clock overrun\n");
@@ -56,6 +155,21 @@ static void do_timer_interrupt(int vec_num, void *dev_id, struct pt_regs *regs)
 
 	do_timer(regs);
 
+	/*
+	 * If we have an externally synchronized Linux clock, then update
+	 * CMOS clock accordingly every ~11 minutes. Set_rtc_mmss() has to be
+	 * called as close as possible to 500 ms before the new second starts.
+	 */
+	if ((time_status & STA_UNSYNC) == 0 &&
+	    xtime.tv_sec > last_rtc_update + 660 &&
+	    xtime.tv_usec >= 500000 - ((unsigned) tick) / 2 &&
+	    xtime.tv_usec <= 500000 + ((unsigned) tick) / 2) {
+		if (set_rtc_mmss(xtime.tv_sec) == 0)
+			last_rtc_update = xtime.tv_sec;
+		else
+			last_rtc_update = xtime.tv_sec - 600; /* do it again in 60 s */
+	}
+   
 	/* The ARM says we should do this in the clock ISR.  It isn't
 	   actually required on the KA650, as the ICCS register is
 	   not fully implemented.  But I don't know about the other
@@ -66,12 +180,10 @@ static void do_timer_interrupt(int vec_num, void *dev_id, struct pt_regs *regs)
 		ICCS_TRANSFER |    /* Reload ICR from NICR */
 		ICCS_RUN,          /* ... and go again */
 		PR_ICCS);
-
+         
+	write_unlock(&xtime_lock);
+   
 }
-
-
-
-
 
 /* 
  * Function to compensate the time offset caused by calling this
@@ -83,9 +195,6 @@ static unsigned long do_gettimeoffset(void)
 	/* FIXME: do something useful over here */
 	return 0;
 }
-
-
-
 
 /*
  * do_gettimeofday() and do_settimeofday()
@@ -111,9 +220,6 @@ void do_gettimeofday(struct timeval *tv)
 		tv->tv_sec++;
 	}
 }
-
-
-
 
 void do_settimeofday(struct timeval *tv)
 {
@@ -142,3 +248,46 @@ void do_settimeofday(struct timeval *tv)
 
 	restore_flags(flags);
 }
+
+/* nicked from the i386 port, but we use the same chip, hee hee */
+unsigned long get_cmos_time(void)
+{
+	unsigned int year, mon, day, hour, min, sec;
+	int i;
+
+	spin_lock(&rtc_lock);
+	/* The Linux interpretation of the CMOS clock register contents:
+	 * When the Update-In-Progress (UIP) flag goes from 1 to 0, the
+	 * RTC registers show the second which has precisely just started.
+	 * Let's hope other operating systems interpret the RTC the same way.
+	 */
+	/* read RTC exactly on falling edge of update flag */
+	for (i = 0 ; i < 1000000 ; i++)	/* may take up to 1 second... */
+		if (CMOS_READ(RTC_FREQ_SELECT) & RTC_UIP)
+			break;
+	for (i = 0 ; i < 1000000 ; i++)	/* must try at least 2.228 ms */
+		if (!(CMOS_READ(RTC_FREQ_SELECT) & RTC_UIP))
+			break;
+	do { /* Isn't this overkill ? UIP above should guarantee consistency */
+		sec = CMOS_READ(RTC_SECONDS);
+		min = CMOS_READ(RTC_MINUTES);
+		hour = CMOS_READ(RTC_HOURS);
+		day = CMOS_READ(RTC_DAY_OF_MONTH);
+		mon = CMOS_READ(RTC_MONTH);
+		year = CMOS_READ(RTC_YEAR);
+	} while (sec != CMOS_READ(RTC_SECONDS));
+	if (!(CMOS_READ(RTC_CONTROL) & RTC_DM_BINARY) || RTC_ALWAYS_BCD)
+	  {
+	    BCD_TO_BIN(sec);
+	    BCD_TO_BIN(min);
+	    BCD_TO_BIN(hour);
+	    BCD_TO_BIN(day);
+	    BCD_TO_BIN(mon);
+	    BCD_TO_BIN(year);
+	  }
+	spin_unlock(&rtc_lock);
+	if ((year += 1900) < 1970)
+		year += 100;
+	return mktime(year, mon, day, hour, min, sec);
+}
+

@@ -35,6 +35,9 @@ extern unsigned char vsbus_probe_irq_report(void);
 
 
 
+#define VSA_CLOCK_BASE	 0x200b0000
 #define VSA_BASE_REGS 0x20080000
 #define VSA_KA55_BASE_REGS 0x25c00000
+
+
 #endif

@@ -26,6 +26,8 @@
 #include <asm/mm/tlb.h>
 #include <asm/ka43.h>
 
+#include <asm/clock.h>   /* for clock_init routines */
+ 
 void ka43_pre_vm_init(void);
 void ka43_post_vm_init(void);
 void ka43_cache_disable(volatile unsigned int *creg_addr);
@@ -72,7 +74,10 @@ struct ka43_machine_vector mv_ka43 = {
 	   
 		ka43_init_devices,
 
-		ka43_cpu_type_str
+		ka43_cpu_type_str,
+	        ka4x_clock_init,   /* dallas rtc init */
+	        NULL                  /* clock base */
+	     
 	},
 	0	/* System ID Extension from ROM */
 };

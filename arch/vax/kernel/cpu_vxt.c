@@ -12,6 +12,7 @@
 #include <asm/mv.h>
 #include <asm/simple_io.h>
 #include <asm/vaxcpu.h>
+#include <asm/clock.h>   /* for clock_init routines */
 
 void vxt_pre_vm_init(void);
 void vxt_post_vm_init(void);
@@ -43,7 +44,9 @@ struct vxt_machine_vector mv_vxt = {
 	   
         NULL,          /* init_devices */
 
-	vxt_cpu_type_str
+	vxt_cpu_type_str,
+	generic_clock_init,
+	NULL
 	}
 };
 

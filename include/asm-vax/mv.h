@@ -36,6 +36,9 @@ struct vax_mv {
 	void (*init_devices)(void);   /* Optional */
 
 	const char * (*cpu_type_str)(void);
+        /* clock routines */
+        void (*clock_init)(void);     /* called by time_init() to set up RTC */
+        unsigned int *clock_base;     /* address of clock page for vsbus RTC */
 };
 
 #endif /* !__ASSEMBLY__ */

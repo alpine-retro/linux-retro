@@ -18,6 +18,8 @@
 #include <asm/vaxcpu.h>
 #include <asm/vsa.h>
 
+#include <asm/clock.h>   /* for clock_init routines */
+ 
 void ka55_pre_vm_init(void);
 void ka55_post_vm_init(void);
 void ka55_prom_putchar(int);
@@ -50,7 +52,9 @@ struct ka55_machine_vector mv_ka55 = {
 		NULL,          /* mcheck - machine check */
 		ka55_init_devices,          /* init_devices */
 	   
-		ka55_cpu_type_str
+		ka55_cpu_type_str,
+	        generic_clock_init,
+	        NULL,
 	},
 	0	/* System ID Extension from ROM */
 };

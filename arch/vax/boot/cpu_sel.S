@@ -98,6 +98,9 @@ cvax_q22:
     cmpl $CVAX_Q22_SUBTYPE_KA650, r0
     beql cvax_q22_ka650
 
+    cmpl $CVAX_Q22_SUBTYPE_KA655, r0
+    beql cvax_q22_ka655
+
 # Type E/P/L 20040004 at console to get SIDEX value and report to 
 # linux-vax@mithra.physics.montana.edu
 .globl unsupported_cvax_q22
@@ -112,6 +115,11 @@ cvax_q22_ka640:
 cvax_q22_ka650:
     moval mv_ka650, mv
     rsb
+
+cvax_q22_ka655:
+    moval mv_ka650, mv
+    rsb
+
 
 cvax_vs3100:
 # I don't know how to interpret the SIDEX for this case, so let's just

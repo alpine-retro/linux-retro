@@ -17,7 +17,8 @@
 #include <asm/mv.h>
 #include <asm/vaxcpu.h>
 #include <asm/vsa.h>
-
+#include <asm/clock.h>   /* for clock_init routines */
+ 
 void ka42_init_devices(void);
 void ka42_pre_vm_init(void);
 void ka42_post_vm_init(void);
@@ -48,7 +49,9 @@ struct ka42_machine_vector mv_ka42 = {
 
                 ka42_init_devices,          /* init_devices */
 
-		ka42_cpu_type_str
+		ka42_cpu_type_str,
+                ka4x_clock_init,   /* dallas rtc init */
+                NULL                  /* clock base */
 	},
 	0	/* System ID Extension from ROM */
 };

@@ -19,6 +19,8 @@
 #include <asm/vsa.h>
 #include <asm/ka46.h>
 
+#include <asm/clock.h>   /* for clock_init routines */
+ 
 void ka46_pre_vm_init(void);
 void ka46_post_vm_init(void);
 void ka46_cache_disable(void);
@@ -53,8 +55,9 @@ struct ka46_machine_vector mv_ka46 = {
 		NULL,          /* mcheck - machine check */
 	   
 		ka46_init_devices,          /* init_devices */
-
-		ka46_cpu_type_str
+		ka46_cpu_type_str,
+                ka4x_clock_init,   /* dallas rtc init */
+                NULL                  /* clock base */
 	},
 	0	/* System ID Extension from ROM */
 };

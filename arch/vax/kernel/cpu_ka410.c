@@ -14,6 +14,8 @@
 #include <asm/mtpr.h>
 #include <asm/mv.h>
 #include <asm/vaxcpu.h>
+#include <asm/clock.h>   /* for clock_init routines */
+
 
 void ka410_pre_vm_init(void);
 void ka410_post_vm_init(void);
@@ -43,7 +45,9 @@ struct ka410_machine_vector mv_ka410 = {
 
                 NULL,          /* init_devices */
 
-		ka410_cpu_type_str
+		ka410_cpu_type_str,
+                ka4x_clock_init,   /* dallas rtc init */
+                NULL                  /* clock base */
 	}
 };
 

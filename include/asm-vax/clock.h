@@ -18,5 +18,8 @@
 #define ICCS_INTENABLE   (0x00000010)   /* enable clock interrupts */
 #define ICCS_RUN         (0x00000001)   /* enable counter */
 
+/* prototypes for clock handling functions in arch/vax/clock.c */
+void generic_clock_init(void);
+void ka4x_clock_init(void);
 
 #endif /* _VAX_CLOCK_H_ */

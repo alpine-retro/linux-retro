@@ -15,7 +15,8 @@
 #include <asm/mv.h>
 #include <asm/simple_io.h>
 #include <asm/vaxcpu.h>
-
+#include <asm/clock.h>   /* for clock_init routines */
+ 
 void ka630_pre_vm_init(void);
 void ka630_post_vm_init(void);
 const char *ka630_cpu_type_str(void);
@@ -43,7 +44,9 @@ struct ka630_machine_vector mv_ka630 = {
 	   
                 NULL,          /* init_devices */
 
-		ka630_cpu_type_str
+		ka630_cpu_type_str,
+	        generic_clock_init,
+	        NULL
 	}
 };
 
