@@ -210,6 +210,16 @@ void vsbus_add_fixed_device(struct device *parent, char *name,
 
 /* These functions support the VSBUS bus type for the driver model */
 
+static int vsbus_drv_remove(struct device *dev)
+{
+	struct vsbus_device *vsbus_dev = VSBUS_DEV(dev);
+	struct vsbus_driver *vsbus_drv = VSBUS_DRV(dev->driver);
+
+	vsbus_drv->remove(vsbus_dev);
+
+	return 0;
+}
+
 int vsbus_register_device(struct vsbus_device *vsbus_dev)
 {
 	return device_register(&vsbus_dev->dev);
@@ -218,9 +228,11 @@ int vsbus_register_device(struct vsbus_device *vsbus_dev)
 int vsbus_register_driver(struct vsbus_driver *drv)
 {
 	drv->drv.bus = &vsbus_bus_type;
+	drv->drv.remove = vsbus_drv_remove;
 
 	return driver_register(&drv->drv);
 }
+
 
 void vsbus_unregister_driver(struct vsbus_driver *drv)
 {

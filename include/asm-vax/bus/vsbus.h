@@ -41,6 +41,7 @@ struct vsbus_device {
 
 struct vsbus_driver {
 	int			(*probe)(struct vsbus_device *vsbus_dev);
+	void			(*remove)(struct vsbus_device *vsbus_dev);
 	struct device_driver	drv;
 };
 
