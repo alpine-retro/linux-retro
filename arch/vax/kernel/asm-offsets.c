@@ -39,5 +39,6 @@ void foo (void)
 	DEFINE (PAGE_OFFSET,		PAGE_OFFSET);
 	BLANK ();
 	DEFINE (RPB_SIZE,		sizeof (struct rpb_struct));
+	DEFINE (RPB_PFNCNT_OFFSET,	offsetof (struct rpb_struct, l_pfncnt));
 }
 
