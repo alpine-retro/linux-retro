@@ -108,4 +108,4 @@ extern inline unsigned long get_wchan(struct task_struct *p)
 #define cpu_relax()      do { } while (0)  
 
 
-#endif _VAX_PROCESSOR_H
+#endif /* _VAX_PROCESSOR_H */

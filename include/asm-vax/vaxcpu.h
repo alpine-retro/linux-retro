@@ -276,4 +276,4 @@ struct uvax2_mcheck_info {
 
 #define NVAX_SIDEX_ADDR 0x20040004
 
-#endif _VAX_CPU_H
+#endif /* _VAX_CPU_H */

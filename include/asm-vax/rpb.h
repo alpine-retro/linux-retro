@@ -78,4 +78,5 @@ struct rpb_struct {
 
 extern struct rpb_struct boot_rpb;     
    
-#endif _VAX_RPB_H   
+#endif /* _VAX_RPB_H */
+
