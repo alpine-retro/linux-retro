@@ -44,6 +44,10 @@ void __boot boot_printint(unsigned int x)
 {
 	int i;
 	int d;
+
+	boot_putchar('0');
+	boot_putchar('x');
+
 	for (i = 28; i>= 0; i -= 4) {
 		d = (x >> i) & 0x0f;
 		if (d > 9) {
