@@ -38,6 +38,24 @@ struct task_struct;	/* one of the stranger aspects of C forward declarations.. *
 extern void __switch_to(struct task_struct*, struct task_struct*);
 #define switch_to(prev, next, last)	__switch_to((prev), (next))
 
+/*
+ * Atomic compare and exchange.  Compare OLD with MEM, if identical,
+ * store NEW in MEM.  Return the initial value in MEM.  Success is
+ * indicated by comparing RETURN with OLD.
+ */
+
+#define cmpxchg(ptr, old, new) ({ \
+	unsigned long flags;		\
+	__typeof__(*(ptr)) cur;		\
+	local_irq_save(flags);		\
+	cur = *(ptr);			\
+	if (cur == (old)) {		\
+		*(ptr) = (new);		\
+	}				\
+	local_irq_restore(flags);	\
+	cur;				\
+})
+
 /* mb is the alpha instruction to cause serialisation of memory
    operations. According to a software note in section 5.5.4 of 
    part I of the alpha arch handbook (p/no ey-l520e-dp) we dont
