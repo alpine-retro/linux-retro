@@ -23,6 +23,7 @@
 #include <linux/interrupt.h>
 #include <linux/init.h>
 #include <linux/time.h>
+#include <linux/bcd.h>
 
 #include <asm/irq.h>
 #include <asm/mtpr.h>
