@@ -18,4 +18,4 @@ include $(TOPDIR)/Rules.make
 # in arch/$(ARCH)/Makefile
 archhelp:
 	@echo  '* mopboot       - MOP-bootable image'
-	@echo  '* diskboot      - disk-bootable image'
+	@echo  '  diskboot      - disk-bootable image'
