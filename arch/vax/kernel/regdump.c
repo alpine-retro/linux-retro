@@ -137,7 +137,12 @@ void show_trace_task(struct task_struct * tsk)
         return;
 }
 
-void dump_stack(unsigned int frames)
+void dump_stack(void)
+{
+	vax_dump_stack(0);
+}
+
+void vax_dump_stack(unsigned int frames)
 {
 	unsigned int reg_count;
 	unsigned int save_mask;

@@ -67,7 +67,7 @@ extern void hex_dump(void *, unsigned int);
 extern void show_regs(struct pt_regs *);
 extern void show_cpu_regs(void);
 extern void dump_cur_regs(unsigned int frames);
-extern void dump_stack(unsigned int frames);
+extern void vax_dump_stack(unsigned int frames);
 
 #define DUMP_STACK_CURRENT 0
 #define DUMP_STACK_CALLER 1

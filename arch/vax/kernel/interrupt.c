@@ -406,7 +406,7 @@ int unhandled_exception(unsigned char *retaddr)
 			vec_num, vec_num*4);
 
 	printk("\nStack dump:\n");
-	dump_stack(DUMP_STACK_CALLER);
+	vax_dump_stack(DUMP_STACK_CALLER);
 
 	dump_cur_regs(DUMP_REGS_CALLER);
 	show_cpu_regs();
