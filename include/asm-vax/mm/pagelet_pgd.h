@@ -54,7 +54,7 @@ extern void pgd_clear(pgd_t * pgdp);
 /* to set the page-dir (p0br/p0lr) (p1br/p1lr) see arch/vax/mm/pgtable.c */
 extern void set_page_dir(struct task_struct *task, pgd_t *pgdir);
 #define SET_PAGE_DIR( tsk, pgdir) \
-	set_page_dir( tsk, pgdir)
+	set_page_dir( (tsk), (pgdir))
 
 
 
@@ -68,12 +68,12 @@ extern void set_page_dir(struct task_struct *task, pgd_t *pgdir);
  * this macro returns the index of the entry in the pgd page which would
  * control the given virtual address
  */
-#define pgd_index(address)     ((address >> PGDIR_SHIFT) & (PTRS_PER_PGD-1))
+#define pgd_index(address)     (((address) >> PGDIR_SHIFT) & (PTRS_PER_PGD-1))
 
 /*
  * a shortcut which implies the use of the kernel's pgd, instead
  * of a process's
  */
-#define pgd_offset_k(address) pgd_offset(&init_mm, address)
+#define pgd_offset_k(address) pgd_offset(&init_mm, (address))
 
 #endif
