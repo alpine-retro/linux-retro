@@ -63,7 +63,7 @@ extern struct vax_mv mv_ka650;
 extern struct vax_mv mv_ka660;
 extern struct vax_mv mv_vxt;
 
-#undef USE_NEW_VECTORS
+#define USE_NEW_VECTORS
 #ifdef USE_NEW_VECTORS
 /*
  * This defines a match for a machine vector and a macro to place 
