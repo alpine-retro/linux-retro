@@ -16,6 +16,7 @@
 #include <asm/mtpr.h>
 #include <asm/mv.h>
 #include <asm/vaxcpu.h>
+#include <asm/system.h>
 #include <asm/clock.h>		/* For clock_init routines */
 
 static void vxt_pre_vm_init(void)
@@ -25,10 +26,14 @@ static void vxt_pre_vm_init(void)
 
 static void vxt_post_vm_init(void)
 {
+#if 0
 #ifdef CONFIG_DZ
 	init_dz11_console(0x200A0000, 3);
 	dz_serial_console_init();
 #endif
+#endif
+	init_vxt2694_console (0x200a0000);
+	//register_console (&vax_console);
 }
 
 static const char *vxt_cpu_type_str(void)
@@ -41,8 +46,10 @@ struct vax_mv mv_vxt = {
 	.post_vm_init = vxt_post_vm_init,
 	.pre_vm_putchar = ka4x_prom_putchar,
 	.pre_vm_getchar = ka4x_prom_getchar,
-	.post_vm_putchar = dz11_putchar,
-	.post_vm_getchar = dz11_getchar,
+	//.post_vm_putchar = dz11_putchar,
+	.post_vm_putchar = vxt2694_putchar,
+	//.post_vm_getchar = dz11_getchar,
+	.post_vm_getchar = vxt2694_putchar,
 	.cpu_type_str = vxt_cpu_type_str,
 	.clock_init = generic_clock_init,
 };
