@@ -45,7 +45,7 @@ struct vax_mv mv_ka42 = {
 	ka42_cpu_type_str,
 	ka4x_clock_init,   /* dallas rtc init */
 	NULL,                  /* clock base */
-	.sidex = -1,
+	.sidex = 0,
 };
 
 extern unsigned long dz_serial_console_init(unsigned long, unsigned long);

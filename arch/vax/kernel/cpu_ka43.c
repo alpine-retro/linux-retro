@@ -73,7 +73,7 @@ struct vax_mv mv_ka43 = {
 	        ka4x_clock_init,   /* dallas rtc init */
 	        NULL,                  /* clock base */
 	     
-	.sidex = -1,
+	.sidex = 0,
 };
 
 char *ka43_mctype[MC43_MAX+1] = {

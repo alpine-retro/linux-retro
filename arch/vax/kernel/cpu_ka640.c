@@ -41,7 +41,7 @@ struct vax_mv mv_ka640 = {
 		ka640_cpu_type_str,
 	        generic_clock_init,
 	        NULL,
-		.sidex = -1,
+		.sidex = 0,
 };
 
 unsigned int *ka640_cacr = (unsigned int *)0x20084000;

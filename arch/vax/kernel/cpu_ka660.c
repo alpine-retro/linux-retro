@@ -43,7 +43,7 @@ struct vax_mv mv_ka660 = {
 	ka660_cpu_type_str,
 	generic_clock_init,
 	NULL,
-	.sidex = -1,
+	.sidex = 0,
 };
 
 

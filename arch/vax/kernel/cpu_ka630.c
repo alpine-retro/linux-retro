@@ -41,7 +41,7 @@ struct vax_mv mv_ka630 = {
 		ka630_cpu_type_str,
 	        generic_clock_init,
 	        NULL,
-	.sidex = -1,
+	.sidex = 0,
 };
 
 void ka630_pre_vm_init(void)

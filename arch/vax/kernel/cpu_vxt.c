@@ -45,7 +45,7 @@ struct vax_mv mv_vxt = {
 	vxt_cpu_type_str,
 	generic_clock_init,
 	NULL,
-	.sidex = -1,
+	.sidex = 0,
 };
 
 extern unsigned long dz_serial_console_init(unsigned long, unsigned long);

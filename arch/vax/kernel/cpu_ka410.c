@@ -32,7 +32,7 @@ struct vax_mv mv_ka410 = {
 	.post_vm_getchar = dz11_getchar,
 	.cpu_type_str = ka410_cpu_type_str,
 	.clock_init = ka4x_clock_init,
-	.sidex = -1,
+	.sidex = 0,
 };
 
 void ka410_pre_vm_init(void)

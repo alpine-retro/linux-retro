@@ -52,7 +52,7 @@ struct vax_mv mv_ka46 = {
 		ka46_cpu_type_str,
                 ka4x_clock_init,   /* dallas rtc init */
                 NULL,                  /* clock base */
-		.sidex = -1,
+		.sidex = 0,
 };
 
 /* Defined over in drivers/char/dz.c */

@@ -49,7 +49,7 @@ struct vax_mv mv_ka55 = {
 		ka55_cpu_type_str,
 	        generic_clock_init,
 	        NULL,
-	.sidex = -1,	/* System ID Extension from ROM */
+	.sidex = 0,	/* System ID Extension from ROM */
 };
 
 /* Defined over in drivers/char/dz.c */
