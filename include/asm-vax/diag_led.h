@@ -20,6 +20,7 @@
 
 #define DIAG_LED_KA46_BASE	0x20080010
 #define DIAG_LED_KA42_BASE	0x20080010
+#define DIAG_LED_KA48_BASE	0x20080010
 
 extern int		diag_led_set_state (unsigned char state);
 extern unsigned char	diag_led_get_state (void);

@@ -44,6 +44,10 @@ diag_led_get_base (void)
 		inverted = 1;
 		return DIAG_LED_KA42_BASE;
 	}
+	if (is_ka48 ()) {
+		inverted = 1;
+		return DIAG_LED_KA48_BASE;
+	}
 
 	printk (KERN_ERR "No base address known for your machine yet!\n");
 	return 0;
