@@ -56,6 +56,8 @@ void __init time_init(void)
         /* read cmos time */
         xtime.tv_nsec = 0;
 	xtime.tv_sec = get_cmos_time();
+	wall_to_monotonic.tv_sec = -xtime.tv_sec;
+	wall_to_monotonic.tv_nsec = -xtime.tv_nsec;
 
 	if (request_irq(0x30, do_timer_interrupt, 0, "timer", NULL)) {
 		printk("Panic: unable to register timer interrupt handler\n");
