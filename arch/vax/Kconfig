@@ -29,10 +29,6 @@ config RWSEM_XCHGADD_ALGORITHM
 	bool
 	default n
 
-config BINFMT_ELF
-	bool
-	default y
-
 config ELF_KERNEL
 	bool
 	default y
@@ -46,6 +42,8 @@ config PREEMPT
 	default n
 
 source "init/Kconfig"
+
+source "fs/Kconfig.binfmt"
 
 menu "VAX Bus support"
 
@@ -113,6 +111,8 @@ endif
 endmenu
 
 source "fs/Kconfig"
+
+source "drivers/base/Kconfig"
 
 menu "VAX character devices"
 
