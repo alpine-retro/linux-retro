@@ -44,37 +44,39 @@ struct vaxcpu vax_cpu;
  */
 static int show_cpuinfo(struct seq_file *m, void *v)
 {
-   seq_printf(m,  "cpu\t\t\t: VAX\n"
-		          "cpu type\t\t: %s\n"
-		      	  "cpu sidex\t\t: %d\n"
-		 	  "page size\t\t: %ld\n"
-		 	  "BogoMIPS\t\t: %lu.%02lu\n",
-		 	  (char *)mv->cpu_type_str(),
-		 	/* mv->sidex */
-		          0x0,
-		 	  PAGE_SIZE,
-		 	  loops_per_jiffy / (500000/HZ),
-		 	  (loops_per_jiffy / (5000/HZ)) % 100);
-   return 0;
+	seq_printf(m, "cpu\t\t\t: VAX\n"
+			"cpu type\t\t: %s\n"
+			"cpu sidex\t\t: %d\n"
+			"page size\t\t: %ld\n"
+			"BogoMIPS\t\t: %lu.%02lu\n",
+			(char *)mv->cpu_type_str(),
+			mv->sidex,
+			PAGE_SIZE,
+			loops_per_jiffy / (500000/HZ),
+			(loops_per_jiffy / (5000/HZ)) % 100);
+	return 0;
 }
 
 static void *c_start(struct seq_file *m, loff_t *pos)
 {
     return (void*)(*pos == 0);    
 }
+
 static void *c_next(struct seq_file *m, void *v, loff_t *pos)
 {
 	++*pos;
 	return c_start(m, pos);
 }
+
 static void c_stop(struct seq_file *m, void *v)
 {
 }
+
 struct seq_operations cpuinfo_op = {
-	start:	c_start,
-	next:	c_next,
-	stop:	c_stop,
-	show:	show_cpuinfo,
+	.start = c_start,
+	.next = c_next,
+	.stop = c_stop,
+	.show = show_cpuinfo,
 };
 
 void __init setup_arch(char **cmdline_p)
