@@ -19,6 +19,8 @@
 
 static unsigned int *cqbic_mapregbase;
 
+static DECLARE_BITMAP(qbus_vector_bitmap, QBUS_NUM_VECTORS);
+
 /* Given a (start, len), how many pagelets does this span? */
 
 static unsigned int num_pagelets(void *start, unsigned int len)
@@ -134,19 +136,57 @@ void qbus_dumpmap(void)
 }
 		
 
+/* Traditionally, QBUS interrupt vectors are multiples of 4.
+   The CQBIC maps QBUS interrupts to the second page of the SCB 
+   (each page of the SCB contains 128 vectors, hence the '+ 128'). */
+
 int qbus_vector_to_irq(unsigned int vector)
 {
 	return (vector / 4) + 128;
 }
 
-
-int qbus_request_irq(unsigned int irq,
+int qbus_request_irq(unsigned int vector,
         irqreturn_t (*handler)(int, void *, struct pt_regs *),
         unsigned long irqflags,
         const char * devname,
         void *dev_id)
 {
-	return request_irq(irq / 4 + 128, handler, irqflags, devname, dev_id);
+	return request_irq(qbus_vector_to_irq(vector), handler, irqflags, devname, dev_id);
+}
+
+/* Mark a specific QBUS vector as unavailable for dynamic allocation.
+   Returns 0 if was previously available, 1 if previously reserved */
+
+unsigned int qbus_reserve_vector (unsigned int vector)
+{
+	return test_and_set_bit(vector / 4, qbus_vector_bitmap);
+}
+
+/* Locate an available interrupt vector and mark it reserved.  Return 0 
+   if none available.  */
+
+unsigned int qbus_alloc_vector(void)
+{
+	unsigned int vector;
+
+	do {
+		vector = 4 * find_first_zero_bit(qbus_vector_bitmap, QBUS_NUM_VECTORS);
+		if (!vector) {
+			return 0;
+		}
+	} while (qbus_reserve_vector(vector));
+
+	return vector;
+}
+
+/* Mark a QBUS interrupt vector as available */
+
+void qbus_free_vector(unsigned int vector)
+{
+	vector = vector / 4;
+	if (vector) {
+		clear_bit(vector, qbus_vector_bitmap);
+	}
 }
 
 void *qbus_ioremap(unsigned int bus_addr, unsigned int size)
@@ -200,6 +240,9 @@ static int __init qbus_cqbic_init(void)
 {
 	int i;
 	void *cqbic_iospace;
+
+	/* Mark vector 0 as reserved */
+	set_bit(0, qbus_vector_bitmap);
 
 	cqbic_mapregbase = (unsigned int *)ioremap(CQBIC_MAPREGPHYS, 
 				CQBIC_NUMMAPREGS * sizeof(unsigned int));
