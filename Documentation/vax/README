@@ -20,7 +20,7 @@ All the sources are in CVS on SourceForge.  For the initial
 check-out of the sources, you can save some typing by defining
 CVSROOT as follows:
 
-    export CVSROOT=:pserver:anonymous@cvs.linux-vax.sf.net:/cvsroot/linux-vax
+    export CVSROOT=:pserver:anonymous@cvs.sf.net:/cvsroot/linux-vax
 
 You won't need this definition after the initial checkout.  When you
 run a CVS command inside a checked-out tree, CVS gets the info from
