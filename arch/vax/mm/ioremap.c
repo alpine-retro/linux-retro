@@ -45,10 +45,7 @@
 
 */
 
-#include <asm/io.h>
-#include <asm/page.h>
-#include <asm/pgtable.h>
-#include <asm/pgalloc.h>
+#include <linux/mm.h>
 #include <asm/tlbflush.h>
 
 /* Defined in head.S */
