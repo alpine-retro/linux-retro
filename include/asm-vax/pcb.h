@@ -3,9 +3,12 @@
 
 #include <asm/psl.h>
 
-/* process control block structure */
-/* Copyright atp 1998. For Linux/Vax. */
-/*  reference: VAX Hardware Manual pg 260 */
+/*
+ * Process Control Block structure
+ *
+ * Reference: VAX Architecture Reference Manual, pg 260
+ * Copyright atp 1998. For Linux/Vax.
+ */
 
 struct vax_pcb {
 	unsigned long int ksp;
