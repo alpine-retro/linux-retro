@@ -37,7 +37,7 @@ libs-y += arch/vax/lib/
 
 TOOLSDIR := $(TOPDIR)/arch/vax/boot/tools
 MKBOOTBLK := $(TOOLSDIR)/mkbootblk
-DEFAULT_CMDLINE := "root=/dev/nfs nfsroot=/home/disk_vax/vaxroot ip=bootp rw debug"
+DEFAULT_CMDLINE := root=/dev/nfs nfsroot=/home/disk_vax/vaxroot ip=bootp rw debug
 SETCMDLINE := $(TOOLSDIR)/setcmdline
 SHOWCMDLINE := $(TOOLSDIR)/showcmdline
 
@@ -72,7 +72,7 @@ vmlinux.bin: vmlinux
 vmlinux.SYS: vmlinux.bin TOOLS
 	dd if=/dev/zero bs=512 count=1 of=$@ 2>/dev/null
 	cat $< >> $@
-	$(SETCMDLINE) $@ $(DEFAULT_CMDLINE)
+	$(SETCMDLINE) $@ "$(DEFAULT_CMDLINE)"
 
 vmlinux.dsk: vmlinux.bin TOOLS
 	$(MKBOOTBLK) $< > $@
