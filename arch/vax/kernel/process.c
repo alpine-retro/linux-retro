@@ -46,7 +46,7 @@ void default_idle(void)
 	/* nothing */
 }
 
-void switch_to(struct task_struct* prev, struct task_struct* next, struct task_struct *last)
+void __switch_to(struct task_struct* prev, struct task_struct* next)
 {
         unsigned long pcbb; 	/* physical address of new pcb */
 
