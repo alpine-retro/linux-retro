@@ -18,7 +18,9 @@ LDFLAGS_BLOB := --format binary --oformat elf32-vax
 
 # Note that this CFLAGS definition will override the definition
 # in the top-level Makefile.  We want -O1, not -O2.
-CFLAGS := $(subst -O2,-O1,$(CFLAGS) )
+# Disabled for now, since we're hard-coding -O1 in top-level Makefile
+# until we find a better way
+#CFLAGS := $(subst -O2,-O1,$(CFLAGS) )
 
 		
 # These flags are used by the top-level makefile when linking
@@ -41,6 +43,7 @@ SETCMDLINE := $(obj)/$(TOOLSDIR)/setcmdline
 SHOWCMDLINE := $(obj)/$(TOOLSDIR)/showcmdline
 
 DEFAULT_CMDLINE := root=/dev/nfs nfsroot=/home/disk_vax/vaxroot ip=bootp rw debug
+#DEFAULT_CMDLINE := root=/dev/nfs nfsroot=/home/disk_vax/vaxroot-shlib ip=bootp rw debug init=/bin/sh
 
 # Default target if none specified is to make both MOP and disk images
 all: mopboot diskboot
