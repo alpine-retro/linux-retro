@@ -16,11 +16,12 @@
 
 static int __init vax_dev_init(void)
 {
-   if (mv->init_devices) {
-      mv->init_devices();
-   }
-   return 1;
+	if (mv->init_devices) {
+		mv->init_devices();
+	}
+
+	return 1;
 }
-    
+
 subsys_initcall(vax_dev_init);
 
