@@ -100,6 +100,10 @@ config CPU_KA48
 	bool "Support for KA48 (VAXstation 4000 VLC)"
 	default n
 
+config CPU_KA49
+	bool "Support for KA49 (VAXstation 4000/90)"
+	default n
+
 config CPU_KA55
 	bool "Support for KA55"
 	default n
