@@ -40,6 +40,10 @@ diag_led_get_base (void)
 		inverted = 1;
 		return DIAG_LED_KA46_BASE;
 	}
+	if (is_ka42 ()) {
+		inverted = 1;
+		return DIAG_LED_KA42_BASE;
+	}
 
 	printk (KERN_ERR "No base address known for your machine yet!\n");
 	return 0;
@@ -138,7 +142,7 @@ diag_led_knight_rider (void)
 	int i, j;
 
 	for (i = 0; i < 10; i++) {
-		for (j = 0; i < 7; j++) {
+		for (j = 0; j < 7; j++) {
 			diag_led_set_state (1 << j);
 			mdelay (30);
 		}
