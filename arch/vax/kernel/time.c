@@ -42,7 +42,7 @@ static long last_rtc_update;
 
 /* protos */
 static int set_rtc_mmss(unsigned long nowtime);
-static void do_timer_interrupt(int vec_num, void *dev_id, struct pt_regs *regs);
+static irqreturn_t do_timer_interrupt(int vec_num, void *dev_id, struct pt_regs *regs);
 static unsigned long do_gettimeoffset(void);
 void time_init(void);
 void do_gettimeofday(struct timeval *tv);
@@ -141,7 +141,7 @@ static int set_rtc_mmss(unsigned long nowtime)
 
 
 /* This is the interrupt service routine for the timer interrupt */
-static void do_timer_interrupt(int vec_num, void *dev_id, struct pt_regs *regs)
+static irqreturn_t do_timer_interrupt(int vec_num, void *dev_id, struct pt_regs *regs)
 {
 	unsigned int iccs;
 
@@ -190,6 +190,7 @@ static void do_timer_interrupt(int vec_num, void *dev_id, struct pt_regs *regs)
          
 	write_sequnlock(&xtime_lock);
    
+	return IRQ_HANDLED;
 }
 
 /* 

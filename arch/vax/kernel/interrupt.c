@@ -622,7 +622,7 @@ static int hook_scb_vector(unsigned int vec_num, struct irqvector *vec,
 }
 
 int request_irq(unsigned int irq, 
-                void (*handler)(int, void *, struct pt_regs *),
+                irqreturn_t (*handler)(int, void *, struct pt_regs *),
                 unsigned long irqflags, 
                 const char * devname,
                 void *dev_id)
