@@ -82,8 +82,8 @@ struct seq_operations cpuinfo_op = {
 
 void __init setup_arch(char **cmdline_p)
 {
-    unsigned long zones_size[MAX_NR_ZONES] = { 0, 0, 0 };
-    unsigned int max_dma;
+	unsigned long zones_size[MAX_NR_ZONES] = { 0, 0, 0 };
+	unsigned int max_dma;
 	unsigned long bootmap_size;
 	unsigned long region_start;
 	unsigned long region_len;
@@ -98,11 +98,9 @@ void __init setup_arch(char **cmdline_p)
    	memcpy(saved_command_line, command_line, COMMAND_LINE_SIZE-1);
    	saved_command_line[COMMAND_LINE_SIZE-1] = '\0';
         printk("kernel_cmd_line %8p\n%s\n",kernel_cmd_line,kernel_cmd_line);
-   
 
 	/* Get the SID */
 	vax_cpu.sid = __mfpr(PR_SID);
-
 
 	/* We expand the system page table in paging_init, so 
 	 * it comes before the bootmem allocator. */
