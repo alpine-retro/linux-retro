@@ -164,11 +164,11 @@ extern unsigned long empty_zero_page[1024] __attribute__ ((__aligned__(PAGE_SIZE
 #define ZERO_PAGE(vaddr) (virt_to_page(empty_zero_page))
 
 /* Encode and de-code a swap entry */
-#define SWP_TYPE(x)			(((x).val >> 1) & 0x3f)
-#define SWP_OFFSET(x)			((x).val >> 8)
-#define SWP_ENTRY(type, offset)		((swp_entry_t) { ((type) << 1) | ((offset) << 8) })
-#define pte_to_swp_entry(x)		((swp_entry_t) { pte_val(x) })
-#define swp_entry_to_pte(x)		((pte_t) { (x).val })
+#define __swp_type(x)			(((x).val >> 1) & 0x3f)
+#define __swp_offset(x)			((x).val >> 8)
+#define __swp_entry(type, offset)	((swp_entry_t) { ((type) << 1) | ((offset) << 8) })
+#define __pte_to_swp_entry(x)		((swp_entry_t) { pte_val(x) })
+#define __swp_entry_to_pte(x)		((pte_t) { (x).val })
 
 /* Memory sizing.  You'll need to #include <asm/rpb.h> to get
  *     the declaration of boot_rpb. */
