@@ -101,18 +101,22 @@ void syscall_handler(struct pt_regs *regs, void *excep_info)
 
 	   We'll sort this out later... - KPH 2000-10-16 */
         /* atp aug 2001, FIXME: ptrace/strace syscall stuff */
-
-	__asm__("  pushl %1              \n
-		   subl2 %2,%%sp         \n
-		1: movc3 %2,4(%4),(%%sp) \n
-		   calls %3, %5          \n
-		   brb 3f                \n
-		2: movl %6, %%r0         \n
-                3: movl %%r0, %0         \n
-		.section ex_table,\"a\"  \n
-			.align 2         \n
-			.long 1b, 2b     \n
-		.text"
+#warning "Check for # of arguments is missing!"
+	__asm__(	"\t"
+			"pushl %1\n\t"
+			"subl2 %2,%%sp\n"
+			"1:\n\t"
+			"movc3 %2,4(%4),(%%sp)\n\t"
+			"calls %3, %5\n\t"
+			"brb 3f\n"
+			"2:\n\t"
+			"movl %6, %%r0\n"
+			"3:\n\t"
+			"movl %%r0, %0\n"
+			".section ex_table,\"a\"\n"
+			".align 2\n"
+			".long 1b, 2b\n"
+			".text\n"
 		: "=g"(regs->r0)
 		: "g"(regs),
 			"g"(nr_args*4), "g"(nr_args+1), 
@@ -156,8 +160,10 @@ int sys_ipc (uint call, int first, int second,
         switch (call) {
         case SEMOP:
                 return sys_semop (first, (struct sembuf *)ptr, second);
+
         case SEMGET:
                 return sys_semget (first, second, third);
+
         case SEMCTL: {
                 union semun fourth;
                 if (!ptr)
@@ -166,34 +172,40 @@ int sys_ipc (uint call, int first, int second,
                         return -EFAULT;
                 return sys_semctl (first, second, third, fourth);
         } 
+
         case MSGSND:
                 return sys_msgsnd (first, (struct msgbuf *) ptr, 
                                    second, third);
                 break;
+
         case MSGRCV:
                 return sys_msgrcv (first, 
                                    (struct msgbuf *) ptr,
                                    second, fifth, third);
         case MSGGET:
                 return sys_msgget ((key_t) first, second);
+
         case MSGCTL:
                 return sys_msgctl (first, second, (struct msqid_ds *) ptr);
                 
         case SHMAT: {
                 ulong raddr;
-                ret =do_shmat (first, (char *) ptr, second, &raddr);
+                ret = do_shmat (first, (char *) ptr, second, &raddr);
                 if (ret)
                         return ret;
                 return put_user (raddr, (ulong *) third);
-                break;
         }
+
         case SHMDT: 
                 return sys_shmdt ((char *)ptr);
+
         case SHMGET:
                 return sys_shmget (first, second, third);
+
         case SHMCTL:
                 return sys_shmctl (first, second,
                                    (struct shmid_ds *) ptr);
+
         default:
                 return -EINVAL;
 
