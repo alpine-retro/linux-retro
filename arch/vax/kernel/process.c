@@ -11,6 +11,7 @@
 
 #include <linux/smp_lock.h>
 #include <linux/fs.h>
+#include <linux/mm.h>
 #include <linux/slab.h>
 #include <asm/uaccess.h>
 #include <asm/current.h>
@@ -29,24 +30,20 @@
 void cpu_idle(void)
 {
 	/* endless idle loop with no priority at all */
-	current->__nice = 20;
 
 	while(1) {
 		/* Although we are an idle CPU, we do not want to 
 		   get into the scheduler unnecessarily.  */
 		if (need_resched()) {
 			schedule();
-			check_pgt_cache();
 		}
 	}
 }
 
 
-struct task_struct* 
-vax_switch_to(struct task_struct* prev, struct task_struct* next)
+void switch_to(struct task_struct* prev, struct task_struct* next)
 {
         unsigned long pcbb; 	/* physical address of new pcb */
-	struct task_struct *retval;
 
 #ifdef VAX_PROCESS_DEBUG
 	printk("vax_switch_to: switching %08lx -> %08lx\n",
@@ -60,24 +57,20 @@ vax_switch_to(struct task_struct* prev, struct task_struct* next)
    
         /* svpctx should deal with writing the stuff into *prev */
         
-	asm("	movl %1, r11	\n
-		movpsl -(sp)	\n
+	asm("   movpsl -(sp)	\n
 		pushab 1f	\n
-		mtpr %4,%5	\n
+		mtpr %3, %4	\n
 		svpctx          \n
-		mtpr %2, %3	\n
+		mtpr %1, %2	\n
 		ldpctx          \n
 		rei		\n
-	     1:			\n
-		movl r11, %0"
-                : "=g"(retval)
+	     1:			"
+                : /* no outputs */
                 : "g"(prev),
 		  "r"(pcbb), "g"(PR_PCBB),
 		  "g"(31), "g"(PR_IPL)
-		: "r11"
+		/* no clobbers */
 	    );
-        
-	return retval;
 }
 
 /* This _must_ match the stack layout in effect at ret_from_syscall
