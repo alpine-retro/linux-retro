@@ -82,12 +82,6 @@ typedef struct {
  * as a pseudo pgd. 
  *  note, the length register here is 1/8th of the real (processor)
  *  length register 
- * 
- *  IMPORTANT NOTE
- *  --------------
- *        if you change this structure, you will need to recalculate
- *        the offsets in asm/mm/pgtable.h which are used in 
- *        arch/vax/boot/head.S (ASM_SBR_OFFSET and ASM_SLR_OFFSET) 
  */
 
 struct pgd_descriptor {

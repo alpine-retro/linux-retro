@@ -55,14 +55,6 @@
 /* SPT_SIZE is the size in BYTES */
 #define SPT_SIZE ((unsigned long)( (swapper_pg_dir[2]).lr ) << 2)
 
-/* Offsets for the system page table for the asm code in head.S 
- * if you alter pgd_t change these. 
- */
-/*  swapper_pg_dir[2].br */
-#define ASM_SBR_OFFSET  48
-/*  swapper_pg_dir[2].lr */
-#define ASM_SLR_OFFSET  52
-
 /*
  * Macros to get page table addresses + offsets.
  * 

@@ -5,12 +5,16 @@
  */
 
 #include <stddef.h>
+#include <linux/sched.h>
 #include <asm/mv.h>
+#include <asm/page.h>
+#include <asm/pgtable.h>
 
 #define DEFINE(sym, val) \
-        asm volatile("\n->" #sym " %0 " #val : : "i" (val))
+		asm volatile ("\n->" #sym " %0 " #val : : "i" (val))
+#define BLANK()	asm volatile ("\n->" : : )
 
-void foo(void)
+void foo (void)
 {
 	DEFINE (MV_PRE_VM_INIT,		offsetof (struct vax_mv, pre_vm_init));
 	DEFINE (MV_POST_VM_INIT,	offsetof (struct vax_mv, post_vm_init));
@@ -27,5 +31,8 @@ void foo(void)
 	DEFINE (MV_CLOCK_INIT,		offsetof (struct vax_mv, clock_init));
 	DEFINE (MV_CLOCK_BASE,		offsetof (struct vax_mv, clock_base));
 	DEFINE (MV_SIDEX,		offsetof (struct vax_mv, sidex));
+	BLANK ();
+	DEFINE (ASM_SBR_OFFSET,		sizeof (struct pgd_descriptor) * 2 + offsetof (struct pgd_descriptor, br));
+	DEFINE (ASM_SLR_OFFSET,		sizeof (struct pgd_descriptor) * 2 + offsetof (struct pgd_descriptor, lr));
 }
 
