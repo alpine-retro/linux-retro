@@ -68,7 +68,7 @@ config CPU_KA410
 	default n
 
 config CPU_KA42
-	bool "Support for KA42"
+	bool "Support for KA42 (VAXstation 3100 Model 38)"
 	default n
 
 config CPU_KA43
