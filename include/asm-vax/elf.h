@@ -13,6 +13,11 @@
 
 #include <linux/utsname.h>
 
+#define	R_VAX_32	1
+#define	R_VAX_PC32	4
+#define	R_VAX_GOT32	7
+#define	R_VAX_PLT32	13
+
 typedef unsigned long elf_greg_t;
 
 /* 15 general registers plus pc */
