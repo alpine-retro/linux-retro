@@ -12,7 +12,6 @@
 # Copyright (C) 1994 by Linus Torvalds
 #
 
-OBJCOPYFLAGS := -O binary -R .note -R .comment -S
 
 LDFLAGS_BLOB := --format binary --oformat elf32-vax
 
@@ -43,8 +42,8 @@ SHOWCMDLINE := $(obj)/$(TOOLSDIR)/showcmdline
 
 DEFAULT_CMDLINE := root=/dev/nfs nfsroot=/home/disk_vax/vaxroot ip=bootp rw debug
 
-# Default target if none specified is to make a MOP image
-all: mopboot 
+# Default target if none specified is to make both MOP and disk images
+all: mopboot diskboot
 
 # This will make a MOP-bootable image
 mopboot: vmlinux.SYS
@@ -63,22 +62,31 @@ TOOLS:
 # set the command line to something useful like "root=/dev/sda1"
 #
 diskboot: vmlinux.dsk
-	@echo " "
-	@echo "      Dont forget to set the kernel command line with"
-	@echo "   " $(SETCMDLINE)
-	@echo " "
+
+OBJCOPYFLAGS := -O binary -R .note -R .comment -S
+
+quiet_cmd_vmlinux.bin = OBJCOPY $@
+cmd_vmlinux.bin = $(OBJCOPY) $(OBJCOPYFLAGS) $< $@
 
 vmlinux.bin: vmlinux
-	$(OBJCOPY) $(OBJCOPYFLAGS) $< $@
+	$(call cmd,vmlinux.bin)
+
+quiet_cmd_setcmd = SETCMD  $@ "$(DEFAULT_CMDLINE)"
+cmd_setcmd = $(SETCMDLINE) $@ "$(DEFAULT_CMDLINE)"
+
+quiet_cmd_mksys = MKSYS   $@
+cmd_mksys = dd if=/dev/zero bs=512 count=1 of=$@ 2>/dev/null && cat $< >> $@
 
 vmlinux.SYS: vmlinux.bin TOOLS
-	dd if=/dev/zero bs=512 count=1 of=$@ 2>/dev/null
-	cat $< >> $@
-	$(SETCMDLINE) $@ "$(DEFAULT_CMDLINE)"
+	$(call cmd,mksys)
+	$(call cmd,setcmd)
+
+quiet_cmd_mkdsk = MKDSK   $@
+cmd_mkdsk = $(MKBOOTBLK) $< > $@ && cat $< >> $@
 
 vmlinux.dsk: vmlinux.bin TOOLS
-	$(MKBOOTBLK) $< > $@
-	cat $< >> $@
+	$(call cmd,mkdsk)
+	$(call cmd,setcmd)
 	
 # this is helpful for low level debuggery	
 listfile: 
