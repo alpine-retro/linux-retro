@@ -7,8 +7,3 @@
 
 obj-y   := head.o lib.o hexdump.o mmstart.o cpu_sel.o startup.o 
 
-# Top-level makefile expects archhelp here, but I'd rather put it
-# in arch/$(ARCH)/Makefile
-archhelp:
-	@echo  '* mopboot       - MOP-bootable image'
-	@echo  '  diskboot      - disk-bootable image'
