@@ -20,13 +20,7 @@ void ka650_pre_vm_init(void);
 void ka650_post_vm_init(void);
 const char *ka650_cpu_type_str(void);
 
-struct ka650_machine_vector {
-	struct vax_mv mv;
-	unsigned int sidex;
-};
-
-struct ka650_machine_vector mv_ka650 = {
-	{
+struct vax_mv mv_ka650 = {
 		ka650_pre_vm_init,
 		ka650_post_vm_init,
 
@@ -46,9 +40,8 @@ struct ka650_machine_vector mv_ka650 = {
 
 		ka650_cpu_type_str,
 	        generic_clock_init,
-	        NULL
-	},
-	0	/* System ID Extension from ROM */
+	        NULL,
+		.sidex = -1,
 };
 
 unsigned int *ka650_cacr = (unsigned int *)0x20084000;
