@@ -239,6 +239,15 @@ config DEBUG_SPINLOCK
 config DEBUG_BUGVERBOSE
 	bool "Verbose BUG reporting"
 	default y
+
+config VAX_DIAG_LED
+	tristate "Support for accessing the diagnostic LEDs"
+	default n
+	help
+	  This driver is a hack and will probably go away soon. It's
+	  main purpose is to aid me towards rewriting the dz11 driver
+	  to be more modular...
+
 endif
 
 endmenu
