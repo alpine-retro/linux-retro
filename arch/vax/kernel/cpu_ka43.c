@@ -30,6 +30,7 @@
  
 void ka43_pre_vm_init(void);
 void ka43_post_vm_init(void);
+void ka43_cache_reset(void);
 void ka43_cache_disable(volatile unsigned int *creg_addr);
 void ka43_cache_clear(volatile unsigned int *ctag_addr);
 void ka43_cache_enable(volatile unsigned int *creg_addr);
@@ -109,10 +110,7 @@ void ka43_post_vm_init(void)
   /*
    * Resetting the cache involves disabling it, then clear it and enable again.
    */
-   ka43_cache_disable(ka43_creg_addr);
-   ka43_cache_clear(ka43_ctag_addr);
-   ka43_cache_enable(ka43_creg_addr);
-
+   ka43_cache_reset();
 }
 
 void ka43_cache_disable(volatile unsigned int *creg_addr)
@@ -152,13 +150,13 @@ void ka43_cache_enable(volatile unsigned int *creg_addr)
 
    /* enable primary cache */
    __mtpr(KA43_PCS_FLUSH | KA43_PCS_REFRESH, PR_PCSTS);  /* flush */
-   __mtpr(KA43_PCS_ENABLE | KA43_PCS_REFRESH, PR_PCSTS); /* enable */
 
    /* enable secondary cache */
    *creg_addr = KA43_SESR_CENB;
    for (i=0; i<128*1024; i++) {
       val += membase[i]; 
    }
+   __mtpr(KA43_PCS_ENABLE | KA43_PCS_REFRESH, PR_PCSTS); /* enable */
 }
 
 void ka43_cache_reset(void)

@@ -156,7 +156,7 @@ void pgd_populate(struct mm_struct *mm, pgd_t *pgd, pmd_t *pmd)
         remap_and_clear_pte_page(s0addr, (pte_t *)pmd);   
    
         /* this is the pointer to our pmd table. */
-        pgd->pmd=(unsigned long)s0addr;
+        pgd->pmd=s0addr;
    
         /* this is a two page block of memory */
 	s0addr += (PAGE_SIZE/sizeof(pmd_t));
@@ -329,7 +329,7 @@ void pmd_populate(struct mm_struct *mm, pmd_t * pmd, pte_t *pte)
    
    /* decide on the segment we are in */
    pgd_segment=0;
-   while ((pgdp[pgd_segment].pmd != (unsigned long)pmd_basep)&&(pgd_segment<4)) {
+   while ((pgdp[pgd_segment].pmd != pmd_basep)&&(pgd_segment<4)) {
      pgd_segment++;
    }
    

@@ -10,7 +10,6 @@
 /* This is copied from i386 for now.  I don't know what we'll 
    need to change yet.  KPH 2000-04-25 */
 
-static struct vm_area_struct init_mmap = INIT_MMAP;
 static struct fs_struct init_fs = INIT_FS;
 static struct files_struct init_files = INIT_FILES;
 static struct signal_struct init_signals = INIT_SIGNALS;

@@ -40,8 +40,6 @@ extern char _end;
  */
 static int show_cpuinfo(struct seq_file *m, void *v)
 {
-   int len;
-   	
    seq_printf(m,  "cpu\t\t\t: VAX\n"
 		          "cpu type\t\t: %s\n"
 		      	  "cpu sidex\t\t: %d\n"

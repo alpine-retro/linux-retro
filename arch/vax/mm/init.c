@@ -53,7 +53,7 @@ void __init paging_init()
     pg0 = (pte_t *)SPT_BASE;
     
     /* set up pmd */
-    swapper_pg_dir[2].pmd  = (unsigned int)swapper_pm_dir;
+    swapper_pg_dir[2].pmd  = swapper_pm_dir;
       
     /* FIXME: This is where the VMALLOC stuff from head.S should go */
     

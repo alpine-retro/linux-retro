@@ -27,6 +27,7 @@
 #include <linux/ptrace.h>
 #include <linux/unistd.h>
 #include <linux/stddef.h>
+#include <linux/tty.h>
 
 #include <asm/processor.h>
 #include <asm/ucontext.h>

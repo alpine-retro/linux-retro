@@ -19,6 +19,7 @@
 #include <linux/mm.h>
 #include <linux/string.h>
 #include <linux/kernel_stat.h>
+#include <linux/seq_file.h>
 
 #include <asm/pgalloc.h>
 #include <asm/scb.h>
@@ -280,7 +281,7 @@ void bpt_handler(struct pt_regs *regs, void *unused)
     info.si_signo = SIGTRAP;
     info.si_errno = 0;
     info.si_code = TRAP_BRKPT;
-    info.si_addr = regs->pc;
+    info.si_addr = (void *)(regs->pc);
     force_sig_info(SIGTRAP,&info,current);
     return;	  
   }
@@ -310,7 +311,7 @@ void tpend_handler(struct pt_regs *regs, void *unused)
     info.si_signo = SIGTRAP;
     info.si_errno = 0;
     info.si_code = TRAP_BRKPT;
-    info.si_addr = regs->pc;
+    info.si_addr = (void *)(regs->pc);
     force_sig_info(SIGTRAP,&info,current);
     return;	  
   }
@@ -820,9 +821,9 @@ int register_excep_handler(unsigned int vec_num,
         return retval;
 }
 
-int get_irq_list(char *buf)
+int show_interrupts(struct seq_file *p, void *v)
 {
-  int i, len=0;
+  int i;
   struct irqvector *vector;
   unsigned char *inside_vec;
 
@@ -841,12 +842,12 @@ int get_irq_list(char *buf)
 	  vector = (struct irqvector *)(inside_vec - 
 					offsetof(struct irqvector, inst_jsb));
 	  if (vector->action.name == NULL) 
-	  len += sprintf(buf+len, "%4d: %8d no interrupt vector name\n", vector->vec_num, 0);
+	  seq_printf(p, "%4d: %8d no interrupt vector name\n", vector->vec_num, 0);
 	   else
-	  len += sprintf(buf+len, "%4d: %8d %s\n", vector->vec_num, 0, vector->action.name);
+	  seq_printf(p, "%4d: %8d %s\n", vector->vec_num, 0, vector->action.name);
 	}
     }
-  return len;
+  return 0;
 }
 
 /* empty for now. See arch/i386/kernel/irq.c for what this should do */

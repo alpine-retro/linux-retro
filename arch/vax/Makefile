@@ -117,7 +117,7 @@ linkonly: dummy
 	$(MAKE) -C arch/vax/mm
 	$(MAKE) -C arch/vax/kernel
 	$(MAKE) -C arch/vax/boot
-	$(LD) $(LINKFLAGS) $(HEAD) init/main.o init/version.o \
+	$(LD) $(LINKFLAGS) $(HEAD) init/main.o init/do_mounts.o init/version.o \
 		--start-group \
 		$(CORE_FILES) \
 		$(DRIVERS) \
