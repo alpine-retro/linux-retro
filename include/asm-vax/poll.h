@@ -22,4 +22,4 @@ struct pollfd {
 	short revents;
 };
 
-#endif;
+#endif /* __VAX_POLL_H */
