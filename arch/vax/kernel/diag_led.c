@@ -1,3 +1,4 @@
+#include <linux/device.h>
 #include <linux/delay.h>
 #include <linux/init.h>
 #include <linux/kernel.h>
@@ -164,7 +165,7 @@ diag_led_knight_rider (void)
  * Find memory base and map that address
  */
 int __init
-diag_led_init (void)
+diag_led_probe (struct device *busdev)
 {
 	unsigned long base_address = diag_led_get_base ();
 
@@ -203,6 +204,19 @@ diag_led_exit (void)
 
 	return;
 }
+
+static struct device_driver diag_led_driver = {
+        .name   = "diag_led",
+        .bus    = &platform_bus_type,
+        .probe  = diag_led_probe,
+};
+
+static int __init
+diag_led_init(void)
+{
+        return driver_register(&diag_led_driver);
+}
+
 
 EXPORT_SYMBOL (diag_led_set_state);
 EXPORT_SYMBOL (diag_led_get_state);
