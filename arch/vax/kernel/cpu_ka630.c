@@ -20,8 +20,7 @@ void ka630_pre_vm_init(void);
 void ka630_post_vm_init(void);
 const char *ka630_cpu_type_str(void);
 
-struct ka630_machine_vector mv_ka630 = {
-	.mv = {
+struct vax_mv mv_ka630 = {
 		ka630_pre_vm_init,
 		ka630_post_vm_init,
 
@@ -41,8 +40,7 @@ struct ka630_machine_vector mv_ka630 = {
 
 		ka630_cpu_type_str,
 	        generic_clock_init,
-	        NULL
-	},
+	        NULL,
 	.sidex = -1,
 };
 
