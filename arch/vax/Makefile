@@ -76,7 +76,7 @@ vmlinux.bin: vmlinux
 
 vmlinux.SYS: vmlinux.bin
 	dd if=/dev/zero bs=512 count=1 of=$@ 2>/dev/null
-	cat $< > $@
+	cat $< >> $@
 	$(SETCMDLINE) $@ $(DEFAULT_CMDLINE)
 
 vmlinux.dsk: vmlinux.bin
