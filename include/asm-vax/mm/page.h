@@ -65,12 +65,6 @@ struct accvio_info {
 #define PAGE_ALIGN_PREV(addr)	((addr)&PAGE_MASK)
 
 
-#ifndef __ASSEMBLY__
-
-extern int console_loglevel;
-
-#endif /* __ASSEMBLY__ */
-
 /* This handles the memory map. (i hope) 
  * taking the lead from the alpha port the VAX PAGE_OFFSET is 
  * identified as being the start of kernel S0 (KSEG) space */
