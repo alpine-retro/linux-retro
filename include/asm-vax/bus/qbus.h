@@ -69,5 +69,9 @@ void qbus_free_vector(unsigned int vector);
 
 void *qbus_ioremap(unsigned int bus_addr, unsigned int size);
 
+/* Define this for symmetry */
+#define qbus_iounmap(addr) iounmap(addr)
+
+
 #endif /* __VAX_BUS_QBUS_H */
 

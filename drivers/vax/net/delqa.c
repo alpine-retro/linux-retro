@@ -958,7 +958,7 @@ cleanup_priv:
 		kfree(priv->descs);
 	}
 	if (priv->base) {
-		iounmap(priv->base);
+		qbus_iounmap(priv->base);
 	}
 
 cleanup_dev:
