@@ -159,11 +159,4 @@ ip_compute_csum(unsigned char * buff, int len)
 	return csum_fold(csum_partial(buff, len, 0));
 }
 
-#define _HAVE_ARCH_IPV6_CSUM
-extern unsigned short int csum_ipv6_magic(struct in6_addr *saddr,
-                                          struct in6_addr *daddr,
-                                          __u16 len,
-                                          unsigned short proto,
-                                          unsigned int sum);
-
 #endif /* VAX_CHECKSUM_H */
