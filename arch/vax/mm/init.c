@@ -18,8 +18,6 @@
 
 #define VAX_INIT_DEBUG
 
-static unsigned long totalram_pages;
-
 unsigned long empty_zero_page[PAGE_SIZE /
 			      sizeof(unsigned long)]
     __attribute__ ((__aligned__(PAGE_SIZE)));
