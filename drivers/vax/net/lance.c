@@ -914,16 +914,12 @@ static int __init vax_lance_init(struct net_device *dev)
 	if (version_printed++ == 0)
 		printk(version);
 
-	if (dev == NULL) {
-		dev = init_etherdev(0, sizeof(struct lance_private) + 8);
-	} else {
-		dev->priv = kmalloc(sizeof(struct lance_private) + 8,
+	dev->priv = kmalloc(sizeof(struct lance_private) + 8,
 				     GFP_KERNEL);
-		if (dev->priv == NULL)
-			return -ENOMEM;
-		memset(dev->priv, 0, sizeof(struct lance_private) + 8);
+	if (dev->priv == NULL)
+		return -ENOMEM;
+	memset(dev->priv, 0, sizeof(struct lance_private) + 8);
 
-	}
 	/* Make certain the data structures used by the LANCE are aligned. */
 	dev->priv = (void *) (((unsigned long) dev->priv + 7) & ~7);
 	
@@ -936,6 +932,8 @@ static int __init vax_lance_init(struct net_device *dev)
 	 * parity control bit, ask for memory in the DMA zone */ 
 	dev->mem_start = __get_free_pages(GFP_DMA, 4);
 	if (!dev->mem_start) {
+		kfree(dev->priv);
+		dev->priv = NULL;
 		/* Shouldn't we free dev->priv here if dev was non-NULL on entry? */
 		return -ENOMEM;
 	}
@@ -988,8 +986,8 @@ static int __init vax_lance_init(struct net_device *dev)
 	if (esar[0x60] != 0xff && esar[0x64] != 0x00 &&
 	    esar[0x68] != 0x55 && esar[0x6c] != 0xaa) {
 		printk("Ethernet station address prom not found!\n");
-		unregister_netdev(dev);
-		kfree(dev);
+		kfree(dev->priv);
+		dev->priv = NULL;
 		return -ENODEV;
 	}
 	/* Check the prom contents */
@@ -999,8 +997,8 @@ static int __init vax_lance_init(struct net_device *dev)
 		    esar[0x3c - i * 4] != esar[0x40 + i * 4]) {
 			printk("Something is wrong with the ethernet "
 			       "station address prom!\n");
-			unregister_netdev(dev);
-			kfree(dev);
+			kfree(dev->priv);
+			dev->priv = NULL;
 			return -ENODEV;
 		}
 	}
@@ -1087,7 +1085,6 @@ static int __init vax_lance_init(struct net_device *dev)
 
 #else
 	dev->irq=0x94;
-	printk("Using LANCE interrupt vector %d\n", dev->irq);
 #endif
 	printk("Using LANCE interrupt vector %d\n", dev->irq);
 
@@ -1134,20 +1131,13 @@ static int __init vax_lance_init(struct net_device *dev)
 	return 0;
 }
 
+struct net_device vax_lance_dev = {
+	init: vax_lance_init
+};
 
-/* Find all the lance cards on the system and initialize them */
 int __init vax_lance_probe(void)
 {
-	struct net_device *dev = NULL;
-	static int called = 0;
-	
-	if (!called)
-	  {
-	    called=1;
-	    return vax_lance_init(dev);
-	  }
-	else
-	  return -ENODEV;
+	return register_netdev(&vax_lance_dev);
 }
 
 __initcall(vax_lance_probe);
