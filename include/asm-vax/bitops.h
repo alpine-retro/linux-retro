@@ -98,6 +98,24 @@ static __inline__ void clear_bit(int nr, volatile void * addr)
 		:"ir" (nr));
 }
 
+/**
+ * __clear_bit - Set a bit in memory
+ * @nr: the bit to clear
+ * @addr: the address to start counting from
+ *
+ * Unlike clear_bit(), this function is non-atomic and may be reordered.
+ * If it's called on the same region of memory simultaneously, the effect
+ * may be that only one operation succeeds.
+ */
+static __inline__ void __clear_bit(int nr, volatile void * addr)
+{
+	__asm__(
+		"bbcc %1,%0, 2f\n"
+		"2:\n"
+		:"=m" (ADDR)
+		:"ir" (nr));
+}
+
 #define smp_mb__before_clear_bit()	smp_mb()
 #define smp_mb__after_clear_bit()	smp_mb()
 
