@@ -3,6 +3,7 @@
 #include <linux/types.h>
 
 #include <asm/mv.h>
+#include <asm/mtpr.h>
 
 #include "boot_sections.h"
 
@@ -22,7 +23,7 @@ void __boot boot_printspace(void)
 	boot_putchar(' ');
 }
 
-void __boot boot_printstr(char *s)
+void __boot boot_printstr(const char *s)
 {
 	while (*s) {
 		boot_putchar(*s);
@@ -86,5 +87,19 @@ void __boot boot_memmove(void *dest, const void *src, size_t count)
 		while (count--)
 			*--tmp = *--s;
 	}
+}
+
+void __boot boot_print_cpu_id(void)
+{
+	boot_printstr("CPU type: ");
+	boot_printstr(mv->cpu_type_str());
+
+	boot_printstr(" SID: ");
+	boot_printint(__mfpr(PR_SID));
+
+	boot_printstr(" SIDEX: ");
+	boot_printint(mv->sidex);
+
+	boot_crlf();
 }
 

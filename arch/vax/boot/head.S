@@ -72,15 +72,7 @@ codestart:
 	subl2 $PAGE_OFFSET, MV_PRE_VM_INIT(%r10)
 
 	# print the cpu type
-	calls $0, boot_crlf
-	pushab msg_cpu_type
-	calls $1, boot_printstr
-
-	movl mv, %r10
-	calls $0, *MV_CPU_TYPE_STR(%r10)
-	pushl %r0
-	calls $1, boot_printstr
-	calls $0, boot_crlf
+	calls $0, boot_print_cpu_id
 
 	# print first line of debug diagnostics
 	pushab  msg_loaded			# ascii string
@@ -170,10 +162,7 @@ reloc:
 	pushal reloc				# where we are now (physical)
 	calls $1, boot_printint
 	calls $0, boot_crlf
-
-	# Grab stuff we need between ioremaps in setup_arch/paging_init and
-	# start of virtual memory
-	jsb cpu_id
+	calls $0, boot_crlf
 
 	# save RPB before it gets obliterated
 	movl boot_r11, %r11
@@ -325,38 +314,6 @@ msg_starting_vm:
 	.ascii "Starting VM\0"
 	.align 1
 
-# identify cpu
-.globl cpu_id
-cpu_id:
-	clrl prom_sidex
-	clrl cpu_type
-	mfpr $PR_SID, cpu_type
-	pushab msg_cpu_type
-	calls $1, boot_printstr
-	pushl cpu_type
-	calls $1, boot_printint
-	calls $0, boot_printspace
-	movl cpu_type, %r7
-	extv $24, $8, %r7, %r6
-	cmpl %r6, $0x0A
-	blss no_sidex
-	# note - we may not need to do this here. Is the board type used 
-	#        before we remap prom?
-	movl 0x20040004, prom_sidex		# FIXME: This looks bogus... Do all VAXen have sidex at this address, if they have it at all?
-	pushab msg_sidex
-	calls $1, boot_printstr
-	pushl prom_sidex
-	calls $1, boot_printint
-no_sidex:
-	calls $0, boot_crlf
-	calls $0, boot_crlf
-	rsb
-
-msg_cpu_type:
-	.ascii "CPU type: \0"
-msg_sidex:
-	.ascii "sidex: \0"
-
 
 #
 # memory locations.
@@ -389,10 +346,6 @@ boot_scb:
 # relocate around in memory. It may be handy later.
 .globl boot_mv
 boot_mv:
-	.int 0x00000000
-cpu_type:
-	.int 0x00000000
-prom_sidex:
 	.int 0x00000000
 	      
 # our dummy pcb	      
