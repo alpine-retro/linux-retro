@@ -28,10 +28,7 @@
  *  is mapped where, requires a pmd with 0x800 entries. 
  */
 
-#include <linux/gfp.h>
-
-/* Forward declaration to avoid having to pull in all of linux/mm.h */
-struct mm_struct;
+#include <linux/mm.h>
 
 #ifndef CONFIG_SMP
 extern struct pgd_cache {
@@ -104,8 +101,8 @@ static inline void pte_free(struct page *pte_page)
 
 /* We don't need the generic TLB shootdown stuff yet.  Might need it for
    SMP later */
-#define pmd_free_tlb(tlb, pmd)		pmd_free(pmd)
-#define pte_free_tlb(tlb, pte_page)	pte_free(pte_page)
+#define __pmd_free_tlb(tlb, pmd)	pmd_free(pmd)
+#define __pte_free_tlb(tlb, pte_page)	pte_free(pte_page)
 
 /* in arch/vax/mm/pgalloc.c */
 pgd_t *pgd_alloc(struct mm_struct *mm);
