@@ -1,3 +1,6 @@
+#ifndef _ASM_MC146818RTC_H
+#define _ASM_MC146818RTC_H
+
 /*
  * mc146818.h.  macros for /dev/rtc (see drivers/char/rtc.c
  *              and functions in arch/vax/kernel/time.c
@@ -13,9 +16,6 @@
  * 
  *  This file only addresses the desktop vax CMOS clock.  
  */
-#ifndef _ASM_MC146818RTC_H
-#define _ASM_MC146818RTC_H
-
 #include <linux/config.h>
 #include <asm/mv.h>       /* machine vector */
 
