@@ -49,6 +49,13 @@ diag_led_get_base (void)
 		inverted = 1;
 		return DIAG_LED_KA48_BASE;
 	}
+#ifdef CONFIG_CPU_KA49
+	/* Generally, KA49 isn't yet booting to userland, so for now this code is guarded */
+	if (is_ka49 ()) {
+		inverted = 1;
+		return DIAG_LED_KA49_BASE;
+	}
+#endif /* CONFIG_CPU_KA49 */
 
 	printk (KERN_ERR "No base address known for your machine yet!\n");
 	return 0;
