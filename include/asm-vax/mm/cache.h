@@ -17,9 +17,9 @@
 #define flush_dcache_page(page)			do { } while (0)
 
 /* Flushing the instruction cache is all-or-nothing on VAX. */
-#define flush_icache_range(start, end)		flush_icache()
-
-#define flush_icache_page(vma, pg)		flush_icache()
+#define flush_icache_range(start, end)			flush_icache()
+#define flush_icache_user_range(vma, pg, start, end)	flush_icache()
+#define flush_icache_page(vma, pg)			flush_icache()
 
 static inline void flush_icache(void)
 {
