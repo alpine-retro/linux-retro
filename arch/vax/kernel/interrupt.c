@@ -617,7 +617,7 @@ int request_irq(unsigned int irq,
 
         vector->action.handler = handler;
         vector->action.flags = irqflags;
-        vector->action.mask = 0;
+        vector->action.mask = CPU_MASK_NONE;
         vector->action.name = devname;
         vector->action.next = NULL;
         vector->action.dev_id = dev_id;
