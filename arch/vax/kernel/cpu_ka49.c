@@ -22,8 +22,8 @@ static void ka49_post_vm_init(void)
 	int start, slut;
 
 #ifdef CONFIG_DZ
-	init_dz11_console(0x25000000, 3);
-	dz_serial_console_init();
+	init_dz11_console (0x25000000, 3);
+	dz_serial_console_init ();
 #endif
 	/*
 	 * Enable Caches
@@ -147,7 +147,7 @@ static struct cpu_match __CPU_MATCH cpumatch_ka49 = {
 	.sidex_addr = NVAX_SIDEX_ADDR,
 	.sidex_mask = 0xffffffff,	/* Don't yet know how to interpret
 					   SID + SIDEX, so keep it tight */
-	.sidex_match = 0x02000104,
+	.sidex_match = 0x04010002,
 };
 
 static struct platform_device ka49_vsbus_device = {
