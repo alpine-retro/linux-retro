@@ -14,6 +14,7 @@
 #include <asm/page.h>
 #include <asm/vaxcpu.h> /* CPU type definitions */
 #include <asm/mm/task.h> /* task memory space defines */
+
 /*
  * Default implementation of macro that returns current
  * instruction pointer ("program counter").
@@ -53,20 +54,15 @@ struct thread_struct {
 /* At present only the pcb is here. */
 #define INIT_THREAD { INIT_PCB } 
 
-#include <asm/ptrace.h>
+// #include <asm/ptrace.h>
 
-/* go with the flow here. Everyone else defines 
- * THREAD_SIZE to be 8192 or similar. FIXME: */
-
-#define THREAD_SIZE (8192)
+struct task_struct;
+struct pt_regs;
 
 /*
  * Do necessary setup to start up a newly executed thread.
  */
 extern void start_thread(struct pt_regs *, unsigned long, unsigned long);
-
-/* Forward declaration, a strange C thing */
-struct task_struct;
 
 /* Free all resources held by a thread. */
 static inline void release_thread(struct task_struct *p)
@@ -90,12 +86,12 @@ static inline void exit_thread(void)
 
 /*
  * Return saved PC of a blocked thread.
+ * This needs to be a #define rather than an inline, since we 
+ * don't have the full definition of task_struct at this point
+ * in the compilation (linux/sched.h includes this file before
+ * defining task_struct)
  */
-extern inline unsigned long thread_saved_pc(struct thread_struct *t)
-{
-           return ((unsigned long *)t->pcb.pc)[3];
-}
- 
+#define thread_saved_pc(tsk)   tsk->thread.pcb.pc
 
 unsigned long get_wchan(struct task_struct *p);
 
@@ -108,24 +104,6 @@ extern inline unsigned long get_wchan(struct task_struct *p)
 
 #define KSTK_EIP(tsk)	(0xdeadbeef)
 #define KSTK_ESP(tsk)	(0xdeadbeef)
-
-
-
-
-/* NOTE: The task struct and the stack go together!
-   Later, we may do this with a small look-aside cache
-   so that we'll be able to allocate contiguous 16-page
-   chunks later when memory gets fragmented on small
-   machines.  See arch/i386/kernel/process.c for the
-   implementation of this.  */
-
-#define alloc_task_struct() \
-        ((struct task_struct *) __get_free_pages(GFP_KERNEL,1))
-#define free_task_struct(p)     free_pages((unsigned long)(p),1)
-#define get_task_struct(tsk)      atomic_inc(&virt_to_page(tsk)->count)
-
-#define init_task	(init_task_union.task)
-#define init_stack	(init_task_union.stack)
 
 #define cpu_relax()      do { } while (0)  
 

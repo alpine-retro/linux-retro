@@ -23,6 +23,9 @@
 
 #ifndef __ASSEMBLY__
 
+#include <linux/threads.h>  /* for NR_CPUS */
+#include <asm/psl.h>        /* for struct psl_fields */
+#include <asm/ptrace.h>     /* for struct pt_regs */
 
 extern void disable_irq(unsigned int);
 extern void enable_irq(unsigned int);

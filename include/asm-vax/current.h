@@ -1,8 +1,7 @@
 #ifndef _VAX_CURRENT_H
 #define _VAX_CURRENT_H
 
-#include <asm/psl.h>
-#include <asm/mtpr.h>
+#include <asm/thread_info.h>
 
 struct task_struct;
 
@@ -19,7 +18,7 @@ struct task_struct;
 
 static inline struct task_struct * get_current(void)
 {
-   return (struct task_struct *)(__mfpr(PR_KSP) & ~8191);
+	return current_thread_info()->task;
 }
 
 #define current get_current()
