@@ -210,12 +210,12 @@ void do_gettimeofday(struct timeval *tv)
 {
 	unsigned long flags;
 
-	save_and_cli(flags);
+	read_lock_irqsave(&xtime_lock, flags);
 
 	*tv = xtime;
 	tv->tv_usec += do_gettimeoffset();
 
-	restore_flags(flags);
+	spin_unlock_irqrestore(&xtime_lock, flags);
 
 	if (tv->tv_usec >= 1000000) {
 		tv->tv_usec -= 1000000;
@@ -227,7 +227,7 @@ void do_settimeofday(struct timeval *tv)
 {
 	unsigned long flags;
 
-	save_and_cli(flags);
+	write_lock_irqsave(&xtime_lock, flags);
 	/* This is revolting. We need to set the xtime.tv_usec
 	 * correctly. However, the value in this location is
 	 * is value at the last tick.
@@ -248,7 +248,7 @@ void do_settimeofday(struct timeval *tv)
 	time_esterror = NTP_PHASE_LIMIT;
 	xtime = *tv;
 
-	restore_flags(flags);
+	spin_unlock_irqrestore(&xtime_lock, flags);
 }
 
 /* nicked from the i386 port, but we use the same chip, hee hee */
