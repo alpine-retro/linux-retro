@@ -22,11 +22,6 @@
 #include <asm/system.h>
 #include <asm/atomic.h>
 #include <linux/wait.h>
-
-/* Temporarly until 2.5.30 includes a proper declaration in the right place */
-struct rw_semaphore;
-void __downgrade_write(struct rw_semaphore *sem);
-
 #include <linux/rwsem.h>
 
 struct semaphore {
