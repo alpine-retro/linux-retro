@@ -137,6 +137,7 @@ struct vax_mv mv_ka49 = {
 	.init_devices = ka49_init_devices,
 	.cpu_type_str = ka49_cpu_type_str,
 	.clock_init = ka4x_clock_init,
+	.nicr_required = 1;
 };
 
 static struct cpu_match __CPU_MATCH cpumatch_ka49 = {
