@@ -1,3 +1,6 @@
+#ifndef _VAX_KA43_H
+#define _VAX_KA43_H
+
 /* 
  * $Id$
  *
@@ -6,11 +9,8 @@
  * Taken from NetBSD
  *
  *  atp. jun 01 machine check stuff lifted from NetBSD. Thanks ragge!.
- * 
+ *
  */
-
-#ifndef __VAX_KA43_H
-#define __VAX_KA43_H
 
 /* Fixed addresses in CPU's physical memory map */
 
@@ -139,5 +139,4 @@ extern char *ka43_mctype[MC43_MAX+1];
 
 extern void ka43_diagmem_remap(unsigned long int address, unsigned long int size);
 
-#endif /* __VAX_KA43_H */
-
+#endif /* _VAX_KA43_H */
