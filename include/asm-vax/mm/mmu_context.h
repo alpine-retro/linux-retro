@@ -31,7 +31,7 @@ static inline void set_vaxmm_regs(pgd_t *pgdp)
 }
    
 static inline void enter_lazy_tlb(struct mm_struct *mm,
-                                  struct task_struct *tsk, unsigned cpu)
+                                  struct task_struct *tsk)
 {
 }
 
@@ -42,8 +42,9 @@ static inline void enter_lazy_tlb(struct mm_struct *mm,
  */
 
 static inline void switch_mm(struct mm_struct *prev, struct mm_struct *next,
-                             struct task_struct *tsk, unsigned cpu)
+                             struct task_struct *tsk)
 {
+  int cpu = smp_processor_id();
   if (prev!=next) {
     clear_bit(cpu, &prev->cpu_vm_mask);	
 
@@ -63,7 +64,7 @@ static inline void switch_mm(struct mm_struct *prev, struct mm_struct *next,
 extern inline void activate_mm(struct mm_struct *prev,
                                struct mm_struct *next)
 {
-        switch_mm(prev, next, current, smp_processor_id());
+        switch_mm(prev, next, current);
 }
 
 #define deactivate_mm(tsk,mm)  do { } while (0)
