@@ -4,4 +4,3 @@
 #include <asm-generic/rmap.h>
 
 #endif /* _VAX_RMAP_H */
-
