@@ -144,7 +144,7 @@ static int __init ka48_platform_device_init(void)
 
 	retval = platform_device_register(&ka48_vsbus_device);
 	if (!retval) {
-		vsbus_add_fixed_device(&ka48_vsbus_device.dev, "lance", 0x200e0000, 5);
+		vsbus_add_fixed_device(&ka48_vsbus_device.dev, "lance", 0x200e0000, 1);
 	}
 
 	return retval;
