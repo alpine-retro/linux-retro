@@ -73,13 +73,12 @@ fi
 endmenu
 
 
-# Bus support options are not implemented yet, but they'll go here in
-# the config.
+# Q-bus and the "vsbus" are the only busses with any support currently
 mainmenu_option next_comment
 comment 'Bus support'
 bool 'Support for Q-bus' CONFIG_QBUS
-bool 'Support for Unibus' CONFIG_UNIBUS
-bool 'Support for VAXBI' CONFIG_VAXBI
+#bool 'Support for Unibus' CONFIG_UNIBUS
+#bool 'Support for VAXBI' CONFIG_VAXBI
 bool 'Support for Vax Station BUS (??)' CONFIG_VSBUS
     if [ "$CONFIG_VSBUS" != "n" ]; then 
 	bool 'Hardcode 4000/60 (temporary for now - DA)' CONFIG_VAX_4000HC
@@ -142,6 +141,7 @@ if [ "$CONFIG_NET" = "y" ]; then
     fi
     bool 'LANCE ethernet controller support' CONFIG_VAX_LANCE
     bool 'SGEC ethernet controller support (EXPERIMENTAL)' CONFIG_SGEC
+    bool 'DELQA/DEQNA Q-bus ethernet controller support' CONFIG_DELQA
 
   fi
   endmenu
@@ -162,6 +162,7 @@ tristate 'Standard/generic (dumb) serial support' CONFIG_SERIAL
 if [ "$CONFIG_SERIAL" = "y" ]; then
   bool 'DZ11 Serial Support' CONFIG_DZ
   bool 'CPU register-based Serial Console Support' CONFIG_SERIAL_MTPR
+  bool 'KA640/650/655 Serial Console Support' CONFIG_SERIAL_KA650
   bool '   Support for console on serial port' CONFIG_SERIAL_CONSOLE
 fi
 bool 'Unix98 PTY support' CONFIG_UNIX98_PTYS
