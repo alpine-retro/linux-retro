@@ -77,9 +77,12 @@ SECTIONS
 	*(.initcall7.init)
   }
   __initcall_end = .;
-  . = ALIGN(4096);
-  __init_end = .;
 
+  .init.ramfs ALIGN(4096): {
+	__initramfs_start = .;
+	*(.init.initramfs)
+	__initramfs_end = .;
+  }
 
   . = ALIGN(4096);
   __init_end = .;               /* This is end of loadable image */
