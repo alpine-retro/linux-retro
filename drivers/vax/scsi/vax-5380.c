@@ -47,8 +47,7 @@
 
 
 #include "../../scsi/NCR5380.h"
-//#include "../../scsi/NCR5380.c"
-#include "NCR5380.c"
+#include "../../scsi/NCR5380.c"
 
 
 const char *vax_5380_info (struct Scsi_Host *spnt) {
