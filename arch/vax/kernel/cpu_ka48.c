@@ -19,19 +19,6 @@
 #include <asm/ka48.h>
 #include <asm/clock.h>		/* For clock_init routines */
 
-static void ka48_pre_vm_init(void)
-{
-	/*
-	 * Resetting the cache involves disabling it, then clear it and enable
-	 * again.
-	 */
-	ka48_cache_disable();
-	ka48_cache_clear();
-	ka48_cache_enable();
-	mv_ka48.sidex = *(unsigned int *)SOC_SIDEX_ADDR;
-	__mtpr(PR_ACCS, 2);	/* Enable floating points */
-}
-
 static void ka48_post_vm_init(void)
 {
 #ifdef CONFIG_DZ
@@ -40,7 +27,7 @@ static void ka48_post_vm_init(void)
 #endif
 }
 
-static +const char *ka48_cpu_type_str(void)
+static const char *ka48_cpu_type_str(void)
 {
 	return "KA48";
 }
@@ -74,6 +61,19 @@ static void ka48_cache_enable(void)
 	*par_ctl |= (KA48_PARCTL_AGS |		/* AGS? */
 			KA48_PARCTL_NPEN |	/* N? Parity Enable */
 			KA48_PARCTL_CPEN);	/* Cpu parity enable */
+}
+
+static void ka48_pre_vm_init(void)
+{
+	/*
+	 * Resetting the cache involves disabling it, then clear it and enable
+	 * again.
+	 */
+	ka48_cache_disable();
+	ka48_cache_clear();
+	ka48_cache_enable();
+	mv_ka48.sidex = *(unsigned int *)SOC_SIDEX_ADDR;
+	__mtpr(PR_ACCS, 2);	/* Enable floating points */
 }
 
 static void ka48_dma_init(void)                                                                  
