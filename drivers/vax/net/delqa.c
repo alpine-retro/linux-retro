@@ -622,11 +622,12 @@ static void queue_setup_frame(struct net_device *dev)
 	unsigned int busaddr;
 	unsigned int csr;
 	unsigned int i;
+	unsigned int flags;
 
 	/* Point the first available TX descriptor at the setup
 	   frame and enable the transmitter */
 
-	spin_lock(&priv->lock);
+	spin_lock_irqsave(&priv->lock, flags);
 
 	i = priv->next_tx_free;
 
@@ -635,7 +636,7 @@ static void queue_setup_frame(struct net_device *dev)
 		priv->next_tx_free = 0;
 	}
 
-	spin_unlock(&priv->lock);
+	spin_unlock_irqrestore(&priv->lock, flags);
 
 	desc = priv->descs->txdesc + i;
 
@@ -658,7 +659,7 @@ static void queue_setup_frame(struct net_device *dev)
 	dump_descs(dev);
 #endif
 
-	spin_lock(&priv->lock);
+	spin_lock_irqsave(&priv->lock, flags);
 
 	csr = read_reg(priv, DELQA_CSR);
 
@@ -671,7 +672,7 @@ static void queue_setup_frame(struct net_device *dev)
 		write_reg(priv, DELQA_XMTH, HIWORD(busaddr));
 	}
 
-	spin_unlock(&priv->lock);
+	spin_unlock_irqrestore(&priv->lock, flags);
 }
 
 static void delqa_reset(struct net_device *dev)
