@@ -105,14 +105,19 @@ good_area:
 			goto bad_area;
 	}
 survive:
-	{
-	   
-		int fault;
-	        fault = handle_mm_fault(mm, vma, address, reason & REASON_WRITE);
-		if (!fault)
+        switch (handle_mm_fault(mm, vma, address, reason & REASON_WRITE)) {
+		case VM_FAULT_MINOR:
+			current->min_flt++;
+			break;
+		case VM_FAULT_MAJOR:
+			current->maj_flt++;
+			break;
+		case VM_FAULT_SIGBUS:
 			goto do_sigbus;
-		if (fault < 0)
+		case VM_FAULT_OOM:
 			goto out_of_memory;
+		default:
+			BUG();
 	}
    
 	up_read(&mm->mmap_sem);
