@@ -67,6 +67,7 @@ typedef struct {
 #define in_irq()	hardirq_count()
 #define in_softirq()	softirq_count()
 #define in_interrupt()	irq_count()
+#define in_atomic()	(preempt_count() != 0)
 
 #define hardirq_trylock()	(!in_interrupt())
 #define hardirq_endlock()	do { } while (0)
