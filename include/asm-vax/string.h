@@ -7,6 +7,7 @@
 
 #undef __HAVE_ARCH_MEMCPY
 #define __HAVE_ARCH_MEMSET
+extern void * memset(void *dest, int value, __kernel_size_t size);
 #undef __HAVE_ARCH_STRCPY
 #undef __HAVE_ARCH_STRNCPY
 #undef __HAVE_ARCH_STRCAT
