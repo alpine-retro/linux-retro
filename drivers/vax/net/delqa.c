@@ -76,6 +76,7 @@ struct delqa_private {
 	unsigned int next_rx;
 	unsigned int last_tdr;              /* Last Time Domain Reflectometer value on TX */
 	spinlock_t lock;
+	struct device *parent;              /* The QBUS on which we live */
 };
 
 #define LOWORD(x) ((int)(x) & 0xffff)
@@ -286,7 +287,7 @@ static void delqa_tx_interrupt(struct net_device *dev, struct delqa_private *pri
 		desc->status2 = 0;
 
 		/* Free the mapping registers */
-		qbus_unmap(priv->tx_map[priv->next_tx_pending]);
+		qbus_unmap(priv->parent, priv->tx_map[priv->next_tx_pending]);
 
 		/* At least one descriptor freed up */
 		desc_freed = 1;
@@ -429,7 +430,7 @@ static irqreturn_t delqa_interrupt(const int irq, void *dev_id, struct pt_regs *
 		if (csr & DELQA_CSR_NEX_MEM_INT) {
 			dump_csr("Q-bus memory error", dev);
 			dump_descs(dev);
-			qbus_dumpmap();
+			qbus_dumpmap(priv->parent);
 
 			/* FIXME: what should we do here? */
 			panic("DELQA bus memory access error");
@@ -503,7 +504,7 @@ static int delqa_start_xmit(struct sk_buff *skb, struct net_device *dev)
 	/* FIXME: These mapping registers MUST be allocated at init time
 	   to prevent any possibility of failure here - see above comment */
 
-	priv->tx_map[i] = qbus_alloc_mapregs(skb->data, skb->len);
+	priv->tx_map[i] = qbus_alloc_mapregs(priv->parent, skb->data, skb->len);
 	if (priv->tx_map[i] == NULL) {
 		/* FIXME: What should I do here? */
 		panic("delqa_start_xmit: no map reg");
@@ -637,7 +638,7 @@ static void queue_setup_frame(struct net_device *dev)
 
 	desc = priv->descs->txdesc + i;
 
-	priv->tx_map[i] = qbus_alloc_mapregs(priv->setup_frame, priv->setup_frame_len);
+	priv->tx_map[i] = qbus_alloc_mapregs(priv->parent, priv->setup_frame, priv->setup_frame_len);
 	if (priv->tx_map[i] == NULL) {
 		panic("delqa queue_setup_frame: dma mapping failed");
 	}
@@ -702,7 +703,7 @@ static int delqa_open(struct net_device *dev)
 
 	delqa_reset(dev);
 
-	if (qbus_request_irq(priv->qbus_vector, delqa_interrupt, 0, "delqa", dev)) {
+	if (qbus_request_irq(priv->parent, priv->qbus_vector, delqa_interrupt, 0, "delqa", dev)) {
 		printk("delqa_open: cannot get qbus irq %d\n", priv->qbus_vector);
 		return -EAGAIN;
 	}
@@ -794,7 +795,7 @@ static int init_desc_rings(struct net_device *dev)
 			goto cleanup;
 		}
 
-		priv->rx_map[i] = qbus_alloc_mapregs(buf, RXBUFSIZE);
+		priv->rx_map[i] = qbus_alloc_mapregs(priv->parent, buf, RXBUFSIZE);
 		if (priv->rx_map[i] == NULL) {
 			printk("delqa init_desc_rings: dma mapping failed");
 			kfree(buf);
@@ -850,7 +851,7 @@ cleanup:
 	for (i=0; i<RXDESCS; i++) {
 		if (priv->rx_map[i] != NULL) {
 			kfree(priv->rx_map[i]->virtaddr);
-			qbus_unmap(priv->rx_map[i]);
+			qbus_unmap(priv->parent, priv->rx_map[i]);
 			priv->rx_map[i] = NULL;
 		}
 	}
@@ -882,26 +883,28 @@ static int delqa_probe(struct qbus_device *qbus_dev)
 
 	spin_lock_init(&priv->lock);
 
-	priv->base = qbus_ioremap(qbus_dev->csr, 16);
+	priv->parent = get_device(qbus_dev->dev.parent);
+
+	priv->base = qbus_ioremap(priv->parent, qbus_dev->csr, 16);
 	if (priv->base == NULL) {
 		status = -ENOMEM;
-		goto cleanup_dev;
+		goto cleanup;
 	}
 
 	priv->descs = kmalloc(sizeof(struct delqa_descs), GFP_KERNEL);
 	if (priv->descs == NULL) {
 		status = -ENOMEM;
-		goto cleanup_priv;
+		goto cleanup;
 	}
 
 	dev->mem_start = (unsigned int)priv->descs;
 	dev->mem_end = (unsigned int)priv->descs + sizeof(*(priv->descs));
 
-	priv->qbus_vector = qbus_alloc_vector();
+	priv->qbus_vector = qbus_alloc_vector(priv->parent);
 	if (!priv->qbus_vector) {
 		printk("delqa_probe: cannot allocate QBUS interrupt vector\n");
 		status = -EAGAIN;
-		goto cleanup_priv;
+		goto cleanup;
 	}
 
 	write_reg(priv, DELQA_VECTOR, priv->qbus_vector);
@@ -909,7 +912,7 @@ static int delqa_probe(struct qbus_device *qbus_dev)
 	printk("delqa qbus vector: %d (0%03o, 0x%04x)\n", priv->qbus_vector, priv->qbus_vector, priv->qbus_vector);
 
 	/* This is purely informational */ 
-	dev->irq = qbus_vector_to_irq(priv->qbus_vector);
+	dev->irq = qbus_vector_to_irq(priv->parent, priv->qbus_vector);
 
         printk("Ethernet address in ROM: ");
         for (i = 0; i < 6; i++) {
@@ -920,15 +923,15 @@ static int delqa_probe(struct qbus_device *qbus_dev)
 	/* Here we need to setup qbus mapping registers so that the DELQA
 	   can DMA to and from our buffers */
 
-	priv->desc_map = qbus_alloc_mapregs(priv->descs, sizeof(struct delqa_descs));
+	priv->desc_map = qbus_alloc_mapregs(priv->parent, priv->descs, sizeof(struct delqa_descs));
 	if (priv->desc_map == NULL) {
 		status = -ENOMEM;
-		goto cleanup_priv;
+		goto cleanup;
 	}
 
 	status = init_desc_rings(dev);
 	if (status < 0) {
-		goto cleanup_priv;
+		goto cleanup;
 	}
 
         dev->open = delqa_open;
@@ -942,17 +945,17 @@ static int delqa_probe(struct qbus_device *qbus_dev)
 
 	status = register_netdev(dev);
 	if (status) {
-		goto cleanup_priv;
+		goto cleanup;
 	}
 
 	return 0;
 
-cleanup_priv:
+cleanup:
 	if (priv->desc_map) {
-		qbus_unmap(priv->desc_map);
+		qbus_unmap(qbus_dev->dev.parent, priv->desc_map);
 	}
 	if (priv->qbus_vector) {
-		qbus_free_vector(priv->qbus_vector);
+		qbus_free_vector(qbus_dev->dev.parent, priv->qbus_vector);
 	}
 	if (priv->descs) {
 		kfree(priv->descs);
@@ -960,8 +963,10 @@ cleanup_priv:
 	if (priv->base) {
 		qbus_iounmap(priv->base);
 	}
+	if (priv->parent) {
+		put_device(priv->parent);
+	}
 
-cleanup_dev:
 	free_netdev(dev);
 
 	return status;
