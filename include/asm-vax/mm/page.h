@@ -79,9 +79,16 @@ extern int console_loglevel;
 #define PAGE_OFFSET		__PAGE_OFFSET
 #define __pa(x)			((unsigned long) (x) - PAGE_OFFSET)
 #define __va(x)			((void *)((unsigned long) (x) + PAGE_OFFSET))
-#define MAP_NR(addr)		(__pa(addr) >> PAGE_SHIFT)
-#define virt_to_page(kaddr)	(mem_map + (__pa(kaddr) >> PAGE_SHIFT))
+
+/* Find this SPTE for addr and extract the PFN from that.  This is safe
+   to use for _any_ S0 address */
+#define MAP_NR(addr)		(((GET_HWSPTE_VIRT(addr))->hwpte & PAGELET_PFN_MASK) >> 3)
+
+#define virt_to_page(kaddr)	(mem_map + MAP_NR(kaddr))
 #define VALID_PAGE(page)	((page - mem_map) < max_mapnr)
+
+#define VM_DATA_DEFAULT_FLAGS	(VM_READ | VM_WRITE | VM_EXEC | \
+					VM_MAYREAD | VM_MAYWRITE | VM_MAYEXEC)
 
 #endif /* __KERNEL__ */
 
