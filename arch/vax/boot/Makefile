@@ -5,5 +5,7 @@
 # DON'T put your own dependencies here
 # unless it's something special (ie not a .c file).
 
-obj-y   := head.o lib.o hexdump.o mmstart.o cpu_sel.o startup.o 
+extra-y := head.o
+
+obj-y   := lib.o hexdump.o mmstart.o cpu_sel.o startup.o 
 
