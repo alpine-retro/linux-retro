@@ -14,13 +14,12 @@
 #include <asm/mv.h>
 #include <asm/vaxcpu.h>
 
-
-static void __init vax_dev_init(void)
+static int __init vax_dev_init(void)
 {
    if (mv->init_devices) {
       mv->init_devices();
    }
-   return;
+   return 1;
 }
     
 subsys_initcall(vax_dev_init);
