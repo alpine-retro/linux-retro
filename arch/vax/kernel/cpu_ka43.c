@@ -23,7 +23,7 @@
 #include <asm/mv.h>
 #include <asm/vaxcpu.h>
 #include <asm/vsa.h>
-#include <asm/mm/tlb.h>
+#include <asm/tlbflush.h>
 #include <asm/ka43.h>
 
 #include <asm/clock.h>   /* for clock_init routines */

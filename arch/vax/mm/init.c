@@ -13,6 +13,7 @@
 #include <asm/pgtable.h>
 #include <asm/pgalloc.h>
 #include <asm/rpb.h>
+#include <asm/tlbflush.h>
 
 #define VAX_INIT_DEBUG
 

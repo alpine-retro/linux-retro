@@ -20,7 +20,7 @@
 #include <asm/rpb.h>
 #include <asm/page.h>
 #include <asm/mv.h>
-#include <asm/mm/tlb.h>
+#include <asm/tlbflush.h>
 
 #define COMMAND_LINE_SIZE 256  
 

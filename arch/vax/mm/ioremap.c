@@ -49,6 +49,7 @@
 #include <asm/page.h>
 #include <asm/pgtable.h>
 #include <asm/pgalloc.h>
+#include <asm/tlbflush.h>
 
 /* Defined in head.S */
 extern pte_t *iomap_base;
