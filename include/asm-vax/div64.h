@@ -1,13 +1,38 @@
-#ifndef __VAX_DIV64
-#define __VAX_DIV64
+#ifndef __ASM_VAX_DIV64
+#define __ASM_VAX_DIV64
 
-/* atp jan 2001. Take from asm-s390. 
- * FIXME: replace by quadword divide */
+/*
+ * DA: stolen from parisc port - probably can be optimized a lot beter 
+ */
 
-#define do_div(n,base) ({ \
-int __res; \
-__res = ((unsigned long) n) % (unsigned) base; \
-n = ((unsigned long) n) / (unsigned) base; \
-__res; })
+/*
+ * unsigned long long division.  Yuck Yuck!  What is Linux coming to?
+ * This is 100% disgusting
+ */
+#define do_div(n,base)							\
+({									\
+	unsigned long __low, __low2, __high, __rem;			\
+	__low  = (n) & 0xffffffff;					\
+	__high = (n) >> 32;						\
+	if (__high) {							\
+		__rem   = __high % (unsigned long)base;			\
+		__high  = __high / (unsigned long)base;			\
+		__low2  = __low >> 16;					\
+		__low2 += __rem << 16;					\
+		__rem   = __low2 % (unsigned long)base;			\
+		__low2  = __low2 / (unsigned long)base;			\
+		__low   = __low & 0xffff;				\
+		__low  += __rem << 16;					\
+		__rem   = __low  % (unsigned long)base;			\
+		__low   = __low  / (unsigned long)base;			\
+		n = __low  + ((long long)__low2 << 16) +		\
+			((long long) __high << 32);			\
+	} else {							\
+		__rem = __low % (unsigned long)base;			\
+		n = (__low / (unsigned long)base);			\
+	}								\
+	__rem;								\
+})
+#endif
 
-#endif  /* __ASM_VAX_DIV64_H */
+
