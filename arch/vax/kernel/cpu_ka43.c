@@ -95,9 +95,11 @@ void ka43_pre_vm_init(void)
 /* dont call ka43_cache_reset before this function (unlikely) */
 void ka43_post_vm_init(void)
 {
+#ifdef CONFIG_DZ
    init_dz11_console(0x200A0000, 3);
 
    dz_serial_console_init(0, 0);
+#endif
 
    cpu_regs = ioremap(KA43_CPU_BASE, KA43_CPU_SIZE);
    ka43_creg_addr = ioremap(KA43_CH2_CREG, 1);

@@ -60,9 +60,11 @@ void ka410_pre_vm_init(void)
 
 void ka410_post_vm_init(void)
 {
+#ifdef CONFIG_DZ
    init_dz11_console(0x200A000, 3);
 
    dz_serial_console_init(0,0);
+#endif
 }
 
 const char *ka410_cpu_type_str(void)

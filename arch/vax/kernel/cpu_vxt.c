@@ -9,6 +9,8 @@
  *  may 2002. It looks as if the 20040058 address is right for prom output.
  */
 
+/* FIXME: recent VXT work in 2.4 needs to be pulled over */
+
 #include <linux/types.h>   /* For NULL */
 #include <linux/kernel.h>  /* For printk */
 
@@ -63,9 +65,10 @@ void vxt_pre_vm_init(void)
 
 void vxt_post_vm_init(void)
 {
-   
+#ifdef CONFIG_DZ   
    init_dz11_console(0x200A0000, 3);
    dz_serial_console_init(0, 0);
+#endif
 }
 
 

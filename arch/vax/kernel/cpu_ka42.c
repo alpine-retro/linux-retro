@@ -71,9 +71,11 @@ void ka42_post_vm_init(void)
 #define KA42_CADR_DSE 0x10
    __mtpr(KA42_CADR_S2E|KA42_CADR_S1E|KA42_CADR_ISE|KA42_CADR_DSE, PR_CADR);
 
+#ifdef CONFIG_DZ
    init_dz11_console(0x200A0000, 3);
 
    dz_serial_console_init(0, 0);
+#endif
 }
 
 void ka42_init_devices(void)

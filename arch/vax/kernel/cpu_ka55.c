@@ -91,9 +91,11 @@ void ka55_pre_vm_init(void)
 
 void ka55_post_vm_init(void)
 {
+#ifdef CONFIG_DZ
    init_dz11_console(0x25000000, 3);
 
    dz_serial_console_init(0, 0);
+#endif
 }
 
 const char *ka55_cpu_type_str(void)

@@ -29,8 +29,7 @@
 void cpu_idle(void)
 {
 	/* endless idle loop with no priority at all */
-	current->nice = 20;
-	current->counter = -100;
+	current->__nice = 20;
 
 	while(1) {
 		/* Although we are an idle CPU, we do not want to 

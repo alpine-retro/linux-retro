@@ -176,8 +176,7 @@ no_context:
 out_of_memory:
 	if (current->pid == 1)
 	{
-		current->policy |= SCHED_YIELD;
-		schedule();
+		yield();
 		goto survive;
 	}
 	up_read(&mm->mmap_sem);
