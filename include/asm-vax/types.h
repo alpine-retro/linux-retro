@@ -46,7 +46,6 @@ typedef unsigned long long u64;
 /* DMA addresses come in generic and 64-bit flavours.  */
 
 typedef u32 dma_addr_t;
-typedef u64 dma64_addr_t;
 
 #endif /* __KERNEL__ */
 
