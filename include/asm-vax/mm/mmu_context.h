@@ -66,4 +66,6 @@ extern inline void activate_mm(struct mm_struct *prev,
         switch_mm(prev, next, current, smp_processor_id());
 }
 
+#define deactivate_mm(tsk,mm)  do { } while (0)
+
 #endif
