@@ -1,5 +1,6 @@
 
-           Obtaining & Building VAX userland binaries
+Obtaining & Building VAX userland binaries
+==========================================
 
 This file provides some information on obtaining pre-built binaries
 to run on your VAX and how to build your own.
@@ -25,6 +26,10 @@ More info on this root filesystem is at
 
 (Kaj-Micheal Lang is working on a newer root filesystem, using
 shared libs: http://merman.tal.org/vax/)
+
+
+Cross-compiling uClibc
+======================
 
 If you want to cross-compile your own userland binaries, you'll need
 to build uClibc:
@@ -122,6 +127,10 @@ diff -u -r1.1.1.4 syscalls.c
 
       Copy this executable to your VAX filesystem and run it.
 
+
+Building a native compiler
+==========================
+
 It should be possible to cross-compile the compiler itself, to
 build a native compiler for use within the VAX filesystem.
 (As of 2003-10-30, the native compiler builds and runs, but dies
@@ -147,6 +156,23 @@ still some work to do on it.)
 
          make install prefix=~/linux-vax/vaxroot
 
+
+Cross-compiling glibc
+=====================
+
+Glibc isn't working yet, but we're getting closer.  It now builds as
+far as libc.so:
+
+   cvs linux-vax/cvs/glibc
+   mkdir b-vax
+   cd b-vax
+   ../configure --host=vax-dec-linux --build=i386-pc-linux \
+      --with-headers=/home/kenn/linux-vax/kbuild/kernel-2.6-libc-vax/include \
+      --enable-add-ons --disable-profile --without-gd --without-fp
+   make lib
+
+If you just do 'make' with no targets, it will do 'make lib others', but the
+'others' target doesn't build yet.
 
 $Id$
 
