@@ -181,7 +181,7 @@ void __init setup_arch(char **cmdline_p)
 	setup_smp();
 #endif
 
-#ifdef CONFIG_FB
+#ifdef CONFIG_DUMMY_CONSOLE
 	/*
 	 * We need a dummy console up at cons_init time, otherwise there'll
 	 * be no VTs allocated for the real fbdev console to later take over.
