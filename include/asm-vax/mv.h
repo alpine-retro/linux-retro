@@ -60,6 +60,7 @@ struct vax_mv {
 #define MV_MCHECK		36
 #define MV_INIT_DEVICES		40
 #define MV_CPU_TYPE_STR         44
+#define MV_SIDEX		48
 
 
 #ifndef __ASSEMBLY__
