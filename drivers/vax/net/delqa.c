@@ -14,7 +14,7 @@
 
    TODO: Allow multiple DELQAs at different base addresses.
 
-   TODO: Reset BELQA on q-bus memory access error (is this the right
+   TODO: Reset DELQA on q-bus memory access error (is this the right
          thing to do?).
 
    TODO: Implement delqa_tx_timeout().
@@ -860,17 +860,26 @@ cleanup:
 	return -ENOMEM;
 }
 
-static int delqa_init(struct net_device *dev)
+static int delqa_probe(struct qbus_device *qbus_dev)
 {
+	struct net_device *dev;
 	struct delqa_private *priv;
 	int i;
 	int status = 0;
 
-	dev->priv = kmalloc(sizeof(struct delqa_private), GFP_KERNEL);
-	if (dev->priv == NULL) {
+	switch (QBUS_OCTAL_CSR(qbus_dev->csr)) {
+		case 0774440:
+			/* This could be a DELQA */
+			break;
+		default:
+			/* Not one of our expected CSR addresses */
+			return 1;
+	}
+
+	dev = alloc_etherdev(sizeof(struct delqa_private));
+	if (!dev) {
 		return -ENOMEM;
-	}	
-	memset(dev->priv, 0, sizeof(struct delqa_private));
+	}
 
 	priv = (struct delqa_private *) dev->priv;
 
@@ -928,9 +937,12 @@ static int delqa_init(struct net_device *dev)
         dev->set_multicast_list = &delqa_set_multicast;
         dev->dma = 0;
 
-	ether_setup(dev);
+	status = register_netdev(dev);
+	if (status) {
+		goto cleanup3;
+	}
 
-	return status;
+	return 0;
 
 cleanup3:
 	qbus_unmap(priv->desc_map);
@@ -942,21 +954,23 @@ cleanup1:
 	iounmap(priv->base);
 
 cleanup0:
-	kfree(dev->priv);
-	dev->priv = NULL;
+	free_netdev(dev);
 
 	return status;
 }
 
-struct net_device delqa_dev = {
-	init: delqa_init
+static struct qbus_driver delqa_driver = {
+	.probe	 	= delqa_probe,
+	.drv = {
+		.name	= "delqa",
+	},
 };
 
-int __init delqa_probe(void)
+int __init delqa_init(void)
 {
-	return register_netdev(&delqa_dev);
+	return qbus_register_driver(&delqa_driver);
 }
 
 
-__initcall(delqa_probe);
+device_initcall(delqa_init);
 
