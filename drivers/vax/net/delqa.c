@@ -943,6 +943,8 @@ static int delqa_probe(struct qbus_device *qbus_dev)
         dev->set_multicast_list = &delqa_set_multicast;
         dev->dma = 0;
 
+	SET_NETDEV_DEV(dev, &qbus_dev->dev);
+
 	status = register_netdev(dev);
 	if (status) {
 		goto cleanup;
