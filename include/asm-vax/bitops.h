@@ -409,7 +409,7 @@ static __inline__ int ffs(int x)
  */
 
 extern __inline__ unsigned long 
-find_next_zero_bit(void * addr,	unsigned long size, unsigned long offset)
+find_next_zero_bit(const void * addr,	unsigned long size, unsigned long offset)
 {
 	unsigned int * p = ((unsigned int *) addr) + (offset >> 5);
 	unsigned int result = offset & ~31UL;
