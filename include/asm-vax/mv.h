@@ -66,8 +66,8 @@ extern struct vax_mv mv_vxt;
 #undef USE_NEW_VECTORS
 #ifdef USE_NEW_VECTORS
 /*
- * This defines a match for a machine vector and a macro to install
- * such a match structure.
+ * This defines a match for a machine vector and a macro to place 
+ * such a match structure into the right section at link time
  */
 struct machvec_match {
 	struct vax_mv *mv;
@@ -78,10 +78,8 @@ struct machvec_match {
 	unsigned long sidex_match;
 };
 
-#define SET_VECTOR(vec)						\
-	static struct machvec_match *__init_vecmatch_##vec	\
-	__attribute_used__					\
-	__attribute__((__section__(".init.vecmatch"))) = &(vec)
+#define __CPU_MATCH	__attribute__((__section__(".init.vecmatch")))
+
 #endif /* USE_NEW_VECTORS */
 
 

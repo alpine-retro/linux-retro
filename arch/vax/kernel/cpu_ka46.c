@@ -140,7 +140,7 @@ struct vax_mv mv_ka46 = {
 };
 
 #ifdef USE_NEW_VECTORS
-struct machvec_match mvm_ka46 = {
+struct machvec_match __CPU_MATCH mvm_ka46 = {
 	.mv = &mv_ka46,
 	.sid_mask = VAX_SID_FAMILY_MASK,
 	.sid_match = VAX_MARIAH << VAX_SID_FAMILY_SHIFT,
@@ -150,8 +150,6 @@ struct machvec_match mvm_ka46 = {
 	.sidex_mask = 0x00000000,
 	.sidex_match = 0x00000000,
 };
-
-SET_VECTOR (mvm_ka46);
 #endif /* USE_NEW_VECTORS */
 
 static struct platform_device ka46_vsbus_device = {

@@ -22,8 +22,9 @@ static unsigned int *ka650_cacr = (unsigned int *)0x20084000;
 
 static void ka650_pre_vm_init(void)
 {
+#ifndef USE_NEW_VECTORS
 	mv_ka650.sidex = *(unsigned int *)CVAX_SIDEX_ADDR;
-
+#endif
 	/*
 	 * Disable the level 1 and level 2 caches.  My docs say that the
 	 * caches are disabled automatically at power up and when DCOK
@@ -80,6 +81,34 @@ struct vax_mv mv_ka650 = {
 	.cpu_type_str = ka650_cpu_type_str,
 	.clock_init = generic_clock_init,
 };
+
+#ifdef USE_NEW_VECTORS
+struct machvec_match __CPU_MATCH mvm_ka650 = {
+	.mv = &mv_ka650,
+	.sid_mask = VAX_SID_FAMILY_MASK,
+	.sid_match = VAX_CVAX << VAX_SID_FAMILY_SHIFT,
+
+	.sidex_addr = CVAX_SIDEX_ADDR,
+
+	.sidex_mask = CVAX_SIDEX_TYPE_MASK | CVAX_Q22_SUBTYPE_MASK,
+	.sidex_match = (CVAX_SIDEX_TYPE_Q22 << CVAX_SIDEX_TYPE_SHIFT) |
+			(CVAX_Q22_SUBTYPE_KA650 << CVAX_Q22_SUBTYPE_SHIFT),
+};
+
+
+struct machvec_match __CPU_MATCH mvm_ka655 = {
+	.mv = &mv_ka650,
+	.sid_mask = VAX_SID_FAMILY_MASK,
+	.sid_match = VAX_CVAX << VAX_SID_FAMILY_SHIFT,
+
+	.sidex_addr = CVAX_SIDEX_ADDR,
+
+	.sidex_mask = CVAX_SIDEX_TYPE_MASK | CVAX_Q22_SUBTYPE_MASK,
+	.sidex_match = (CVAX_SIDEX_TYPE_Q22 << CVAX_SIDEX_TYPE_SHIFT) |
+			(CVAX_Q22_SUBTYPE_KA655 << CVAX_Q22_SUBTYPE_SHIFT),
+};
+
+#endif /* USE_NEW_VECTORS */
 
 static struct platform_device ka650_cqbic_device = {
 	.name = "cqbic"
