@@ -20,12 +20,10 @@ static void __init early_console_write(struct console *cons, const char *p,
 		unsigned int len)
 {
 	while (len--) {
-		mv->post_vm_putchar(*p);
- 
-		if (*p == '\n') {
+		if (*p == '\n')
 			mv->post_vm_putchar('\r');
-		}
-		p++;
+
+		mv->post_vm_putchar(*p++);
 	}
 }
 
@@ -37,10 +35,9 @@ struct console __initdata early_console = {
 
 void __init enable_early_printk(void)
 {
-	if (!mv->post_vm_putchar) {
+	if (!mv->post_vm_putchar)
 		/* Cannot support early printk */
 		return;
-	}
 
 	early_console_enabled = 1;
 	register_console(&early_console);
