@@ -3,14 +3,11 @@
 
    Quick-and-dirty driver for DELQA/DESQA (Q-bus ethernet adapters)
 
-   (C) 2002, Kenn Humborg
+   (C) 2002-2004, Kenn Humborg
 
    TODO: Pre-allocate the Q-bus mapping registers for TX at init time and
          re-use them, rather than allocating them for each packet.  This
          would remove the only failure possibility from delqa_start_xmit().
-
-   TODO: Don't hard-code the interrupt vector.  Add an API to the Q-bus 
-         driver to allocate a vector instead.
 
    TODO: Allow multiple DELQAs at different base addresses.
 
@@ -42,8 +39,6 @@
 
 /* Where does the DELQA traditionally live on the bus? */
 #define DELQA_CSR_BUS_ADDR 0774440
-
-#define DELQA_QBUS_VECTOR 4
 
 /* FIXME: Are these numbers OK?  These are what NetBSD uses. */
 #define RXDESCS 30
@@ -890,24 +885,30 @@ static int delqa_probe(struct qbus_device *qbus_dev)
 	priv->base = qbus_ioremap(qbus_dev->csr, 16);
 	if (priv->base == NULL) {
 		status = -ENOMEM;
-		goto cleanup0;
+		goto cleanup_dev;
 	}
 
 	priv->descs = kmalloc(sizeof(struct delqa_descs), GFP_KERNEL);
 	if (priv->descs == NULL) {
 		status = -ENOMEM;
-		goto cleanup1;
+		goto cleanup_priv;
 	}
 
 	dev->mem_start = (unsigned int)priv->descs;
 	dev->mem_end = (unsigned int)priv->descs + sizeof(*(priv->descs));
 
-	/* FIXME: get the vector from the q-bus adapter driver */
-	write_reg(priv, DELQA_VECTOR, DELQA_QBUS_VECTOR);
-	priv->qbus_vector = DELQA_QBUS_VECTOR;
+	priv->qbus_vector = qbus_alloc_vector();
+	if (!priv->qbus_vector) {
+		printk("delqa_probe: cannot allocate QBUS interrupt vector\n");
+		status = -EAGAIN;
+		goto cleanup_priv;
+	}
+
+	write_reg(priv, DELQA_VECTOR, priv->qbus_vector);
 
 	printk("delqa qbus vector: %d (0%03o, 0x%04x)\n", priv->qbus_vector, priv->qbus_vector, priv->qbus_vector);
 
+	/* This is purely informational */ 
 	dev->irq = qbus_vector_to_irq(priv->qbus_vector);
 
         printk("Ethernet address in ROM: ");
@@ -922,12 +923,12 @@ static int delqa_probe(struct qbus_device *qbus_dev)
 	priv->desc_map = qbus_alloc_mapregs(priv->descs, sizeof(struct delqa_descs));
 	if (priv->desc_map == NULL) {
 		status = -ENOMEM;
-		goto cleanup2;
+		goto cleanup_priv;
 	}
 
 	status = init_desc_rings(dev);
 	if (status < 0) {
-		goto cleanup3;
+		goto cleanup_priv;
 	}
 
         dev->open = delqa_open;
@@ -941,21 +942,26 @@ static int delqa_probe(struct qbus_device *qbus_dev)
 
 	status = register_netdev(dev);
 	if (status) {
-		goto cleanup3;
+		goto cleanup_priv;
 	}
 
 	return 0;
 
-cleanup3:
-	qbus_unmap(priv->desc_map);
+cleanup_priv:
+	if (priv->desc_map) {
+		qbus_unmap(priv->desc_map);
+	}
+	if (priv->qbus_vector) {
+		qbus_free_vector(priv->qbus_vector);
+	}
+	if (priv->descs) {
+		kfree(priv->descs);
+	}
+	if (priv->base) {
+		iounmap(priv->base);
+	}
 
-cleanup2:
-	kfree(priv->descs);
-
-cleanup1:
-	iounmap(priv->base);
-
-cleanup0:
+cleanup_dev:
 	free_netdev(dev);
 
 	return status;
