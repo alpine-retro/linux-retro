@@ -28,6 +28,8 @@
 #include <asm/clock.h>
 #include <linux/mc146818rtc.h>
 
+u64 jiffies_64;
+
 spinlock_t rtc_lock = SPIN_LOCK_UNLOCKED;
 extern rwlock_t xtime_lock;
 /* last time the cmos clock got updated */
