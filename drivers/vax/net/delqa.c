@@ -407,7 +407,7 @@ static void delqa_rx_interrupt(struct net_device *dev, struct delqa_private *pri
 
 }
 
-static void delqa_interrupt(const int irq, void *dev_id, struct pt_regs *regs)
+static irqreturn_t delqa_interrupt(const int irq, void *dev_id, struct pt_regs *regs)
 {
 	struct net_device *dev = (struct net_device *)dev_id;
 	struct delqa_private *priv = (struct delqa_private *)dev->priv;
@@ -457,6 +457,8 @@ static void delqa_interrupt(const int irq, void *dev_id, struct pt_regs *regs)
 #endif
 
 	spin_unlock(&priv->lock);
+
+	return IRQ_HANDLED;
 }
 
 static int delqa_start_xmit(struct sk_buff *skb, struct net_device *dev)
