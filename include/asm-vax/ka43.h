@@ -132,29 +132,8 @@ struct ka43_mcframe {           /* Format of KA43 machine check frame: */
 #define KA43_MC_RESTART 0x00008000      /* Restart possible*/
 #define KA43_PSL_FPDONE 0x00010000      /* First Part Done */
 
-static char *ka43_mctype[] = {
-           "no error (0)",                 /* Code 0: No error */
-           "FPA: protocol error",          /* Code 1-5: FPA errors */
-           "FPA: illegal opcode",
-           "FPA: operand parity error",
-           "FPA: unknown status",
-           "FPA: result parity error",
-           "unused (6)",                   /* Code 6-7: Unused */
-           "unused (7)",
-           "MMU error (TLB miss)",         /* Code 8-9: MMU errors */
-           "MMU error (TLB hit)",
-           "HW interrupt at unused IPL",   /* Code 10: Interrupt error */
-           "MOVCx impossible state",       /* Code 11-13: Microcode errors */
-           "undefined trap code (i-box)",
-           "undefined control store address",
-           "unused (14)",                  /* Code 14-15: Unused */
-           "unused (15)",
-           "PC tag or data parity error",  /* Code 16: Cache error */
-           "data bus parity error",        /* Code 17: Read error */
-           "data bus error (NXM)",         /* Code 18: Write error */
-           "undefined data bus state",     /* Code 19: Bus error */
-};
 #define MC43_MAX        19
+extern char *ka43_mctype[MC43_MAX+1];
 
 #endif /* __ASSEMBLY */
 
