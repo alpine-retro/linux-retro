@@ -165,7 +165,7 @@ asmlinkage int sys_ptrace(long request, long pid, long addr, long data)
 		if (current->ptrace & PT_PTRACED) {
 			res = -EPERM;
 			goto out;
-		res = security_ops->ptrace(current->parent, current);
+		res = security_ptrace(current->parent, current);
 		if (res)
 			goto out;
 		}
