@@ -1,5 +1,6 @@
 
 #include <linux/init.h>
+#include <linux/types.h>
 
 #include <asm/mv.h>
 
@@ -52,12 +53,38 @@ void __boot boot_printint(unsigned int x)
 	}
 }
 
-void __boot boot_memzero(unsigned char *addr, unsigned int size)
+
+
+void * __boot boot_memset(void *s, int c, size_t count)
 {
-	while (size) {
-		*addr = 0;
-		addr++;
-		size--;
+	char *xs = (char *) s;
+
+	while (count--)
+		*xs++ = c;
+
+	return s;
+}
+
+void * __boot boot_memzero(void *s, size_t count)
+{
+	return boot_memset(s, 0, count);
+}
+
+
+void __boot boot_memmove(void *dest, const void *src, size_t count)
+{
+	char *tmp, *s;
+
+	if (dest <= src) {
+		tmp = (char *) dest;
+		s = (char *) src;
+		while (count--)
+			*tmp++ = *s++;
+	} else {
+		tmp = (char *) dest + count;
+		s = (char *) src + count;
+		while (count--)
+			*--tmp = *--s;
 	}
 }
 
