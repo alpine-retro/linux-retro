@@ -25,15 +25,14 @@
 
 
 #include <asm/dz11.h>
-#include <asm/io.h>    /* For ioremap() */
+#include <asm/io.h>	/* For ioremap() */
 #include <asm/mtpr.h>
 #include <asm/mv.h>
 #include <asm/pgtable.h>
-#include <asm/system.h>  /* For HALT */
+#include <asm/system.h>	/* For HALT */
 #include <asm/vaxcpu.h>
 
 /* This is the main machine vector pointer */
-
 struct vax_mv *mv;
 
 /************************************************************************/
@@ -42,22 +41,21 @@ struct vax_mv *mv;
 
 void mtpr_putchar(int c)
 {
-   unsigned char xc;
-   xc  = (char) (c & 0xff);
-   while ((Xmfpr(PR_TXCS) & PR_TXCS_READY) == 0) {
-      /* busy wait */
-   }
-   Xmtpr (xc, PR_TXDB);
+	unsigned char xc;
+	int delay = 100;
 
-   /* If the char just printed was a \n or \r, wait a short while.
-      Otherwise a printk() followed by a HALT can cause the
-      console's halt message to overwrite the text just printed */
-   if ((c == '\r') || (c == '\n')) {
-      int delay=100;
-      while (delay--) {
-         /* busy wait */
-      }
-   }
+	xc  = (char) (c & 0xff);
+	while ((Xmfpr(PR_TXCS) & PR_TXCS_READY) == 0)
+		/* busy wait */;
+
+	Xmtpr(xc, PR_TXDB);
+
+	/* If the char just printed was a \n or \r, wait a short while.
+	 * Otherwise a printk() followed by a HALT can cause the
+	 * console's halt message to overwrite the text just printed */
+	if ((c == '\r') || (c == '\n'))
+		while (delay--)
+			/* busy wait */;
 }
 
 int mtpr_getchar(void)
@@ -67,23 +65,20 @@ int mtpr_getchar(void)
 	return 0;
 }
 
-
 /************************************************************************/
 /* These functions can be used by implementations that do console I/O
    via ROM routines at 0x20040058 and 0x20040044 (KA410, KA42 and KA43
-   CPUs).  These functions can only be used before VM is enabled.  */
+   CPUs). These functions can only be used before VM is enabled. */
 
 void ka46_48_49_prom_putchar(int c)
 {
-  asm ("
-      movzbl %0, %%r2   # zero-extended byte convert.
-      jsb 0x20040068
-      "
-       : /* nothing */
-       : "g" (c)
-       : "r2" );
+	asm ("
+		movzbl %0, %%r2   # zero-extended byte convert.
+		jsb 0x20040068"
+		: /* nothing */
+		: "g" (c)
+		: "r2");
 }
-
  
 int ka46_48_49_prom_getchar(void)
 {
@@ -94,13 +89,12 @@ int ka46_48_49_prom_getchar(void)
 
 void ka4x_prom_putchar(int c)
 {
-  asm ("
-      movzbl %0, %%r2   # zero-extended byte convert.
-      jsb 0x20040058
-      "
-       : /* nothing */
-       : "g" (c)
-       : "r2" );
+	asm ("
+			movzbl %0, %%r2   # zero-extended byte convert.
+			jsb 0x20040058"
+			: /* nothing */
+			: "g" (c)
+			: "r2");
 }
 
 int ka4x_prom_getchar(void)
@@ -115,54 +109,50 @@ int ka4x_prom_getchar(void)
 /* These functions can be used by implementations that do console I/O
    via a DZ11-compatible chip (KA410, KA42 and KA43 CPUs).  These functions can 
    only be used after VM is enabled and the DZ11 registers have been 
-   mapped by map_dz11_regs().  */
+   mapped by map_dz11_regs(). */
 
-	 
+
 /* This is the serial line on the DZ11 that we should use as the
    console.  Normally it is line 3 */
 static unsigned int dz11_line;
 
-	 
 /* stuff a char out of a DZ11-compatible serial chip */
 void dz11_putchar(int c)
 {
-    u_int txcs,txdb,done;
+	u_int txcs, txdb, done;
+	
+	txdb = txcs = done = 0;
+	txdb = (c & DZ11_TDR_DATA_MASK);
 
-    txdb = txcs = done = 0;
+	/* Stop all I/O activity by clearing MSE */
+	dz11_addr->csr = 0;
 
-    txdb = (c & DZ11_TDR_DATA_MASK);
+	/* Enable transmit the relevant line */
+	dz11_addr->tcr = DZ11_TCR_LINEENAB0 << dz11_line;
 
-    /* Stop all I/O activity by clearing MSE */
-    dz11_addr->csr = 0;
+	/* Set line to 9600,8N1 and enable reception */
+	dz11_addr->rbuf_lpr.lpr = DZ11_LPR_RXENAB |
+		DZ11_SPEED_9600 | DZ11_CHARLGTH_8 | dz11_line;
 
-    /* Enable transmit the relevant line */
-    dz11_addr->tcr = DZ11_TCR_LINEENAB0 << dz11_line;
+	/* Set Master Scan Enable to allow I/O */
+	dz11_addr->csr = DZ11_CSR_MSE;
 
-    /* Set line to 9600,8N1 and enable reception */
-    dz11_addr->rbuf_lpr.lpr = DZ11_LPR_RXENAB |
-			DZ11_SPEED_9600 | DZ11_CHARLGTH_8 | dz11_line;
+	/* Wait for Transmit Ready, then stuff char into TDR register */
+	do {
+		txcs = (u_short) dz11_addr->csr;
+		if (txcs & DZ11_CSR_TRDY) {
+			/* We should really check that this TRDY is for 
+			 * the correct line, and not one of the other lines */
+			dz11_addr->msr_tdr.tdr = (u_short) txdb;
+			done = 1;
+		}
+	} while (!done);
 
-
-    /* Set Master Scan Enable to allow I/O */
-    dz11_addr->csr = DZ11_CSR_MSE;
-
-    /* Wait for Transmit Ready, then stuff char into TDR register */
-    do {
-       txcs = (u_short) dz11_addr->csr;
-       if (txcs & DZ11_CSR_TRDY) {
-
-	     /* We should really check that this TRDY is for 
-	        the correct line, and not one of the other lines */
-             dz11_addr->msr_tdr.tdr = (u_short) txdb;
-             done = 1;
-       }
-    } while (!done);
-
-    /* Wait again for Transmit Ready */
-    while ( ((txcs = dz11_addr->csr ) & DZ11_CSR_TRDY) == 0) ;
+	/* Wait again for Transmit Ready */
+	while (((txcs = dz11_addr->csr) & DZ11_CSR_TRDY) == 0)
+		/* wait */;
 }
 
-      
 int dz11_getchar(void)
 {
 	/* Not yet implemented */
@@ -172,12 +162,10 @@ int dz11_getchar(void)
 
 void init_dz11_console(unsigned long dz11_phys_addr, unsigned int line)
 {
-   if (dz11_addr != NULL) {
-      return;
-   }
+	if (dz11_addr != NULL)
+		return;
 
-   dz11_addr = ioremap(dz11_phys_addr, sizeof(*dz11_addr));
+	dz11_addr = ioremap(dz11_phys_addr, sizeof(*dz11_addr));
 }
-
-#endif /* CONFIG_DZ */	 
+#endif /* CONFIG_DZ */
 
