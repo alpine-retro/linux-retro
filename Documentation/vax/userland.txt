@@ -37,9 +37,12 @@ to build uClibc:
       However, it requires some headers that are only created
       by the kernel build process.  It also cannot deal with 
       the separate output directory provided by kernel 2.6.
-      So you need to run, say, 'make ka650_defconfig' in your
-      2.6 source tree, then run 'make'.  You can hit Ctrl-C
-      once the SPLIT config step has finished.
+      The easiest way to prepare this tree is to checkout a 
+      clean 2.6 tree and do:
+
+         make ka650_defconfig
+         make include/asm
+         make include/linux/version.h
 
    o  Run 'make config' or 'make menuconfig' and set 
       KERNEL_SOURCE to the base of the kernel source tree
