@@ -3,6 +3,10 @@
  *  VXT CPU in the VXT2000 machines.
  *
  *  From mailing list messages the SID is 14000006 but NetBSD uses 14000008.
+ * 
+ *  This may work for other ka48 based systems,
+ *  
+ *  may 2002. It looks as if the 20040058 address is right for prom output.
  */
 
 #include <linux/types.h>   /* For NULL */
@@ -30,11 +34,11 @@ struct vxt_machine_vector mv_vxt = {
 	vxt_pre_vm_init,
 	vxt_post_vm_init,
 
-	mtpr_putchar,  /* pre_vm_putchar */
-	mtpr_getchar,  /* pre_vm_getchar */
+	ka4x_prom_putchar,  /* pre_vm_putchar */
+	ka4x_prom_getchar,  /* pre_vm_getchar */
 
-	mtpr_putchar,  /* post_vm_putchar */
-	mtpr_getchar,  /* post_vm_getchar */
+	dz11_putchar,  /* post_vm_putchar */
+	dz11_getchar,  /* post_vm_getchar */
 
 	NULL,          /* console_init */
 
@@ -59,7 +63,9 @@ void vxt_pre_vm_init(void)
 
 void vxt_post_vm_init(void)
 {
-   register_console(&vax_console);
+   
+   init_dz11_console(0x200A0000, 3);
+   dz_serial_console_init(0, 0);
 }
 
 
