@@ -254,7 +254,7 @@ idcpu (void)
 			 */
 			sidex = * ((unsigned long *) mvm->sidex_addr);
 			if ((sidex & mvm->sidex_mask) == mvm->sidex_match) {
-				mvm->mv.sidex = sidex;
+				mvm->mv->sidex = sidex;
 				return mvm->mv;
 			}
 		}
