@@ -78,7 +78,7 @@ struct machvec_match {
 	unsigned long sidex_match;
 };
 
-#define __CPU_MATCH	__attribute__((__section__(".init.vecmatch")))
+#define __CPU_MATCH	__attribute_used__ __attribute__((__section__(".init.vecmatch")))
 
 #endif /* USE_NEW_VECTORS */
 
