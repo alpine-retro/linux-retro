@@ -1,7 +1,6 @@
 #ifndef _VAX_CHECKSUM_H
 #define _VAX_CHECKSUM_H
 
-#include <linux/in6.h>
 #include <asm/uaccess.h>
 
 /*
