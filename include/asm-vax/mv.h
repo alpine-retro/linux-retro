@@ -133,6 +133,7 @@ static inline int is_ka48(void) {
 #else
 	return 0;
 #endif
+}
 #endif /* !__ASSEMBLY__ */
 
 #endif /* __VAX_MV_H_ */
