@@ -9,7 +9,7 @@
  *  may 2002. It looks as if the 20040058 address is right for prom output.
  */
 
-/* FIXME: recent VXT work in 2.4 needs to be pulled over */
+#warning recent VXT work in 2.4 needs to be pulled over
 
 #include <linux/types.h>   /* For NULL */
 #include <linux/kernel.h>  /* For printk */
@@ -24,14 +24,7 @@ void vxt_post_vm_init(void);
 const char *vxt_cpu_type_str(void);
 
 
-struct vxt_machine_vector {
-	struct vax_mv mv;
-	unsigned int sidex;
-};
-
-
-struct vxt_machine_vector mv_vxt = {
-	{
+struct vax_mv mv_vxt = {
 	vxt_pre_vm_init,
 	vxt_post_vm_init,
 
@@ -51,8 +44,8 @@ struct vxt_machine_vector mv_vxt = {
 
 	vxt_cpu_type_str,
 	generic_clock_init,
-	NULL
-	}
+	NULL,
+	.sidex = -1,
 };
 
 extern unsigned long dz_serial_console_init(unsigned long, unsigned long);
