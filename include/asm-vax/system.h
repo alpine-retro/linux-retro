@@ -74,8 +74,8 @@ extern void __switch_to(struct task_struct*, struct task_struct*);
         __r0;                                                   \
 })
 
-#define local_irq_save(flags)           ((flags) = getipl())
-#define local_irq_save_off(flags)	((flags) = swpipl(31))
+#define local_save_flags(flags)		((flags) = getipl())
+#define local_irq_save(flags)		((flags) = swpipl(31))
 #define local_irq_restore(flags)	setipl(flags)
 #define local_irq_disable()		setipl(31)
  
