@@ -393,11 +393,6 @@ static __inline__ int ffs(int x)
 {
 	int r;
 
-	/*
-	 * FIXME: We're forcing the input to be in memory or register.
-	 * However, if was "g", gcc may decide to make an immediate value
-	 * out of it, which is not accepted by CPU (and gas).
-	 */
 	__asm__("ffs $0, $32, %1, %0\n"
 		"bnequ 1f\n"
 		"movl $-1,%0\n"
