@@ -37,11 +37,6 @@ static int ka55_prom_getchar(void)
 	return 0;
 }
 
-static void ka55_pre_vm_init(void)
-{
-	mv_ka55.sidex = *(unsigned int *)RIGEL_SIDEX_ADDR;
-}
-
 static void ka55_post_vm_init(void)
 {
 #ifdef CONFIG_DZ
@@ -63,7 +58,6 @@ static void ka55_init_devices(void)
 }
 
 struct vax_mv mv_ka55 = {
-	.pre_vm_init = ka55_pre_vm_init,
 	.post_vm_init = ka55_post_vm_init,
 	.pre_vm_putchar = ka55_prom_putchar,
 	.pre_vm_getchar = ka55_prom_getchar,
@@ -73,4 +67,6 @@ struct vax_mv mv_ka55 = {
 	.cpu_type_str = ka55_cpu_type_str,
 	.clock_init = generic_clock_init,
 };
+
+#warning KA55 needs a struct cpumatch
 

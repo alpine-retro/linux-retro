@@ -19,7 +19,6 @@ static unsigned int *ka640_cacr = (unsigned int *)0x20084000;
 
 static void ka640_pre_vm_init(void)
 {
-	mv_ka640.sidex = *(unsigned int *)CVAX_SIDEX_ADDR;
 	 __mtpr(0, PR_CADR);
 }
 
@@ -35,8 +34,6 @@ static void ka640_post_vm_init(void)
 	 * the level 1 cache
 	 */
 	__mtpr(KA640_CADR_S2E|KA640_CADR_S1E|KA640_CADR_ISE|KA640_CADR_DSE, PR_CADR);
-
-	printk("KA640 sidex = %08x\n", mv_ka640.sidex);
 }
 
 static const char *ka640_cpu_type_str(void)
@@ -55,8 +52,7 @@ struct vax_mv mv_ka640 = {
 	.clock_init = generic_clock_init,
 };
 
-#ifdef USE_NEW_VECTORS
-static struct machvec_match __CPU_MATCH mvm_ka640 = {
+static struct cpu_match __CPU_MATCH cpumatch_ka640 = {
         .mv = &mv_ka640,
         .sid_mask = VAX_SID_FAMILY_MASK,
         .sid_match = VAX_CVAX << VAX_SID_FAMILY_SHIFT,
@@ -67,5 +63,4 @@ static struct machvec_match __CPU_MATCH mvm_ka640 = {
         .sidex_match = (CVAX_SIDEX_TYPE_Q22 << CVAX_SIDEX_TYPE_SHIFT) |
                         (CVAX_Q22_SUBTYPE_KA640 << CVAX_Q22_SUBTYPE_SHIFT),
 };
-#endif /* USE_NEW_VECTORS */
 

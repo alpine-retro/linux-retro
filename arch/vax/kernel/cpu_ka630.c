@@ -29,8 +29,7 @@ struct vax_mv mv_ka630 = {
 	.clock_init = generic_clock_init,
 };
 
-#ifdef USE_NEW_VECTORS
-static struct machvec_match __CPU_MATCH mvm_ka630 = {
+static struct cpu_match __CPU_MATCH cpumatch_ka630 = {
         .mv = &mv_ka630,
         .sid_mask = VAX_SID_FAMILY_MASK | UVAX2_SID_SUBTYPE_MASK,
         .sid_match = (VAX_UVAX2 << VAX_SID_FAMILY_SHIFT) |
@@ -40,7 +39,7 @@ static struct machvec_match __CPU_MATCH mvm_ka630 = {
         .sidex_match = 0x00000000,
 };
 
-static struct machvec_match __CPU_MATCH mvm_charon = {
+static struct cpu_match __CPU_MATCH cpumatch_charon = {
         .mv = &mv_ka630,
         .sid_mask = VAX_SID_FAMILY_MASK | UVAX2_SID_SUBTYPE_MASK,
         .sid_match = (VAX_UVAX2 << VAX_SID_FAMILY_SHIFT) |
@@ -49,6 +48,4 @@ static struct machvec_match __CPU_MATCH mvm_charon = {
         .sidex_mask = 0x00000000,
         .sidex_match = 0x00000000,
 };
-
-#endif /* USE_NEW_VECTORS */
 

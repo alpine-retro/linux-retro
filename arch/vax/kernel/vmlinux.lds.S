@@ -96,9 +96,9 @@ SECTIONS
 	*(.initcall7.init)
   }
   __initcall_end = .;
-  __init_vecmatch_start = .;
-  .init.vecmatch : { *(.init.vecmatch) }
-  __init_vecmatch_end = .;
+  __init_cpumatch_start = .;
+  .init.cpumatch : { *(.init.cpumatch) }
+  __init_cpumatch_end = .;
   . = ALIGN(4096);
   .init.ramfs : {
 	__initramfs_start = .;

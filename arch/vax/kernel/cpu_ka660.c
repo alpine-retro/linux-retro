@@ -17,18 +17,12 @@
 #include <asm/vaxcpu.h>
 #include <asm/clock.h>		/* For clock_init routines */
 
-static void ka660_pre_vm_init(void)
-{
-	mv_ka660.sidex = *(unsigned int *)SOC_SIDEX_ADDR;
-}
-
 static const char *ka660_cpu_type_str(void)
 {
 	return "KA660";
 }
 
 struct vax_mv mv_ka660 = {
-	.pre_vm_init = ka660_pre_vm_init,
 	.pre_vm_putchar = mtpr_putchar,
 	.pre_vm_getchar = mtpr_getchar,
 	.post_vm_putchar = mtpr_putchar,
@@ -37,8 +31,7 @@ struct vax_mv mv_ka660 = {
 	.clock_init = generic_clock_init,
 };
 
-#ifdef USE_NEW_VECTORS
-static struct machvec_match __CPU_MATCH mvm_ka660 = {
+static struct cpu_match __CPU_MATCH cpumatch_ka660 = {
         .mv = &mv_ka660,
         .sid_mask = VAX_SID_FAMILY_MASK,
         .sid_match = VAX_SOC << VAX_SID_FAMILY_SHIFT,
@@ -49,5 +42,4 @@ static struct machvec_match __CPU_MATCH mvm_ka660 = {
         .sidex_match = (SOC_SIDEX_TYPE_Q22 << SOC_SIDEX_TYPE_SHIFT) |
                         (SOC_Q22_SUBTYPE_KA660 << SOC_Q22_SUBTYPE_SHIFT),
 };
-#endif /* USE_NEW_VECTORS */
 
