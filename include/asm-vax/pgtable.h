@@ -3,6 +3,4 @@
 
 #include <asm/mm/pgtable.h>
 
-
 #endif /* _VAX_PGTABLE_H */
-
