@@ -16,8 +16,8 @@
 
 #ifndef __ASSEMBLY__
 struct vax_mv {
-	void (*pre_vm_init)(void);    /* Called after kernel relocation */
-	void (*post_vm_init)(void);   /* Called at start of setup_arch() */
+	void (*pre_vm_init)(void);	/* Called after kernel relocation */
+	void (*post_vm_init)(void);	/* Called at start of setup_arch() */
 
 	void (*pre_vm_putchar)(int);
 	int (*pre_vm_getchar)(void);
@@ -25,28 +25,29 @@ struct vax_mv {
 	void (*post_vm_putchar)(int);
 	int (*post_vm_getchar)(void);
 
-	void (*console_init)(void);   /* If implemented, this is called from 
-				         drivers/char/tty_io.c, console_init() */
-                                         
-	void (*reboot)(void);         /* If implemented, these are called from */
-	void (*halt)(void);           /* machine_restart/_halt */
-        
-        void (*mcheck)(void *);       /* machine check handler */
+	void (*console_init)(void);	/* If implemented, this is called from
+					   drivers/char/tty_io.c, console_init() */
 
-	void (*init_devices)(void);   /* Optional */
+	void (*reboot)(void);		/* If implemented, these are called from */
+	void (*halt)(void);		/* machine_restart/_halt */
+
+        void (*mcheck)(void *);		/* Machine check handler */
+
+	void (*init_devices)(void);	/* Optional */
 
 	const char * (*cpu_type_str)(void);
-        /* clock routines */
-        void (*clock_init)(void);     /* called by time_init() to set up RTC */
-        unsigned int *clock_base;     /* address of clock page for vsbus RTC */
-};
 
+        void (*clock_init)(void);	/* Called by time_init() to set up RTC */
+        unsigned int *clock_base;	/* Address of clock page for vsbus RTC */
+
+	unsigned int sidex;		/* If not available, it's set to -1 */
+};
 #endif /* !__ASSEMBLY__ */
 
-
-/* Offsets suitable for use in assembly code.  These must be maintained
-   by hand (until someone finds a neat way of calculating them
-   automagically) */
+/*
+ * Offsets suitable for use in assembly code. These must be maintained
+ * by hand (until someone finds a neat way of calculating them automagically)
+ */
 #define MV_PRE_VM_INIT		0
 #define MV_POST_VM_INIT		4
 #define MV_PRE_VM_PUTCHAR	8
@@ -62,41 +63,55 @@ struct vax_mv {
 
 
 #ifndef __ASSEMBLY__
+extern struct vax_mv *mv;		/* Points to the applicable MV */
 
-extern struct vax_mv *mv;
+extern struct vax_mv mv_ka43;		/* All others may be available, or not */
+extern struct vax_mv mv_ka46;
+extern struct vax_mv mv_ka55;
+
 
 /* These functions are implemented in arch/vax/kernel/cpu_generic.c.
    They apply to lots of CPUs. */
+extern void mtpr_putchar(int c);
+extern int mtpr_getchar(void);
 
-void mtpr_putchar(int c);
-int mtpr_getchar(void);
+extern void ka46_48_49_prom_putchar(int c);
+extern int ka46_48_49_prom_getchar(void);
 
-void ka46_48_49_prom_putchar(int c);
-int ka46_48_49_prom_getchar(void);
+extern void ka4x_prom_putchar(int c);
+extern int ka4x_prom_getchar(void);
 
-void ka4x_prom_putchar(int c);
-int ka4x_prom_getchar(void);
+extern void dz11_putchar(int c);
+extern int dz11_getchar(void);
+extern void init_dz11_console(unsigned long dz11_phys_addr, unsigned int line);
 
-void dz11_putchar(int c);
-int dz11_getchar(void);
-void init_dz11_console(unsigned long dz11_phys_addr, unsigned int line);
-
-/* FIXME: These should be removed eventually */
+/*
+ * FIXME: These should be removed eventually after there's no more code
+ * which needs to know exact CPU type.
+ */
 static inline int is_ka43(void) {
-	extern struct vax_mv mv_ka43;
-	return (mv==&mv_ka43);
+#ifdef CONFIG_CPU_KA42
+	return (mv == &mv_ka43);
+#else
+	return 0;
+#endif
 }
 
 static inline int is_ka46(void) {
-	extern struct vax_mv mv_ka46;
-	return (mv==&mv_ka46);
+#ifdef CONFIG_CPU_KA46
+	return (mv == &mv_ka46);
+#else
+	return 0;
+#endif
 }
 
 static inline int is_ka55(void) {
-	extern struct vax_mv mv_ka55;
-	return (mv==&mv_ka55);
+#ifdef CONFIG_CPU_KA55
+	return (mv == &mv_ka55);
+#else
+	return 0;
+#endif
 }
-
 #endif /* !__ASSEMBLY__ */
 
 #endif /* __VAX_MV_H_ */
