@@ -11,7 +11,7 @@
 #include <asm/vaxcpu.h>   /* CPU type definitions */
 
 
-struct vax_mv *idcpu_uvax2(unsigned int sid)
+static struct vax_mv *idcpu_uvax2(unsigned int sid)
 {
 	unsigned int subtype;
 
@@ -41,7 +41,7 @@ struct vax_mv *idcpu_uvax2(unsigned int sid)
 	return NULL;
 }
 
-struct vax_mv *idcpu_cvax_qbus(unsigned int sidex)
+static struct vax_mv *idcpu_cvax_qbus(unsigned int sidex)
 {
 	unsigned int subtype;
 
@@ -76,7 +76,7 @@ struct vax_mv *idcpu_cvax_qbus(unsigned int sidex)
 	return NULL;
 }
 
-struct vax_mv *idcpu_cvax_vs3100(unsigned int sidex)
+static struct vax_mv *idcpu_cvax_vs3100(unsigned int sidex)
 {
 	/*
 	 * We don't know how to interpret the SIDEX in this case, but the
@@ -92,7 +92,7 @@ struct vax_mv *idcpu_cvax_vs3100(unsigned int sidex)
 #endif
 }
 
-struct vax_mv *idcpu_cvax(void)
+static struct vax_mv *idcpu_cvax(void)
 {
 	unsigned int sidex;
 	unsigned int type;
@@ -119,7 +119,7 @@ struct vax_mv *idcpu_cvax(void)
 	return NULL;
 }
 
-struct vax_mv *idcpu_soc_qbus(unsigned int sidex)
+static struct vax_mv *idcpu_soc_qbus(unsigned int sidex)
 {
 	unsigned int subtype;
 
@@ -144,7 +144,7 @@ struct vax_mv *idcpu_soc_qbus(unsigned int sidex)
 	return NULL;
 }
 
-struct vax_mv *idcpu_soc(void)
+static struct vax_mv *idcpu_soc(void)
 {
 	unsigned int sidex;
 	unsigned int type;
@@ -173,7 +173,7 @@ struct vax_mv *idcpu_soc(void)
 	return NULL;
 }
 
-struct vax_mv *idcpu_rigel(void)
+static struct vax_mv *idcpu_rigel(void)
 {
 	/*
 	 * We don't know how to interpret the SIDEX in this case, but the
@@ -189,7 +189,7 @@ struct vax_mv *idcpu_rigel(void)
 #endif
 }
 
-struct vax_mv *idcpu_mariah(void)
+static struct vax_mv *idcpu_mariah(void)
 {
 	/*
 	 * We don't know how to interpret the SIDEX in this case, but the
@@ -205,7 +205,7 @@ struct vax_mv *idcpu_mariah(void)
 #endif
 }
 
-struct vax_mv *idcpu_nvax(void)
+static struct vax_mv *idcpu_nvax(void)
 {
 	/*
 	 * We don't know how to interpret the SIDEX in this case, but the
