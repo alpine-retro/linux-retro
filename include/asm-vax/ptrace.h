@@ -84,6 +84,7 @@ struct user_regs_struct {
 #define user_mode(regs) ((regs)->psl.accmode == PSL_MODE_USER) 
 
 #define instruction_pointer(regs) ((regs)->pc)
+#define profile_pc(regs) instruction_pointer(regs)
 
 extern void hex_dump(void *, unsigned int);
 extern void show_regs(struct pt_regs *);
