@@ -78,6 +78,6 @@ typedef struct {
 /* FIXME: implement irq_exit() properly when we do CONFIG_PREEMPT */
 #define irq_exit()	(preempt_count() -= HARDIRQ_OFFSET)
 
-#define synchronize_irq()	barrier();
+#define synchronize_irq(irq)	barrier();
 
 #endif /* _ASM_VAX_HARDIRQ_H */
