@@ -5,9 +5,7 @@
 
 struct task_struct;
 
-#ifndef __SMP__
-
-/* Later, we will probably arrange for current to live in R11
+/* Later, we might arrange for current to live in R11
    permanently.  For now, I'm going to compute it from the 
    current kernel stack pointer.  Note that we may be called
    while on the interrupt stack, so we need to use MFPR to
@@ -22,10 +20,5 @@ static inline struct task_struct * get_current(void)
 }
 
 #define current get_current()
-
-
-#else
-#error SMP not supported
-#endif
 
 #endif /* _VAX_CURRENT_H */

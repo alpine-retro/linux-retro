@@ -19,11 +19,7 @@
  * Updates for 2.4.3+ atp Mar 2002
  */
 
-#ifdef CONFIG_SMP
-#define LOCK_PREFIX "lock ; "
-#else
 #define LOCK_PREFIX ""
-#endif
 
 #define ADDR (*(volatile long *) addr)
 
