@@ -15,6 +15,7 @@
 #include <linux/init.h>
 #include <linux/slab.h>
 #include <linux/interrupt.h>
+#include <linux/device.h>
 
 #include <asm/bus/qbus.h>
 
@@ -36,25 +37,6 @@ static unsigned int num_pagelets(void *start, unsigned int len)
 	end_pagelet = ((unsigned int)start + len - 1) >> PAGELET_SHIFT;
 
 	return end_pagelet - start_pagelet + 1;
-}
-
-__init static int qbus_init(void)
-{
-	int i;
-
-	if (cqbic_mapregbase == NULL) {
-		cqbic_mapregbase = (unsigned int *)ioremap(CQBIC_MAPREGPHYS, 
-					CQBIC_NUMMAPREGS * sizeof(unsigned int));
-#if QBUS_DEBUG
-		printk("CQBIC map registers mapped at %p\n", cqbic_mapregbase);
-#endif
-	}
-
-	for (i=0; i<CQBIC_NUMMAPREGS; i++) {
-		cqbic_mapregbase[i] = 0;
-	}
-
-	return 0;
 }
 
 static int find_n_free(unsigned int n)
@@ -165,5 +147,35 @@ int qbus_request_irq(unsigned int irq,
 	return request_irq(irq / 4 + 128, handler, irqflags, devname, dev_id);
 }
 
-__initcall(qbus_init);
+int qbus_bus_match(struct device *dev, struct device_driver *drv)
+{
+	printk("qbus_match: called dev %p, drv %p\n", dev, drv);
+	return 0;
+}
+
+struct bus_type qbus_bus_type = {
+	.name  = "qbus",
+	.match = qbus_bus_match,
+};
+
+__init static int qbus_init(void)
+{
+	int i;
+
+	if (cqbic_mapregbase == NULL) {
+		cqbic_mapregbase = (unsigned int *)ioremap(CQBIC_MAPREGPHYS, 
+					CQBIC_NUMMAPREGS * sizeof(unsigned int));
+#if QBUS_DEBUG
+		printk("CQBIC map registers mapped at %p\n", cqbic_mapregbase);
+#endif
+	}
+
+	for (i=0; i<CQBIC_NUMMAPREGS; i++) {
+		cqbic_mapregbase[i] = 0;
+	}
+
+	return bus_register(&qbus_bus_type);
+}
+
+postcore_initcall(qbus_init);
 
