@@ -191,6 +191,7 @@ pid_t kernel_thread(int (*fn)(void *), void * arg, unsigned long flags)
 int sys_clone(unsigned long clone_flags, unsigned long newsp, struct pt_regs *regs)
 {
 	int retval;
+	struct task_struct *p;
 
 	if (!newsp) {
 		newsp = regs->sp;
@@ -199,22 +200,27 @@ int sys_clone(unsigned long clone_flags, unsigned long newsp, struct pt_regs *re
 	printk("sys_clone: calling do_fork(0x%08lx, 0x%08lx, 0x%p)\n",
 				clone_flags, newsp, regs); 
 #endif
-	retval = do_fork(clone_flags, newsp, regs, 0);
+	p = do_fork(clone_flags & ~CLONE_IDLETASK, newsp, regs, 0);
+	retval = IS_ERR(p) ? PTR_ERR(p) : p->pid;
 
 #ifdef VAX_PROCESS_DEBUG
-	printk("sys_clone: do_fork() returned %d\n", retval);
+	printk("sys_clone: do_fork() returned %p, pid %d\n", p, retval);
 #endif
 	return retval;
 }
 
 int sys_fork(struct pt_regs *regs)
 {
-	return do_fork(SIGCHLD, regs->sp, regs, 0);
+	struct task_struct *p;
+	p = do_fork(SIGCHLD, regs->sp, regs, 0);
+	return IS_ERR(p) ? PTR_ERR(p) : p->pid;
 }
 
 int sys_vfork(struct pt_regs *regs)
 {
-	return do_fork(CLONE_VFORK | CLONE_VM | SIGCHLD, regs->sp, regs, 0);
+	struct task_struct *p;
+	p = do_fork(CLONE_VFORK | CLONE_VM | SIGCHLD, regs->sp, regs, 0);
+	return IS_ERR(p) ? PTR_ERR(p) : p->pid;
 }
 
 /*
