@@ -81,6 +81,22 @@ void dz11_putchar(int c);
 int dz11_getchar(void);
 void init_dz11_console(unsigned long dz11_phys_addr, unsigned int line);
 
+/* FIXME: These should be removed eventually */
+static inline int is_ka43(void) {
+	extern struct vax_mv mv_ka43;
+	return (mv==&mv_ka43);
+}
+
+static inline int is_ka46(void) {
+	extern struct vax_mv mv_ka46;
+	return (mv==&mv_ka46);
+}
+
+static inline int is_ka55(void) {
+	extern struct vax_mv mv_ka55;
+	return (mv==&mv_ka55);
+}
+
 #endif /* !__ASSEMBLY__ */
 
 #endif /* __VAX_MV_H_ */
