@@ -22,6 +22,7 @@ unsigned int rpb_size = sizeof(struct rpb_struct);
 char *vax_linux_banner="Linux/VAX (linux-vax@mithra.physics.montana.edu)\n";
 extern void start_kernel(void);
 extern void guard_int_stack(void);  /* arch/vax/kernel/interrupt.c */
+extern void enable_early_printk(void);
 
 /* This is a transitionary function. When things are finally sorted
  * the only tasks this function will perform will relate to the interaction
@@ -51,17 +52,16 @@ void vax_start_kernel(void)
    /* set the number of 4k pages */
    max_pfn = max_hwpfn/8;
    
-   printk(vax_linux_banner);
-
    /* Protect us from interrupt stack overflows */
    guard_int_stack();
 
-   /* If it is possible to register a console for your
-      machine at this point in the boot sequence, do so
-      in post_vm_init().  Otherwise, implement mv->console_init()
-      which will be called later. */
-   
    mv->post_vm_init();
+
+#ifdef CONFIG_EARLY_PRINTK
+   enable_early_printk();
+#endif
+
+   printk(vax_linux_banner);
 
    #ifdef __SMP__
    static int boot_cpu = 1;

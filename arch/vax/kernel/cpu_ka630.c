@@ -13,7 +13,6 @@
 
 #include <asm/mtpr.h>
 #include <asm/mv.h>
-#include <asm/simple_io.h>
 #include <asm/vaxcpu.h>
 #include <asm/clock.h>   /* for clock_init routines */
  
@@ -57,7 +56,7 @@ void ka630_pre_vm_init(void)
 
 void ka630_post_vm_init(void)
 {
-   register_console(&vax_console);
+   /* Nothing to do here */
 }
 
 const char *ka630_cpu_type_str(void)

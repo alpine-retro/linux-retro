@@ -31,12 +31,16 @@ struct vax_mv *idcpu_uvax2(unsigned int sid)
 
 	switch (subtype) {
 
+#ifdef CONFIG_CPU_KA630
 		case UVAX2_SID_SUBTYPE_KA630:
 		case UVAX2_SID_SUBTYPE_CHARON:
 			return &mv_ka630;
+#endif
 
+#ifdef CONFIG_CPU_KA410
 		case UVAX2_SID_SUBTYPE_KA410:
 			return &mv_ka410;
+#endif
 
 		default:
 			/* Unsupported MicroVAX II CPU - Type E/I PR$_SID
@@ -58,12 +62,16 @@ struct vax_mv *idcpu_cvax_qbus(unsigned int sidex)
 	   similar, since all three have the same firmware.  */
 	switch (subtype) {
 
+#ifdef CONFIG_CPU_KA650
 		case CVAX_Q22_SUBTYPE_KA650:
 		case CVAX_Q22_SUBTYPE_KA655:
 			return &mv_ka650;
+#endif
 
+#ifdef CONFIG_CPU_KA640
 		case CVAX_Q22_SUBTYPE_KA640:
 			return &mv_ka640;
+#endif
 
 		default:
 			/* Unsupported QBUS CVAX CPU - Type E/P/L 20040004 
@@ -80,7 +88,12 @@ struct vax_mv *idcpu_cvax_vs3100(unsigned int sidex)
 	   only CPU we know of that will match this far is the KA42 (as
 	   used in VS3100/m38) */
 
+#ifdef CONFIG_CPU_KA42
 	return &mv_ka42;
+#else
+	HALT;
+	return NULL;
+#endif
 }
 
 struct vax_mv *idcpu_cvax(void)
@@ -116,8 +129,10 @@ struct vax_mv *idcpu_soc_qbus(unsigned int sidex)
 
 	switch (subtype) {
 
+#ifdef CONFIG_CPU_KA660
 		case SOC_Q22_SUBTYPE_KA660:
 			return &mv_ka660;
+#endif
 
 		default:
 			/* Unsupported QBUS SOC CPU - Type E/P/L 20040004 
@@ -141,8 +156,10 @@ struct vax_mv *idcpu_soc(void)
 		case SOC_SIDEX_TYPE_Q22:
 			return idcpu_soc_qbus(sidex);
 
+#ifdef CONFIG_CPU_VXT
 		case SOC_SIDEX_TYPE_VXT:
 			return &mv_vxt;
+#endif
 
 		default:
 			/* Unsupported SOC CPU - Type E/P/L 20040004 at
@@ -159,7 +176,12 @@ struct vax_mv *idcpu_rigel(void)
 	   only CPU we know of that will match this far is the KA43 (as
 	   used in VS3100/m76) */
 
+#ifdef CONFIG_CPU_KA43
 	return &mv_ka43;
+#else
+	HALT;
+	return NULL;
+#endif
 }
 
 struct vax_mv *idcpu_mariah(void)
@@ -168,7 +190,12 @@ struct vax_mv *idcpu_mariah(void)
 	   only CPU we know of that will match this far is the KA46 (as
 	   used in VS4000/m60) */
 
+#ifdef CONFIG_CPU_KA46
 	return &mv_ka46;
+#else
+	HALT;
+	return NULL;
+#endif
 }
 
 struct vax_mv *idcpu_nvax(void)
@@ -177,7 +204,12 @@ struct vax_mv *idcpu_nvax(void)
 	   only CPU we know of that will match this far is the KA55 (as
 	   used in MicroVAX 3100m85) */
 
+#ifdef CONFIG_CPU_KA55
 	return &mv_ka55;
+#else
+	HALT;
+	return NULL;
+#endif
 }
 
 struct vax_mv *idcpu(void)

@@ -15,7 +15,6 @@
 
 #include <asm/mtpr.h>
 #include <asm/mv.h>
-#include <asm/simple_io.h>
 #include <asm/vaxcpu.h>
 #include <asm/clock.h>   /* for clock_init routines */
  
@@ -64,7 +63,6 @@ void ka660_pre_vm_init(void)
 
 void ka660_post_vm_init(void)
 {
-   register_console(&vax_console);
 }
 
 

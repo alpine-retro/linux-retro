@@ -13,7 +13,6 @@
 
 #include <asm/mtpr.h>
 #include <asm/mv.h>
-#include <asm/simple_io.h>
 #include <asm/vaxcpu.h>
 #include <asm/clock.h>   /* for clock_init routines */
 
@@ -72,8 +71,6 @@ void ka640_post_vm_init(void)
 
    /* Writing to PR_CADR on the CVAX chip implicitly clears the level 1 cache */
    __mtpr(KA640_CADR_S2E|KA640_CADR_S1E|KA640_CADR_ISE|KA640_CADR_DSE, PR_CADR);
-
-   register_console(&vax_console);
 
    printk("KA640 sidex = %08x\n", mv_ka640.sidex);
 }

@@ -941,6 +941,7 @@ static int __init vax_lance_init(struct net_device *dev)
 		return -ENOMEM;
 	}
 
+#ifdef CONFIG_CPU_KA43
 	if (is_ka43()) {
 
 		/* FIXME:
@@ -958,6 +959,7 @@ static int __init vax_lance_init(struct net_device *dev)
 	   	ka43_diagmem_remap(dev->mem_start, 65536);
 		 
 	}
+#endif /* CONFIG_CPU_KA43 */
 	
 
 	dev->mem_end = dev->mem_start + 65536;
