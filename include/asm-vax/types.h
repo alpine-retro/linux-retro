@@ -1,6 +1,8 @@
 #ifndef _VAX_TYPES_H
 #define _VAX_TYPES_H
 
+#ifndef __ASSEMBLY__
+
 typedef unsigned short umode_t;
 
 /*
@@ -22,10 +24,16 @@ typedef __signed__ long long __s64;
 typedef unsigned long long __u64;
 #endif
 
+#endif /* __ASSEMBLY__ */
+
 /*
  * These aren't exported outside the kernel to avoid name space clashes
  */
 #ifdef __KERNEL__
+
+#define BITS_PER_LONG 32
+
+#ifndef __ASSEMBLY__
 
 #include <linux/config.h>
 
@@ -41,7 +49,6 @@ typedef unsigned int u32;
 typedef signed long long s64;
 typedef unsigned long long u64;
 
-#define BITS_PER_LONG 32
 
 /* DMA addresses come in generic and 64-bit flavours (although I can't
    see 64-bit DMA having any meaning on VAX - KPH).  */
@@ -49,6 +56,8 @@ typedef unsigned long long u64;
 typedef u32 dma_addr_t;
 
 typedef u64 dma64_addr_t;
+
+#endif /* __ASSEMBLY__ */
 
 #endif /* __KERNEL__ */
 
