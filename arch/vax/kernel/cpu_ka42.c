@@ -87,6 +87,7 @@ static int __init ka42_platform_device_init(void)
 	if (!retval) {
 #ifdef CONFIG_VSBUS
 		vsbus_add_fixed_device(&ka42_vsbus_device.dev, "lance", 0x200e0000, 5);
+		vsbus_add_fixed_device(&ka42_vsbus_device.dev, "dz", 0x200a0000, 6);
 #endif
 	}
 	
