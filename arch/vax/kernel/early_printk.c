@@ -49,7 +49,7 @@ void __init disable_early_printk(void)
 {
 	if (early_console_enabled) {
 		if (mv->keep_early_console)
-			printk (KERN_WARN "Not disabling early console "
+			printk (KERN_WARNING "Not disabling early console "
 					"because it's still needed!\n");
 		else {
 			printk (KERN_INFO "Disabling early console\n");
