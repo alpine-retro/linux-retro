@@ -52,28 +52,9 @@ CORE_FILES := arch/vax/kernel/kernel.o arch/vax/mm/mm.o $(CORE_FILES)
 
 
 all: mopboot 
-archonly: mopbootx diskbootx
 
-vmlinux.bin: vmlinux FORCE
-	$(OBJCOPY) $(OBJCOPYFLAGS) $< $@
-
-header.bin:
-	dd if=/dev/zero of=header.bin bs=512 count=1
-
-# This target should re-compile anything that's changed
-mopboot: vmlinux.bin header.bin
-	cat header.bin vmlinux.bin > vmlinux.SYS
-	$(SETCMDLINE) vmlinux.SYS $(DEFAULT_CMDLINE)
-	
-# this is helpful for low level debuggery	
-listfile: 
-	rm -f vmlinux.lst
-	$(OBJDUMP) -D vmlinux > vmlinux.lst 
-
-# This target will only re-compile stuff that's changed in arch/vax
-mopbootx: linkonly vmlinux.bin header.bin
-	cat header.bin vmlinux.bin > vmlinux.SYS
-	$(SETCMDLINE)  vmlinux.SYS $(DEFAULT_CMDLINE)
+# This will make a MOP-bootable image
+mopboot: vmlinux.SYS
 
 # This will make a disk-bootable image.  dd this directly to a
 # disk and then tell your VAX to boot from this disk
@@ -84,32 +65,35 @@ mopbootx: linkonly vmlinux.bin header.bin
 # use the vmlinux.SYS and something like asbl. Dont forget to
 # set the command line to something useful like "root=/dev/sda1"
 #
-diskboot: vmlinux.bin
-	$(MKBOOTBLK) vmlinux.bin > vmlinux.dsk
-	cat vmlinux.bin >> vmlinux.dsk
+diskboot: vmlinux.dsk
 	@echo " "
 	@echo "      Dont forget to set the kernel command line with"
 	@echo "   " $(SETCMDLINE)
 	@echo " "
 
+vmlinux.bin: vmlinux
+	$(OBJCOPY) $(OBJCOPYFLAGS) $< $@
 
-# ... and this one only rebuilds stuff in arch/vax
-diskbootx: linkonly vmlinux.bin
-	$(MKBOOTBLK) vmlinux.bin > vmlinux.dsk
-	cat vmlinux.bin >> vmlinux.dsk
-	@echo " "
-	@echo "      Dont forget to set the kernel command line with"
-	@echo "   " $(SETCMDLINE)
-	@echo " "
+vmlinux.SYS: vmlinux.bin
+	dd if=/dev/zero bs=512 count=1 of=$@ 2>/dev/null
+	cat $< > $@
+	$(SETCMDLINE) $@ $(DEFAULT_CMDLINE)
 
-linkonly: FORCE $(ARCHDIRS) $(TOOLSDIR)
-	@$(call rule_link_vmlinux)
+vmlinux.dsk: vmlinux.bin
+	$(MKBOOTBLK) $< > $@
+	cat $< >> $@
+	
+# this is helpful for low level debuggery	
+listfile: 
+	rm -f vmlinux.lst
+	$(OBJDUMP) -D vmlinux > vmlinux.lst 
 
 archclean:
 	rm -f vmlinux.* vmlinux
-	cd $(TOPDIR)/arch/vax ; rm -f *.out TEST.BIN TEST.SYS header.bin
+	cd $(TOPDIR)/arch/vax ; rm -f *.out TEST.BIN TEST.SYS
 	cd $(TOOLSDIR) ; rm -f setcmdline showcmdline mkbootblk
 	
 archmrproper:
 
 clean:  archclean
+
