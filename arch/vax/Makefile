@@ -153,6 +153,7 @@ fastdep:
 archclean:
 	rm -f vmlinux.* vmlinux
 	cd $(TOPDIR)/arch/vax ; rm -f *.out TEST.BIN TEST.SYS header.bin
+	cd $(TOPDIR)/arch/vax/boot/tools ; rm -f setcmdline showcmdline
 	
 archmrproper:
 
