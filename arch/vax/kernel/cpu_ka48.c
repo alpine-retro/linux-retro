@@ -1,7 +1,7 @@
 /*
  * $Id$
  *
- * Copyright (C) 2004  Gabucino
+ * Copyright (C) 2004  Bérczi Gábor (Gabucino)
  * Based on cpu_ka46.c Copyright (C) 2000  Kenn Humborg
  *
  * This file contains generic machine vector handlers for the
