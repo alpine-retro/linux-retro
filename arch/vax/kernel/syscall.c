@@ -124,17 +124,6 @@ void syscall_handler(struct pt_regs *regs, void *excep_info)
 }
 
 
-/*
- * The syscall handlers from here on down are pretty much copied
- * directly from other arches. Don't know whether they'll work or not...
- */
-int sys_pause(void)
-{
-        current->state = TASK_INTERRUPTIBLE;
-        schedule();
-        return -ERESTARTNOHAND;
-}
-
 int sys_pipe(unsigned long *fildes)
 {
         int fd[2];
