@@ -12,6 +12,9 @@
  *
  *  Optional fields can be NULL. A NULL optional field will either
  *  be a no-op, or will lead to sensible default behaviour.
+ * 
+ * If you add or remove elements, please don't forget to modify
+ * ./arch/vax/kernel/asm-offsets.c!
  */
 
 #ifndef __ASSEMBLY__
@@ -60,7 +63,9 @@ struct vax_mv {
 #define MV_MCHECK		36
 #define MV_INIT_DEVICES		40
 #define MV_CPU_TYPE_STR         44
-#define MV_SIDEX		48
+#define MV_CLOCK_INIT		48
+#define MV_CLOCK_BASE		52
+#define MV_SIDEX		56
 
 
 #ifndef __ASSEMBLY__
