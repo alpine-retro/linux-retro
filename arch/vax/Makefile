@@ -89,9 +89,10 @@ listfile:
 	$(OBJDUMP) -D vmlinux > vmlinux.lst 
 
 archclean:
-	rm -f vmlinux.* vmlinux
-	cd $(TOPDIR)/arch/vax ; rm -f *.out TEST.BIN TEST.SYS
-	cd $(TOOLSDIR) ; rm -f setcmdline showcmdline mkbootblk
+	@echo 'Cleaning up (arch/vax)'
+	@rm -f vmlinux.* vmlinux
+	@cd $(TOPDIR)/arch/vax ; rm -f *.out TEST.BIN TEST.SYS
+	@cd $(TOOLSDIR) ; rm -f setcmdline showcmdline mkbootblk
 	
 archmrproper:
 
