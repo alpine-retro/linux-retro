@@ -53,6 +53,10 @@ diag_led_get_base (void)
 		inverted = 1;
 		return DIAG_LED_KA49_BASE;
 	}
+	if (is_vxt ()) {
+		inverted = 1;
+		return DIAG_LED_VXT_BASE;
+	}
 
 	printk (KERN_ERR "No base address known for your machine yet!\n");
 	return 0;
