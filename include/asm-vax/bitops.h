@@ -454,7 +454,7 @@ found_middle:
  * from the Alpha port...
  */
 static __inline__ unsigned long
-find_next_bit(void *addr, unsigned long size, unsigned long offset)
+find_next_bit(const void *addr, unsigned long size, unsigned long offset)
 {
 	unsigned long *p = ((unsigned long *) addr) + (offset >> 5);
 	unsigned long result = offset & ~31UL;
@@ -490,6 +490,10 @@ found_first:
 found_middle:
 	return result + ffs(tmp);
 }
+
+#define find_first_bit(addr, size) \
+	find_next_bit((addr), (size), 0)
+
 
 #ifdef __KERNEL__
 
