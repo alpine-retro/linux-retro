@@ -410,11 +410,10 @@ static void iprcons_console_write(struct console *co, const char *p, unsigned in
 
 
 static struct console iprcons_console = {
-	.name		= "VAXcons",
+	.name		= "tty",
 	.write		= iprcons_console_write,
 	.device		= uart_console_device,
 	.flags		= CON_PRINTBUFFER,
-	.index		= -1,
 };
 
 static int __init iprcons_console_init(void)
