@@ -46,7 +46,7 @@ static int show_cpuinfo(struct seq_file *m, void *v)
 {
 	seq_printf(m, "cpu\t\t\t: VAX\n"
 			"cpu type\t\t: %s\n"
-			"cpu sidex\t\t: %d\n"
+			"cpu sidex\t\t: 0x%08x\n"
 			"page size\t\t: %ld\n"
 			"BogoMIPS\t\t: %lu.%02lu\n",
 			(char *)mv->cpu_type_str(),
