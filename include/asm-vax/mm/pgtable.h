@@ -187,4 +187,10 @@ extern unsigned long max_pfn;
 #define PageSkip(page)         (0)
 #define kern_addr_valid(addr)   (1)
 
+/*
+ * No page table caches to initialise
+ */
+#define pgtable_cache_init()	do { } while (0)
+
+
 #endif
