@@ -79,7 +79,7 @@ struct machvec_match {
 };
 
 #define SET_VECTOR(vec)						\
-	static struct machvec_match __init_vecmatch_##vec	\
+	static struct machvec_match *__init_vecmatch_##vec	\
 	__attribute_used__					\
 	__attribute__((__section__(".init.vecmatch"))) = &(vec)
 #endif /* USE_NEW_VECTORS */
