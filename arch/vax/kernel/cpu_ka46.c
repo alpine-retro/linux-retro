@@ -84,7 +84,7 @@ static void ka46_pre_vm_init(void)
 
 	mv_ka46.sidex = *(unsigned int *)RIGEL_SIDEX_ADDR;
 
-	__mtpr(PR_ACCS,2); /* Enable floating points */
+	__mtpr(PR_ACCS, 2);	/* Enable floating points */
 }
 
 static void ka46_dma_init(void)
