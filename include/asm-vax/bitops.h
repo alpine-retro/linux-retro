@@ -331,8 +331,8 @@ static __inline__ int variable_test_bit(int nr, const volatile void * addr)
 static __inline__ unsigned long ffz(unsigned long word)
 {
 	__asm__("ffc $0, $32, %1 , %0\n"
-		:"=ir" (word)
-		:"ir" (word));
+		:"=rm" (word)
+		:"rm" (word));
 	return word;
 }
 
@@ -344,9 +344,9 @@ static __inline__ unsigned long ffz(unsigned long word)
  */
 static __inline__ unsigned long __ffs(unsigned long word)
 {
-	__asm__("ffs $0, $32, %1 , %0\n"
-		:"=ir" (word)
-		:"ir" (word));
+	__asm__("ffs $0, $32, %1, %0\n"
+		:"=rm" (word)
+		:"rm" (word));
 	return word;
 }
 
