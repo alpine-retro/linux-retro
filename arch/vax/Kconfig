@@ -41,6 +41,12 @@ config PREEMPT
 	bool "Preemptible kernel (currently broken)"
 	default n
 
+config CMDLINE
+	string "Kernel command line"
+	default "root=/dev/nfs ip=bootp rw debug"
+	help
+	  This is the command line the booting kernel will get.
+
 config EARLY_PRINTK
 	bool
 	default y
