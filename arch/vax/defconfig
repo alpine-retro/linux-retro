@@ -11,7 +11,7 @@ CONFIG_KCORE_ELF=y
 # CONFIG_I2C is not set
 # CONFIG_I2C_ALGOBIT is not set
 # CONFIG_PREEMPT is not set
-CONFIG_CMDLINE="root=/dev/nfs ip=bootp rw debug console=ttyS0"
+CONFIG_CMDLINE="root=/dev/nfs ip=bootp rw debug"
 CONFIG_EARLY_PRINTK=y
 
 #
@@ -48,7 +48,7 @@ CONFIG_LOG_BUF_SHIFT=14
 # CONFIG_HOTPLUG is not set
 CONFIG_IKCONFIG=y
 CONFIG_IKCONFIG_PROC=y
-# CONFIG_EMBEDDED is not set
+CONFIG_EMBEDDED=y
 CONFIG_KALLSYMS=y
 # CONFIG_KALLSYMS_ALL is not set
 # CONFIG_KALLSYMS_EXTRA_PASS is not set
@@ -112,9 +112,7 @@ CONFIG_MOUSE_VSXXXAA=y
 #
 # Character devices
 #
-CONFIG_VT=y
-CONFIG_VT_CONSOLE=y
-CONFIG_HW_CONSOLE=y
+# CONFIG_VT is not set
 # CONFIG_SERIAL_NONSTANDARD is not set
 
 #
@@ -157,12 +155,6 @@ CONFIG_LEGACY_PTY_COUNT=256
 # Graphics support
 #
 # CONFIG_FB is not set
-
-#
-# Console display driver support
-#
-# CONFIG_MDA_CONSOLE is not set
-CONFIG_DUMMY_CONSOLE=y
 CONFIG_BINFMT_ELF=y
 # CONFIG_BINFMT_MISC is not set
 
@@ -439,6 +431,16 @@ CONFIG_DEBUG_VAX_CHECK_CHMx_ARGS_ABORT=y
 # Cryptographic options
 #
 # CONFIG_CRYPTO is not set
+
+#
+# Multimedia devices
+#
+# CONFIG_VIDEO_DEV is not set
+
+#
+# Digital Video Broadcasting Devices
+#
+# CONFIG_DVB is not set
 
 #
 # Sound
