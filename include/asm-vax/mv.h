@@ -1,18 +1,18 @@
 #ifndef __VAX_MV_H_
 #define __VAX_MV_H_
 
-/* Define format of machine vector.  This structure abstracts out
-   the CPU-specific operations.  All vectors are CALLS linkage
-   unless otherwise specified.
-
-   Should we have mandatory and optional fields?
-
-   Fields marked as mandatory must be implemented (cannot be
-   NULL).  The kernel will not check if mandatory fields are NULL
-   before dispatching through them.
-
-   Optional fields can be NULL.  A NULL optional field will either
-   be a no-op, or will lead to sensible default behaviour. */
+/*
+ * Define format of machine vector. This structure abstracts out
+ * the CPU-specific operations.  All vectors are CALLS linkage
+ * unless otherwise specified.
+ *
+ * Fields marked as mandatory must be implemented (cannot be
+ * NULL).  The kernel will not check if mandatory fields are NULL
+ * before dispatching through them.
+ *
+ *  Optional fields can be NULL. A NULL optional field will either
+ *  be a no-op, or will lead to sensible default behaviour.
+ */
 
 #ifndef __ASSEMBLY__
 struct vax_mv {
@@ -78,8 +78,10 @@ extern struct vax_mv mv_vxt;
 
 
 
-/* These functions are implemented in arch/vax/kernel/cpu_generic.c.
-   They apply to lots of CPUs. */
+/*
+ * These functions are implemented in arch/vax/kernel/cpu_generic.c.
+ * They apply to lots of CPUs.
+ */
 extern void mtpr_putchar(int c);
 extern int mtpr_getchar(void);
 
@@ -89,6 +91,7 @@ extern int ka46_48_49_prom_getchar(void);
 extern void ka4x_prom_putchar(int c);
 extern int ka4x_prom_getchar(void);
 
+/* Helper functions to get serial console working. */
 extern void dz11_putchar(int c);
 extern int dz11_getchar(void);
 extern void init_dz11_console(unsigned long dz11_phys_addr, unsigned int line);
