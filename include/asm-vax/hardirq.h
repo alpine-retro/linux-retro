@@ -74,14 +74,9 @@ typedef struct {
 #define irq_enter()	(preempt_count() += HARDIRQ_OFFSET)
 
 
-#ifndef CONFIG_SMP
 /* FIXME: implement irq_exit() properly when we do CONFIG_PREEMPT */
 #define irq_exit()	(preempt_count() -= HARDIRQ_OFFSET)
 
 #define synchronize_irq()	barrier();
-
-#else
-#error Nil on SMP 
-#endif /* CONFIG_SMP */
 
 #endif /* _ASM_VAX_HARDIRQ_H */

@@ -46,12 +46,7 @@ __udelay(unsigned long usecs, unsigned long lpj)
 	__delay(prod.hi);
 }
 
-#ifdef __SMP__
-#define udelay(usecs) \
-	__udelay(usecs, cpu_data[smp_processor_id()].loops_per_jiffy)
-#else
 #define udelay(usecs) \
 	__udelay(usecs, loops_per_jiffy)
-#endif
 
 #endif /* _VAX_DELAY_H */

@@ -30,17 +30,11 @@
 
 #include <linux/mm.h>
 
-#ifndef CONFIG_SMP
 extern struct pgd_cache {
 	pgd_t *head;     /* These are special recyclable slots */
 	unsigned long slots_used;
 	unsigned long size;
 } pgd_free_list;
-#else
-#include <asm/smp.h>
-//#define quicklists cpu_data[smp_processor_id()]
-#error SMP not supported
-#endif
 
 /*
  * Allocate and free page tables. The xxx_kernel() versions are
