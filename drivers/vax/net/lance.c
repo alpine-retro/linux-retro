@@ -29,6 +29,8 @@ static char *lancestr = "LANCE";
 #include <asm/cacheflush.h>         /* for __flush_tlb_one */
 #include <asm/vsa.h>
 
+#include <asm/bus/vsbus.h>
+
 /* Ugly kludge to deal with KA43 weirdness */
 #include <asm/mv.h>
 #include <asm/ka43.h>
@@ -110,7 +112,6 @@ static char *lancestr = "LANCE";
 
 #undef VAX_LANCE_DEBUG
 #undef VAX_LANCE_DEBUG_BUFFERS
-#define VAX_LANCE_AUTOPROBE_IRQ
 
 
 struct lance_rx_desc {
@@ -615,7 +616,6 @@ static irqreturn_t lance_interrupt(const int irq, void *dev_id, struct pt_regs *
 		/* Hmmm, not for us... */
 		return IRQ_HANDLED;
 	}
-	vsbus_clear_int(lp->vsbus_int);
 
 	/* According to NetBSD, we need to temporarily disable the
 	   interrupts here to get things to work properly all the
@@ -671,18 +671,14 @@ static int lance_open(struct net_device *dev)
         struct lance_private *lp = (struct lance_private *) dev->priv;
         volatile struct lance_init_block *ib = lp->init_block;
 	volatile struct lance_regs *ll = lp->ll;
-	int status = 0;
 
 	last_dev = dev;
 
 	/* Associate IRQ with lance_interrupt */
-	if (request_irq(dev->irq, &lance_interrupt, 0, lp->name, dev)) {
+	if (vsbus_request_irq(lp->vsbus_int, &lance_interrupt, 0, lp->name, dev)) {
 		printk("Lance: Can't get irq %d\n", dev->irq);
 		return -EAGAIN;
 	}
-
-	/* this is just a hack for now */
-	vsbus_enable_int(lp->vsbus_int);
 
 	lance_stop(ll);
 
@@ -698,14 +694,7 @@ static int lance_open(struct net_device *dev)
 
 	netif_start_queue(dev);
 
-	status = init_restart_lance(lp);
-
-	/*
-	 * if (!status)
-	 * 	MOD_INC_USE_COUNT;
-	 */
-
-	return status;
+	return init_restart_lance(lp);
 }
 
 static int lance_close(struct net_device *dev)
@@ -718,10 +707,8 @@ static int lance_close(struct net_device *dev)
 
 	lance_stop(ll);
 
-	free_irq(dev->irq, (void *) dev);
-	/*
-	MOD_DEC_USE_COUNT;
-	*/
+	vsbus_free_irq(lp->vsbus_int);
+
 	return 0;
 }
 
@@ -897,32 +884,22 @@ static void lance_set_multicast_retry(unsigned long _opaque)
 	lance_set_multicast(dev);
 }
 
-volatile void *base_addr=NULL;
 
-static int __init vax_lance_init(struct net_device *dev)
+static int __init vax_lance_init(struct net_device *dev, struct vsbus_device *vsbus_dev)
 {
 	static unsigned version_printed = 0;
 	struct lance_private *lp;
 	volatile struct lance_regs *ll;
 	int i;
 	unsigned char *esar;
-
+	
 	/* Could these base addresses be different on other CPUs? */
-	unsigned long lance_phys_addr=KA43_LAN_BASE;
+	unsigned long lance_phys_addr=vsbus_dev->phys_base;
 	unsigned long esar_phys_addr=KA43_NWA_BASE;
 
 	if (version_printed++ == 0)
 		printk(version);
 
-	dev->priv = kmalloc(sizeof(struct lance_private) + 8,
-				     GFP_KERNEL);
-	if (dev->priv == NULL)
-		return -ENOMEM;
-	memset(dev->priv, 0, sizeof(struct lance_private) + 8);
-
-	/* Make certain the data structures used by the LANCE are aligned. */
-	dev->priv = (void *) (((unsigned long) dev->priv + 7) & ~7);
-	
 	lp = (struct lance_private *) dev->priv;
 
 	spin_lock_init(&lp->lock);
@@ -932,9 +909,6 @@ static int __init vax_lance_init(struct net_device *dev)
 	 * parity control bit, ask for memory in the DMA zone */ 
 	dev->mem_start = __get_free_pages(GFP_DMA, 4);
 	if (!dev->mem_start) {
-		kfree(dev->priv);
-		dev->priv = NULL;
-		/* Shouldn't we free dev->priv here if dev was non-NULL on entry? */
 		return -ENOMEM;
 	}
 
@@ -962,17 +936,15 @@ static int __init vax_lance_init(struct net_device *dev)
 	dev->mem_end = dev->mem_start + 65536;
 
 	/* FIXME: check this for NULL */
-	base_addr=ioremap(lance_phys_addr, 0x8);
-
-	dev->base_addr=(unsigned long)base_addr;
+	dev->base_addr = (unsigned long) ioremap(lance_phys_addr, 0x8);;
 
 	lp->lance_mem = (volatile struct lance_shared_mem *)(dev->mem_start);
 	lp->init_block = &(lp->lance_mem->init_block);
 
-	/* need something meaningful in here */
-	dev->irq = 0;
+	lp->vsbus_int = vsbus_dev->vsbus_irq;
+	dev->irq = vsbus_irqindex_to_irq(vsbus_dev->vsbus_irq);
 
-	ll = (struct lance_regs *) base_addr;
+	ll = (struct lance_regs *) dev->base_addr;
 
 	/* FIXME: deal with failure here */
 	esar=ioremap(esar_phys_addr, 0x80);
@@ -986,8 +958,6 @@ static int __init vax_lance_init(struct net_device *dev)
 	if (esar[0x60] != 0xff && esar[0x64] != 0x00 &&
 	    esar[0x68] != 0x55 && esar[0x6c] != 0xaa) {
 		printk("Ethernet station address prom not found!\n");
-		kfree(dev->priv);
-		dev->priv = NULL;
 		return -ENODEV;
 	}
 	/* Check the prom contents */
@@ -997,8 +967,6 @@ static int __init vax_lance_init(struct net_device *dev)
 		    esar[0x3c - i * 4] != esar[0x40 + i * 4]) {
 			printk("Something is wrong with the ethernet "
 			       "station address prom!\n");
-			kfree(dev->priv);
-			dev->priv = NULL;
 			return -ENODEV;
 		}
 	}
@@ -1016,77 +984,7 @@ static int __init vax_lance_init(struct net_device *dev)
 	/* Don't need this any more */
 	iounmap(esar);
 
-	//	lp->vsbus_int=5;
-#ifdef CONFIG_VSBUS
-#ifndef CONFIG_VAX_4000HC
-	{
-	  int num, irq;
-	  unsigned long irq_probe_mask;
-
-	  irq_probe_mask = probe_irq_on();
-	  vsbus_probe_irq_on();
-	  writereg(&ll->rap, LE_CSR0);
-	  writereg(&ll->rdp, LE_C0_INEA|LE_C0_INIT);
-	  writecsr0(ll, LE_C0_INEA|LE_C0_INIT);
-	  mdelay(1);
-	  num=vsbus_probe_irq_report();
-	  irq=probe_irq_off(irq_probe_mask);
-	  if (num)
-	    lp->vsbus_int=num;
-	}
-#else
-       if (is_ka46()) lp->vsbus_int=1; else lp->vsbus_int=5;
-#endif
-	
-#endif
-
-#ifdef VAX_LANCE_AUTOPROBE_IRQ
-#ifndef CONFIG_VAX_4000HC
-	{
-		unsigned long irq_probe_mask;
-
-		printk("Autoprobing LANCE interrupt vector...");
-
-
-		irq_probe_mask = probe_irq_on();
-		vsbus_enable_int(lp->vsbus_int);
-		lance_stop(ll);
-	
-		writereg(&ll->rap, LE_CSR0);
-		writereg(&ll->rdp, LE_C0_INEA|LE_C0_INIT);
-#ifdef CONFIG_VSBUS
-		/*lp->vsbus_int=vsbus_probe_irq_report();*/
-#endif
-
-		/* Shouldn't we really load CSR1/2 with the address of a
-		   reasonable init block, just in case the LANCE goes and
-		   does something wild with whatever garbage it's currently
-		   pointing to? - KPH 2001-03-06 */
-
-		writecsr0(ll, LE_C0_INEA|LE_C0_INIT);
-	
-		dev->irq=probe_irq_off(irq_probe_mask);
-	}
-
-	/* maybe we should stop the LANCE here? */
-
-	vsbus_clear_int(lp->vsbus_int);
-#else
-	if (is_ka46()) dev->irq=254; else dev->irq=0x94; 
-#endif
-	if (dev->irq)
-	  printk(" probed IRQ %d, vsbus %d\n", dev->irq, lp->vsbus_int);
-	else
-	  {
-	    dev->irq=0x94;
-	    printk(" failed to detect IRQ line - assuming 0x94.\n");
-	  }
-	/* Fill the dev fields */
-
-#else
-	dev->irq=0x94;
-#endif
-	printk("Using LANCE interrupt vector %d\n", dev->irq);
+	printk("Using LANCE interrupt vector %d, vsbus irq %d\n", dev->irq, lp->vsbus_int);
 
         dev->open = &lance_open;
 	dev->stop = &lance_close;
@@ -1119,50 +1017,49 @@ static int __init vax_lance_init(struct net_device *dev)
 	lp->multicast_timer.data = (unsigned long) dev;
 	lp->multicast_timer.function = &lance_set_multicast_retry;
 
-#ifdef MODULE
-	/*
-	  dev->ifindex = dev_new_index();
-	  lp->next_module = root_lance_dev;
-	  root_lance_dev = lp;
-	  #endif
-	*/
-#endif
+	SET_NETDEV_DEV(dev, &vsbus_dev->dev);
 
 	return 0;
 }
 
-struct net_device vax_lance_dev = {
-	init: vax_lance_init
+
+static int vaxlance_probe(struct vsbus_device *vsbus_dev)
+{
+	struct net_device *netdev;
+	int retval;
+
+	printk("vaxlance_probe: name = %s, base = 0x%08x, irqindex = %d\n", 
+		vsbus_dev->dev.bus_id, vsbus_dev->phys_base, vsbus_dev->vsbus_irq);
+
+	netdev = alloc_etherdev(sizeof(struct lance_private));
+	if (!netdev) {
+		return -ENOMEM;
+	}
+
+	retval = vax_lance_init(netdev, vsbus_dev);
+	if (!retval) {
+		retval = register_netdev(netdev);
+	}
+
+	if (retval) {
+		free_netdev(netdev);
+	}
+
+	return 0;
+}
+
+static struct vsbus_driver vaxlance_driver = {
+	.probe          = vaxlance_probe,
+	.drv = {
+		.name   = "lance",
+	},
 };
 
-int __init vax_lance_probe(void)
+int __init vaxlance_init(void)
 {
-	return register_netdev(&vax_lance_dev);
+        return vsbus_register_driver(&vaxlance_driver);
 }
 
-__initcall(vax_lance_probe);
 
-
-#ifdef MODULE
-
-int init_module(void)
-{
-	root_lance_dev = NULL;
-	return vax_lance_probe(NULL);
-}
-
-void cleanup_module(void)
-{
-	struct lance_private *lp;
-
-	while (root_lance_dev) {
-		lp = root_lance_dev->next_module;
-
-		unregister_netdev(root_lance_dev->dev);
-		kfree(root_lance_dev->dev);
-		root_lance_dev = lp;
-	}
-}
-
-#endif
+device_initcall(vaxlance_init);
 
