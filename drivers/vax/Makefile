@@ -6,4 +6,3 @@ obj-y += bus/
 obj-y += char/
 obj-y += net/
 
-include $(TOPDIR)/Rules.make

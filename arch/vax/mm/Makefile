@@ -7,4 +7,3 @@
 
 obj-y   := init.o pgtable.o pgalloc.o ioremap.o extable.o fault.o
 
-include $(TOPDIR)/Rules.make

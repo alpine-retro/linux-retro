@@ -8,5 +8,3 @@ obj-n :=
 
 obj-$(CONFIG_DELQA) += delqa.o
 
-include $(TOPDIR)/Rules.make
-

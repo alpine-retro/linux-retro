@@ -10,5 +10,3 @@ L_TARGET := lib.a
 obj-y   := string.o console.o negdi.o checksum.o lshrdi3.o strncpy_user.o \
 		copy_tofrom_user.o strnlen_user.o clear_user.o
 
-include $(TOPDIR)/Rules.make
-

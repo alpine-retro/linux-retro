@@ -8,5 +8,3 @@ obj-n :=
 
 obj-$(CONFIG_QBUS) += qbus.o
 
-include $(TOPDIR)/Rules.make
-
