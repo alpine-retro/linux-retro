@@ -347,8 +347,7 @@ boot_scb:
 	.int 0x00000000
 #
 # This is here because we need a safe place to store it as we 
-# relocate around in memory. It may be handy later.
-.globl boot_mv
+# relocate around in memory.
 boot_mv:
 	.int 0x00000000
 	      
