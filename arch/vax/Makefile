@@ -12,8 +12,9 @@
 # Copyright (C) 1994 by Linus Torvalds
 #
 
-#LDFLAGS=-m elf_vax
-OBJCOPYFLAGS=-O binary -R .note -R .comment -S
+OBJCOPYFLAGS := -O binary -R .note -R .comment -S
+
+LDFLAGS_BLOB := --format binary --oformat elf32-vax
 
 
 # Note that this CFLAGS definition will override the definition
