@@ -128,18 +128,18 @@ void trap_init(void)
 		unsigned int exception_info_size;
 		unsigned int use_interrupt_stack;
 	} exception[] = {
-		{ SCB_ACCVIO, "access violation (page_fault_handler)", page_fault_handler, 2, 0, },
-		{ SCB_TRANS_INVAL, "translation not valid (page_fault_handler)", page_fault_handler, 2, 0, },
-		{ SCB_RESOP, "reserved operand (reserved_operand_handler)", reserved_operand_handler, 0, 0, },
-		{ SCB_RESINSTR, "reserved instruction (reserved_instr_handler)", reserved_instr_handler, 0, 0, },
-		{ SCB_XFC, "reserved instruction (reserved_instr_handler)", reserved_instr_handler, 0, 0, },
-		{ SCB_CHMK, "CHMK trap (syscall_handler)", syscall_handler, 1, 0, },
+		{ SCB_BPT, "Breakpoint fault (SCB_BPT: bpt_handler)", bpt_handler, 0, 0, },
+		{ SCB_XFC, "Reserved instruction (SCB_XFC: reserved_instr_handler)", reserved_instr_handler, 0, 0, },
+		{ SCB_CHMK, "CHMK trap (SCB_CHMK: syscall_handler)", syscall_handler, 1, 0, },
+		{ SCB_ARITH, "Arithmetic fault (SCB_ARITH: arith_handler)", arith_handler, 1, 0, },
+		{ SCB_RESAM, "Reserved addressing mode (SCB_RESAM: resam_handler)", resam_handler, 0, 0, },
+		{ SCB_RESOP, "Reserved operand (SCB_RESOP: reserved_operand_handler)", reserved_operand_handler, 0, 0, },
+		{ SCB_TPEND, "Trace Pending (SCB_TPEND: tpend_handler)", tpend_handler, 0, 0, },
+		{ SCB_ACCVIO, "Access violation (SCB_ACCVIO: page_fault_handler)", page_fault_handler, 2, 0, },
 		/* Perhaps this should be done in CPU-specific code? */
-		{ SCB_MEMCORR, "memory corrected read (corrected_read_handler)", corrected_read_handler, 0, 0, },
-		{ SCB_RESAM, "reserved addressing mode (resam_handler)", resam_handler, 0, 0, },
-		{ SCB_ARITH, "arithmetic fault (arith_handler)", arith_handler, 1, 0, },
-		{ SCB_BPT, "Breakpoint fault (bpt_handler)", bpt_handler, 0, 0, },
-		{ SCB_TPEND, "Trace Pending (tpend_handler)", tpend_handler, 0, 0, },
+		{ SCB_MEMCORR, "Memory corrected read (SCB_MEMCORR: corrected_read_handler)", corrected_read_handler, 0, 0, },
+		{ SCB_RESINSTR, "Reserved instruction (SCB_RESINSTR: reserved_instr_handler)", reserved_instr_handler, 0, 0, },
+		{ SCB_TRANS_INVAL, "Translation not valid (SCB_TRANS_INVAL: page_fault_handler)", page_fault_handler, 2, 0, },
  	};
 	int i;
 
