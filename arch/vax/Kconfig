@@ -187,36 +187,21 @@ config SERIAL
 
 if SERIAL
 
-config SERIAL_CORE
-	bool "New-style core serial driver"
-	default y
-
 config DZ
 	bool "DZ11 Serial Support"
 	default n
 
 config SERIAL_IPR
-	depends SERIAL_CORE
 	bool "CPU register-based Serial Console Support"
 	default y
+	select SERIAL_CORE
 
 config SERIAL_CONSOLE
 	bool "Support for console on serial port"
 	default y
+	select SERIAL_CORE_CONSOLE
 
 endif
-
-config UNIX98_PTYS
-	bool "Unix98 PTY support"
-	default y
-
-config UNIX98_PTY_COUNT
-	int "Maximum number of Unix98 PTYs in use (0-2048)"
-	depends UNIX98_PTYS
-	default 256
-	
-config RTC
-	bool "Enhanced Real Time Clock Support"
 
 endmenu
 
