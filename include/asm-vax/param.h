@@ -1,9 +1,10 @@
 #ifndef _VAX_PARAM_H
 #define _VAX_PARAM_H
 
-/* FIXME: check this value */
 #ifdef __KERNEL__
-#define HZ		100
+#define HZ		100	/* Actually, some VAX CPUs are hardwired
+				   to trigger interrupts at 10ms, so
+				   HZ==100 is mandatory */
 #define USER_HZ		100
 #define CLOCKS_PER_SEC	100	/* frequency at which times() counts */
 #endif
