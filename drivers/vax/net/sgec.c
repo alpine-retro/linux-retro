@@ -665,9 +665,13 @@ static int sgec_open(struct net_device *dev)
 	last_dev = dev;
 
 	/* Associate IRQ with sgec_interrupt */
+	if (0){
 	if (vsbus_request_irq (lp->vsbus_int, &sgec_interrupt, 0, lp->name, dev)) {
 		printk("SGEC: Can't get irq %d\n", dev->irq);
 		return -EAGAIN;
+	}
+	} else {
+		printk (KERN_ERR "Ignoring interrupt for now...\n");
 	}
 
 	sgec_stop(ll);
@@ -929,14 +933,17 @@ static int __init vax_sgec_init(struct net_device *dev,
 	 */
 	printk("Ethernet address in ROM: ");
 	for (i = 0; i < 6; i++) {
-		dev->dev_addr[i] = esar[i] & 0xff;
+		if (is_ka670 ())
+			dev->dev_addr[i] = (esar[i] & 0xff00) >> 8;
+		else
+			dev->dev_addr[i] = esar[i] & 0xff;
 		printk("%2.2x%c", dev->dev_addr[i], i == 5 ? '\n' : ':');
 	}
 
 	/* Don't need this any more */
 	iounmap (esar);
 
-	printk (KERN_INFO "Using LANCE interrupt vector %d, vsbus irq %d\n",
+	printk (KERN_INFO "Using SGEC interrupt vector %d, vsbus irq %d\n",
 			dev->irq, lp->vsbus_int);
 
         dev->open = &sgec_open;
