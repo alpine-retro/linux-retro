@@ -20,6 +20,7 @@
 #include <linux/major.h>
 #include <linux/kdev_t.h>
 #include <linux/root_dev.h>
+#include <linux/notifier.h>
 
 #include <asm/rpb.h>
 #include <asm/page.h>
@@ -81,6 +82,18 @@ struct seq_operations cpuinfo_op = {
 	.show = show_cpuinfo,
 };
 
+static int vax_panic_notifier(struct notifier_block *this,
+	unsigned long event, void *ptr)
+{
+	machine_halt();
+        return NOTIFY_DONE;
+}
+
+static struct notifier_block vax_panic_block = {
+	.notifier_call = vax_panic_notifier,
+	.priority = INT_MIN /* may not return; must be done last */
+};
+
 void __init setup_arch(char **cmdline_p)
 {
 	unsigned long zones_size[MAX_NR_ZONES] = { 0, 0, 0 };
@@ -88,6 +101,8 @@ void __init setup_arch(char **cmdline_p)
 	unsigned long bootmap_size;
 	unsigned long region_start;
 	unsigned long region_len;
+
+	notifier_chain_register(&panic_notifier_list, &vax_panic_block);
 
         /* 
 	 * save the command line from the boot block, before it gets
