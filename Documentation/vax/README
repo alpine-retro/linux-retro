@@ -80,32 +80,33 @@ cache the login details in your ~/.cvspass file.
 
    Start with one of the default configs (i.e. run one of these commands):
 
-      make O=~/linux-vax/kbuild ka650_defconfig
-      make O=~/linux-vax/kbuild ka46_defconfig
-      make O=~/linux-vax/kbuild ka43_defconfig
+      make ARCH=vax O=~/linux-vax/kbuild ka650_defconfig
+      make ARCH=vax O=~/linux-vax/kbuild ka46_defconfig
+      make ARCH=vax O=~/linux-vax/kbuild ka43_defconfig
 
    You could of course, have multiple output directories, one for each
    config.
 
    Tweak the config if you want:
 
-      make O=~/linux-vax/kbuild config
+      make ARCH=vax O=~/linux-vax/kbuild config
 
    BTW, as a shorthand, you can define a KBUILD_OUTPUT environment variable
    rather than type O=... all the time.
 
    Now build the kernel:
 
-      make O=~/linux-vax/kbuild
+      make ARCH=vax O=~/linux-vax/kbuild
 
-   (Note that there is no 'make dep' any more.)
+   (As an alternative to specifying ARCH=vax on the make command line, you
+   can set ARCH=vax in your environment instead.)
 
    This will create a MOP-bootable image called vmlinux.SYS
 
    If you have your VAX and Linux machine on the same SCSI chain and 
    you've got a scratch disk handy, you can do
 
-      $ make diskboot && dd if=vmlinux.dsk of=/dev/sdX
+      $ make ARCH=vax diskboot && dd if=vmlinux.dsk of=/dev/sdX
 
    and then tell your VAX to boot from this disk.  This is faster than 
    netbooting.

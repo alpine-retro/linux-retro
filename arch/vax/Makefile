@@ -12,15 +12,14 @@
 # Copyright (C) 1994 by Linus Torvalds
 #
 
+CROSS_COMPILE := vax-dec-linux-
 
 LDFLAGS_BLOB := --format binary --oformat elf32-vax
 
 
 # Note that this CFLAGS definition will override the definition
 # in the top-level Makefile.  We want -O1, not -O2.
-# Disabled for now, since we're hard-coding -O1 in top-level Makefile
-# until we find a better way
-#CFLAGS := $(subst -O2,-O1,$(CFLAGS) )
+CFLAGS := $(subst -O2,-O1,$(CFLAGS) )
 
 		
 # These flags are used by the top-level makefile when linking
