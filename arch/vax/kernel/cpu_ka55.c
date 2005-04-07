@@ -14,7 +14,6 @@
 #include <asm/mtpr.h>
 #include <asm/mv.h>
 #include <asm/vaxcpu.h>
-#include <asm/vsa.h>
 #include <asm/clock.h>		/* For clock_init routines */
 
 static void ka55_prom_putchar(int c)
@@ -52,9 +51,6 @@ static const char *ka55_cpu_type_str(void)
 
 static void ka55_init_devices(void)
 {
-#ifdef CONFIG_VSBUS
-	vsbus_setup();
-#endif
 }
 
 struct vax_mv mv_ka55 = {
@@ -69,4 +65,6 @@ struct vax_mv mv_ka55 = {
 };
 
 #warning KA55 needs a struct cpumatch
+
+#warning KA55 needs a platform_device_init function
 
