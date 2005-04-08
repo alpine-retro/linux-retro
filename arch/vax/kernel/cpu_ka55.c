@@ -64,7 +64,7 @@ struct vax_mv mv_ka55 = {
 	.clock_init = generic_clock_init,
 };
 
-#warning KA55 needs a struct cpumatch
+#warning "KA55 needs a struct cpumatch"
 
-#warning KA55 needs a platform_device_init function
+#warning "KA55 needs a platform_device_init function"
 
