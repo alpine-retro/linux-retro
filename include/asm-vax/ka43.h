@@ -132,9 +132,6 @@ struct ka43_mcframe {           /* Format of KA43 machine check frame: */
 #define KA43_MC_RESTART 0x00008000      /* Restart possible*/
 #define KA43_PSL_FPDONE 0x00010000      /* First Part Done */
 
-#define MC43_MAX        19
-extern char *ka43_mctype[MC43_MAX+1];
-
 #endif /* __ASSEMBLY */
 
 extern void ka43_diagmem_remap(unsigned long int address, unsigned long int size);

@@ -41,6 +41,7 @@ static volatile struct ka43_cpu_regs *cpu_regs;
 static volatile unsigned int *ka43_ctag_addr;
 static volatile unsigned int *ka43_creg_addr;
 
+#define MC43_MAX	19
 
 static char *ka43_mctype[MC43_MAX + 1] = {
 	"no error (0)",                 /* Code 0: No error */
