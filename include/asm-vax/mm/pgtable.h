@@ -53,7 +53,7 @@
 
 #define SPT_BASE ((unsigned long)( (swapper_pg_dir[2]).br ))
 /* SPT_LEN can be an lvalue, and is the length in longwords */
-#define SPT_LEN ((unsigned long)( (swapper_pg_dir[2]).lr )) 
+#define SPT_LEN swapper_pg_dir[2].lr
 /* SPT_SIZE is the size in BYTES */
 #define SPT_SIZE ((unsigned long)( (swapper_pg_dir[2]).lr ) << 2)
 
