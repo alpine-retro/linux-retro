@@ -21,7 +21,7 @@
 __asm__ __volatile__("mtpr $0,%0" : : "i" (PR_TBIA) )
 
 #define __flush_tlb_one(addr) \
-__asm__ __volatile__("mtpr %0,%1" : :"m" (addr), "i" (PR_TBIS) )
+__asm__ __volatile__("mtpr %0,%1" : :"g" (addr), "i" (PR_TBIS) )
  
 #define flush_tlb() __flush_tlb()
 #define flush_tlb_all() __flush_tlb()
