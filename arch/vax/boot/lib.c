@@ -14,8 +14,8 @@ void __boot boot_putchar(unsigned int c)
 
 void __boot boot_crlf(void)
 {
-	boot_putchar('\n');
 	boot_putchar('\r');
+	boot_putchar('\n');
 }
 
 void __boot boot_printspace(void)
