@@ -7,12 +7,6 @@ revised later on.
 - Mar 4, 2005: "Re: [PATCH] new driver for ITM Touch touchscreen"
   Use input_set_abs_params() to set the coordinate range for the digitizer.
 
-- Mar 4, 2005, "[PATCH][0/10] verify_area cleanup"
-  Check if we're using verify_area() anywhere and change it over to
-  access_ok():
-  -       if (verify_area(VERIFY_WRITE, buf, count))
-  +       if (!access_ok(VERIFY_WRITE, buf, count))
-
 - Mar 7, 2005: "[0/many] Acrypto - asynchronous crypto layer for linux kernel 2.6"
   If the asynchronous crypto stuff is accepted, don't forget to add
   'source "acrypto/Kconfig"' into ./arch/vax/Kconfig, somewhere between
@@ -29,9 +23,4 @@ revised later on.
   -	set_current_state(TASK_UNINTERRUPTIBLE);
   -	schedule_timeout(30*HZ/100);
   +	msleep(300);
-
-- Apr 5, 2005: __iomem markers
-  The result of ioremap() and pci_iomap() etc. shall be assigned to variables
-  like "void __iomem *ioaddr;".  This helps the "sparse" tool to find
-  pointer access errors.
 
