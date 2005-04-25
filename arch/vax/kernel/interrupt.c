@@ -32,17 +32,19 @@ unsigned char __attribute__((__aligned__(PAGE_SIZE))) interrupt_stack[NR_CPUS][I
 
 union scb_and_device_vectors __attribute__((__aligned__(PAGE_SIZE))) scb;
 
-/* Statically-defined pool of irqvector structures.  This will go once
-   we have a working kmalloc()/kfree().
-
-   Actually, it's not that simple...  trap_init() is called before the
-   slab caches are initialized so we can't call kmalloc() this early 
-   in initialization.  What we could do is statically allocate a small
-   number of irqvectors here (enough for trap_init() and friends) and
-   then kmalloc() vectors on demand later.
-
-   An entry in the list is free if the dest_addr field is zero, and 
-   is in use if non-zero */
+/*
+ * Statically-defined pool of irqvector structures.  This will go once
+ * we have a working kmalloc()/kfree().
+ *
+ * Actually, it's not that simple...  trap_init() is called before the
+ * slab caches are initialized so we can't call kmalloc() this early
+ * in initialization.  What we could do is statically allocate a small
+ * number of irqvectors here (enough for trap_init() and friends) and
+ * then kmalloc() vectors on demand later.
+ *
+ * An entry in the list is free if the dest_addr field is zero, and
+ * is in use if non-zero.
+ */
 struct irqvector irqvectors[NR_IRQVECTORS];
 
 /* Default handlers for each SCB vector */
@@ -58,8 +60,10 @@ void guard_int_stack(void)
 	unsigned long base_pfn;
 	pte_t *base_pte_addr;
 
-        /* Do we need more than a page for the int stack? 
-	   Yes, if we want a guard page. */
+        /*
+	 * Do we need more than a page for the int stack?
+	 * Yes, if we want a guard page.
+	 */
 	if (INT_STACK_SIZE <= PAGE_SIZE) {
 		printk("Interrupt stack too small, must be > PAGE_SIZE\n");
 		machine_halt();
@@ -69,11 +73,12 @@ void guard_int_stack(void)
 	base_pfn = MAP_NR(stack_base);
 
 	base_pte_addr = GET_SPTE_VIRT(stack_base);
-   
-	/* Set first page of interrupt stack area to kernel read, thus
-	   trapping any writes to this page.  This will catch attempts
-	   to overflow the interrupt stack before they can do any damage. */
 
+	/*
+	 * Set first page of interrupt stack area to kernel read, thus
+	 * trapping any writes to this page.  This will catch attempts
+	 * to overflow the interrupt stack before they can do any damage.
+	 */
 	set_pte(base_pte_addr, pfn_pte(base_pfn, __pgprot(_PAGE_KR|_PAGE_VALID)));
 
 	__flush_tlb_one(stack_base);
@@ -96,7 +101,7 @@ static void setup_scb(void)
 	flush_icache();
 }
 
-/* Register the machine check handler. */ 
+/* Register the machine check handler. */
 void register_mcheck_handler(void)
 {
         extern void machine_check_handler(struct pt_regs *regs, void *unused);
@@ -141,7 +146,7 @@ void trap_init(void)
 		{ SCB_MEMCORR, "Memory corrected read (SCB_MEMCORR: corrected_read_handler)", corrected_read_handler, 0, 0, },
 		{ SCB_RESINSTR, "Reserved instruction (SCB_RESINSTR: reserved_instr_handler)", reserved_instr_handler, 0, 0, },
 		{ SCB_TRANS_INVAL, "Translation not valid (SCB_TRANS_INVAL: page_fault_handler)", page_fault_handler, 2, 0, },
- 	};
+	};
 	int i;
 
         /*
@@ -183,32 +188,34 @@ void init_IRQ(void)
 	/* Nothing to do...  Already done by trap_init */
 }
 
-/* This is the handler for reserved operand faults and aborts.
-   Eventually this will have to check if the fault was from user
-   mode or kernel mode and either throw a SIGILL or panic.  */
-
+/*
+ * This is the handler for reserved operand faults and aborts.
+ * Eventually this will have to check if the fault was from user
+ * mode or kernel mode and either throw a SIGILL or panic.
+ */
 void reserved_operand_handler(struct pt_regs *regs, void *unused)
 {
 	printk("\nReserved operand fault at PC=%08lx\n", regs->pc);
 
-        
-	printk("\nStack dump\n"); 
+
+	printk("\nStack dump\n");
 	hex_dump((void *)(regs->sp), 256);
 
-	show_regs(regs); 
-	show_cpu_regs(); 
+	show_regs(regs);
+	show_cpu_regs();
 
-        if (user_mode(regs)) {
-	  force_sig(SIGILL,current);
-	  return;	  
+	if (user_mode(regs)) {
+		force_sig(SIGILL,current);
+		return;
 	}
 	machine_halt();
 }
 
-/* This is the handler for reserved instruction exceptions.
-   Eventually this will have to check if the fault was from user
-   mode or kernel mode and either throw a SIGILL or panic. */
-
+/*
+ * This is the handler for reserved instruction exceptions.
+ * Eventually this will have to check if the fault was from user
+ * mode or kernel mode and either throw a SIGILL or panic.
+ */
 void reserved_instr_handler(struct pt_regs *regs, void *unused)
 {
 	unsigned short instr = *(unsigned short *)(regs->pc);
@@ -218,17 +225,18 @@ void reserved_instr_handler(struct pt_regs *regs, void *unused)
 	} else {
 		printk("\nReserved instruction at PC=%08lx\n", regs->pc);
 	}
-	
-	printk("\nStack dump\n"); 
+
+	printk("\nStack dump\n");
 	hex_dump((void *)(regs->sp), 256);
 	dump_stack();
-	show_regs(regs); 
-	show_cpu_regs(); 
+	show_regs(regs);
+	show_cpu_regs();
 
-        if (user_mode(regs)) {
-	  force_sig(SIGILL,current);
-	  return;	  
+	if (user_mode(regs)) {
+		force_sig(SIGILL,current);
+		return;
 	}
+
 	machine_halt();
 }
 
@@ -241,21 +249,21 @@ void bpt_handler(struct pt_regs *regs, void *unused)
 
 	printk("\nBreakpoint at PC=%08lx at %08lX\n", regs->pc, &regs->pc);
 
-	printk("\nStack dump\n"); 
+	printk("\nStack dump\n");
 	hex_dump((void *)(regs->sp), 256);
-	show_regs(regs); 
-	show_cpu_regs(); 
+	show_regs(regs);
+	show_cpu_regs();
 #endif
 	if (user_mode(regs)) {
 		info.si_signo = SIGTRAP;
 		info.si_errno = 0;
 		info.si_code = TRAP_BRKPT;
-		info.si_addr = (void *)(regs->pc);
+		info.si_addr = (void *) (regs->pc);
 		force_sig_info(SIGTRAP, &info,current);
-		return;	  
+		return;
 	}
-	machine_halt();
 
+	machine_halt();
 	force_sig(SIGTRAP, current);
 }
 
@@ -264,57 +272,60 @@ void tpend_handler(struct pt_regs *regs, void *unused)
 {
 	siginfo_t info;
 
-	regs->psl.t=0;
+	regs->psl.t = 0;
 
 #if 0
 	printk("\ntpend sending SIGTRAP\n");
 	printk("\nTrace Pending at PC=%08lx at %08lX\n", regs->pc, &regs->pc);
 	printk("\nStack dump\n");
 	hex_dump((void *)(regs->sp), 256);
-	show_regs(regs); 
-	show_cpu_regs(); 
+	show_regs(regs);
+	show_cpu_regs();
 #endif
 
 	if (user_mode(regs)) {
 		info.si_signo = SIGTRAP;
 		info.si_errno = 0;
 		info.si_code = TRAP_BRKPT;
-		info.si_addr = (void *)(regs->pc);
-		force_sig_info(SIGTRAP,&info,current);
+		info.si_addr = (void *) (regs->pc);
+		force_sig_info(SIGTRAP, &info, current);
 		return;
 	}
+
 	machine_halt();
 	force_sig(SIGTRAP, current);
 }
 
-/* This is the handler for reserved addressing mode exceptions.
-   Eventually this will have to check if the fault was from user
-   mode or kernel mode and either throw a SIGILL or panic. */
+/*
+ * This is the handler for reserved addressing mode exceptions.
+ * Eventually this will have to check if the fault was from user
+ * mode or kernel mode and either throw a SIGILL or panic.
+ */
 void resam_handler(struct pt_regs *regs, void *unused)
 {
-	unsigned short instr = *(unsigned short *)(regs->pc);
+	unsigned short instr = * (unsigned short *) (regs->pc);
 
 	if ((instr == 0xfeff) || (instr == 0xfdff)) {
 		printk("\nKernel bugcheck at PC=%08lx\n", regs->pc);
 	} else {
 		printk("\nReserved addressing mode fault at PC=%08lx\n", regs->pc);
 	}
-	
-	printk("\nStack dump\n"); 
+
+	printk("\nStack dump\n");
 	hex_dump((void *)(regs->sp), 256);
 	dump_stack();
-	show_regs(regs); 
-	show_cpu_regs(); 
+	show_regs(regs);
+	show_cpu_regs();
 
         if (user_mode(regs)) {
 		force_sig(SIGILL,current);
-		return;	  
+		return;
 	}
+
 	machine_halt();
 }
 
 /* This is the handler for corrected memory read errors */
-
 void corrected_read_handler(struct pt_regs *regs, void *unused)
 {
 	printk("Corrected memory read error.  "
@@ -349,24 +360,25 @@ void arith_handler(struct pt_regs *regs, void *excep_info)
 	}
 }
 
-/* This function gets called from irqvec_stray when we get an exception or
-   interrupt that doesn't have a handler in the SCB.  The argument is the
-   saved PC value from the JSB instruction in the stray_handler structure.
-   From this value, we can find the address of the struct stray_handler,
-   and thus the vector number.
-
-   This will also be used to auto-probe interrupt vectors.  probe_irq_on()
-   will clear the STRAY_EXCEPTION_FIRED flag on each stray handler above 64
-   (adapter and device vectors).  Then probe_irq_off() will look for a 
-   vector with this bit set.  */
-
+/*
+ * This function gets called from irqvec_stray when we get an exception or
+ * interrupt that doesn't have a handler in the SCB.  The argument is the
+ * saved PC value from the JSB instruction in the stray_handler structure.
+ * From this value, we can find the address of the struct stray_handler,
+ * and thus the vector number.
+ *
+ * This will also be used to auto-probe interrupt vectors.  probe_irq_on()
+ * will clear the STRAY_EXCEPTION_FIRED flag on each stray handler above 64
+ * (adapter and device vectors).  Then probe_irq_off() will look for a
+ * vector with this bit set.
+ */
 int unhandled_exception(unsigned char *retaddr)
 {
 	struct stray_handler *handler;
 	unsigned int vec_num;
 
-	handler = (struct stray_handler *)(retaddr - 
-			offsetof(struct stray_handler, flags));
+	handler = (struct stray_handler *) (retaddr
+			- offsetof(struct stray_handler, flags));
 
 	vec_num = handler - stray_handlers;
 
@@ -375,8 +387,8 @@ int unhandled_exception(unsigned char *retaddr)
 		return 0;
 	}
 
-	printk("\nUnhandled interrupt or exception number 0x%04x (SCB offset 0x%04x)\n", 
-			vec_num, vec_num*4);
+	printk("\nUnhandled interrupt or exception number 0x%04x (SCB offset 0x%04x)\n",
+			vec_num, vec_num * 4);
 
 	printk("\nStack dump:\n");
 	vax_dump_stack(DUMP_STACK_CALLER);
@@ -388,10 +400,11 @@ int unhandled_exception(unsigned char *retaddr)
 }
 
 
-/* This is the equivalent of handle_IRQ_event() on x86.  There is no 
-   need to walk the list of irqactions as in x86 because we don't have
-   shared interrupts on the VAX */
-
+/*
+ * This is the equivalent of handle_IRQ_event() on x86.  There is no
+ * need to walk the list of irqactions as in x86 because we don't have
+ * shared interrupts on the VAX.
+ */
 static inline void dispatch_irq(struct pt_regs *regs, struct irqvector *vec)
 {
 	struct irqaction *action;
@@ -407,9 +420,10 @@ static inline void dispatch_irq(struct pt_regs *regs, struct irqvector *vec)
 		add_interrupt_randomness(vec_num);
 }
 
-/* This is called once we know that an interrupt or exception is actually 
-   an interrupt. */
-
+/*
+ * This is called once we know that an interrupt or exception is actually
+ * an interrupt.
+ */
 static inline void do_irq(struct pt_regs *regs, struct irqvector *vec)
 {
         int flags;
@@ -419,16 +433,16 @@ static inline void do_irq(struct pt_regs *regs, struct irqvector *vec)
 	   hardware capabilities... */
 
 	irq_enter();
-	
+
 	local_irq_save(flags);
 
 	dispatch_irq(regs, vec);
 	irq_exit();
 
 	local_irq_restore(flags);
-	if (local_softirq_pending()) { 
+
+	if (local_softirq_pending())
 		do_softirq();
-	}
 }
 
 static inline void do_exception(struct pt_regs *regs, struct irqvector *vec, void *excep_info)
@@ -451,12 +465,14 @@ void do_irq_excep(struct pt_regs *regs, void *inside_vec, void *excep_info)
 {
 	struct irqvector *vec;
 
-	vec = (struct irqvector *)(inside_vec - 
-			offsetof(struct irqvector, excep_info_size));
+	vec = (struct irqvector *) (inside_vec
+			- offsetof(struct irqvector, excep_info_size));
 
-	/* If the excep_handler field of the irqvector is NULL,
-	   then this is an interrupt vector.  Dispatch it via the
-	   irqaction struct */
+	/*
+	 * If the excep_handler field of the irqvector is NULL,
+	 * then this is an interrupt vector.  Dispatch it via the
+	 * irqaction struct.
+	 */
 	if (vec->excep_handler != NULL) {
 //                printk("exception: vec=%p handler %p excep_info=%p(%d)\n",vec,vec->excep_handler,excep_info,*(int *)excep_info);
 		do_exception(regs, vec, excep_info);
@@ -478,9 +494,8 @@ ret_from_sys_call:
 	goto ret_with_reschedule;
 
 ret_from_exception:
-	if (local_softirq_pending()) {
+	if (local_softirq_pending())
 		do_softirq();
-	}
 
 ret_from_intr:
 	if (__psl.prevmode == 0) {
@@ -523,7 +538,7 @@ static struct irqvector *alloc_irqvector(void)
 
 	for (i=0, vec=irqvectors; i<NR_IRQVECTORS; i++, vec++) {
 		if (vec->dest_addr == NULL) {
-			vec->dest_addr = (void *)0xffffffff;
+			vec->dest_addr = (void *) 0xffffffff;
 			local_irq_restore(flags);
 			return vec;
 		}
@@ -565,7 +580,7 @@ static int hook_scb_vector(unsigned int vec_num, struct irqvector *vec,
 
 	if (!scb_vec_free(vec_num)) {
 		local_irq_restore(flags);
-		printk("hook_scb_vector: SCB vector %04x (%p) already in use\n", 
+		printk("hook_scb_vector: SCB vector %04x (%p) already in use\n",
 			vec_num, SCB_VECTOR(vec_num));
 		return -EBUSY;
 	}
@@ -581,8 +596,10 @@ static int hook_scb_vector(unsigned int vec_num, struct irqvector *vec,
 	new_vector = &vec->inst_jsb;
 
 	if (use_interrupt_stack) {
-		/* LSB set in SCB vector tells CPU to service event 
-		   on interrupt stack regardless of current stack */
+		/*
+		 * LSB set in SCB vector tells CPU to service event
+		 * on interrupt stack regardless of current stack.
+		 */
 		new_vector++;
 	}
 
@@ -647,10 +664,10 @@ static void unhook_scb_vector(unsigned int vec_num, void *dev_id)
 	/* We must mask off the bottom two bits.  They have meaning to
 	   to the hardware, and are not part of the actual target address */
 
-	inside_vec = (unsigned char *) ((unsigned long)(inside_vec) & ~0x3);
+	inside_vec = (unsigned char *) ((unsigned long) (inside_vec) & ~0x3);
 
-	vector = (struct irqvector *)(inside_vec - 
-			offsetof(struct irqvector, inst_jsb));
+	vector = (struct irqvector *) (inside_vec
+			- offsetof(struct irqvector, inst_jsb));
 
 	if (dev_id != vector->action.dev_id) {
 		local_irq_restore(flags);
@@ -679,13 +696,13 @@ unsigned long probe_irq_on(void)
 	int i;
 	int flags;
 
-	local_irq_save(flags);	
+	local_irq_save(flags);
 
 	for (i = FIRST_ADAPTER_VECTOR; i < NR_IRQS; i++)
 		stray_handlers[i].flags &= ~STRAY_EXCEPTION_FIRED;
 
-	autoprobing=1;
-	local_irq_restore(flags);	
+	autoprobing = 1;
+	local_irq_restore(flags);
 
 	return 1;
 }
@@ -700,7 +717,7 @@ int probe_irq_off(unsigned long mask)
 	nr_vecs = 0;
 	vec_found = 0;
 
-	local_irq_save(flags);	
+	local_irq_save(flags);
 
 	for (i = FIRST_ADAPTER_VECTOR; i < NR_IRQS; i++) {
 		if (stray_handlers[i].flags & STRAY_EXCEPTION_FIRED) {
@@ -709,7 +726,7 @@ int probe_irq_off(unsigned long mask)
 		}
 	}
 	autoprobing=0;
-	local_irq_restore(flags);	
+	local_irq_restore(flags);
 
 	if (nr_vecs > 1) {
 		vec_found = -vec_found;
@@ -738,7 +755,7 @@ int register_excep_handler(unsigned int vec_num, char *exception_name,
 	vector->excep_info_size = exception_info_size;
 	vector->excep_handler = handler;
         vector->action.name = exception_name; /* Needed to stop get_irq_list dying */
-   	/* FIXME: This doesn't set dev_id or other members of the irqaction structure... */
+	/* FIXME: This doesn't set dev_id or other members of the irqaction structure... */
 
         retval = hook_scb_vector(vec_num, vector, use_interrupt_stack);
 
@@ -750,11 +767,11 @@ int register_excep_handler(unsigned int vec_num, char *exception_name,
 
 int show_interrupts(struct seq_file *p, void *v)
 {
-	int i = *(loff_t *) v;
+	int i = * (loff_t *) v;
 	struct irqvector *vector;
 	unsigned char *inside_vec;
-	
-	if ((i < NR_IRQS) && !scb_vec_free (i)) {
+
+	if (i < NR_IRQS && !scb_vec_free (i)) {
 
 		inside_vec = SCB_VECTOR (i);
 		/*
@@ -762,9 +779,9 @@ int show_interrupts(struct seq_file *p, void *v)
 		 * meaning to the hardware, and are not part of
 		 * the actual target address
 		 */
-		inside_vec = (unsigned char *) ((unsigned long)(inside_vec) & ~0x3);
-		vector = (struct irqvector *)(inside_vec - 
-				offsetof (struct irqvector, inst_jsb));
+		inside_vec = (unsigned char *) ((unsigned long) (inside_vec) & ~0x3);
+		vector = (struct irqvector *) (inside_vec
+				- offsetof (struct irqvector, inst_jsb));
 		if (vector->action.name == NULL)
 			seq_printf (p, "%4d: %8d no interrupt vector name\n", vector->vec_num, 0);
 		else

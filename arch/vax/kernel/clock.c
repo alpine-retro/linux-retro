@@ -33,7 +33,7 @@
 /* this does nothing, and is a placeholder */
 void generic_clock_init(void)
 {
-	printk (KERN_WARN "No RTC used\n");
+	printk (KERN_WARNING "No RTC used\n");
 	return;
 }
 
