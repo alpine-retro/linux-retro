@@ -1,6 +1,4 @@
 /*
- * $Id$
- *
  * Support for the CQBIC (which I guess stands for something like
  * CVAX QBus Interface Chip).
  *

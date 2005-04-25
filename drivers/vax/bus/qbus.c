@@ -1,6 +1,4 @@
 /*
- * $Id$
- *
  * Support for the QBUS bus type.  This represents the common
  * features of all QBUS devices, for the purposes of the driver
  * model.

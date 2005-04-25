@@ -1,26 +1,23 @@
-
-/* $Id$
-
-   Quick-and-dirty driver for DELQA/DESQA (Q-bus ethernet adapters)
-
-   (C) 2002-2004, Kenn Humborg
-
-   TODO: Pre-allocate the Q-bus mapping registers for TX at init time and
-         re-use them, rather than allocating them for each packet.  This
-         would remove the only failure possibility from delqa_start_xmit().
-
-   TODO: Allow multiple DELQAs at different base addresses.
-
-   TODO: Reset DELQA on q-bus memory access error (is this the right
-         thing to do?).
-
-   TODO: Implement delqa_tx_timeout().
-
-   TODO: Handle multicast addresses and PROMISC flag in format_setup_frame().
-
-   TODO: Implement delqa_close().
-*/
-
+/*
+ * Quick-and-dirty driver for DELQA/DESQA (Q-bus ethernet adapters)
+ *
+ * (C) 2002-2004, Kenn Humborg
+ *
+ * TODO: Pre-allocate the Q-bus mapping registers for TX at init time and
+ *	 re-use them, rather than allocating them for each packet.  This
+ *	 would remove the only failure possibility from delqa_start_xmit().
+ *
+ * TODO: Allow multiple DELQAs at different base addresses.
+ *
+ * TODO: Reset DELQA on q-bus memory access error (is this the right
+ *	 thing to do?).
+ *
+ * TODO: Implement delqa_tx_timeout().
+ *
+ * TODO: Handle multicast addresses and PROMISC flag in format_setup_frame().
+ *
+ * TODO: Implement delqa_close().
+ */
 
 #include <linux/init.h>
 #include <linux/netdevice.h>

@@ -1,6 +1,4 @@
 /*
- * $Id$
- *
  * Support for the VSBUS pseudo bus adapter in the KA410, KA42,
  * KA43, KA46 and KA48 CPUs.
  *

@@ -1,6 +1,4 @@
 /*
- * $Id$
- *
  * Support for the VSBUS pseudo-bus type.
  *
  * As far as I can make out, VAXstation 3100, MicroVAX 3100 and
@@ -20,7 +18,6 @@
  *
  * Differences in logic due to differences in the hardware are in
  * vsbus-ka*.c
- *
  */
 
 #include <linux/init.h>
