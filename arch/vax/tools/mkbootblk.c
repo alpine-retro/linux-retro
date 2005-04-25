@@ -63,11 +63,12 @@ int main(int argc, char **argv)
 	block.hdr.imgdesc.blk_count = (kernelstat.st_size + 511) / 512;
 	block.hdr.imgdesc.load_offset = 0;
 	block.hdr.imgdesc.start_offset = 0;
-	block.hdr.imgdesc.checksum = block.hdr.imgdesc.blk_count +
-					block.hdr.imgdesc.load_offset + 
-					block.hdr.imgdesc.start_offset;
+	block.hdr.imgdesc.checksum = block.hdr.imgdesc.blk_count
+		+ block.hdr.imgdesc.load_offset
+		+ block.hdr.imgdesc.start_offset;
 
 	fwrite(&block, sizeof(block), 1, stdout);
 
 	return 0;
 }
+
