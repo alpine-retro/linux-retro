@@ -23,7 +23,7 @@ MODULE_AUTHOR ("Jan-Benedict Glaw <jbglaw@lug-owl.de>");
 MODULE_LICENSE ("GPL");
 MODULE_DESCRIPTION ("Hackish driver for VAXens diagnostic LEDs");
 
-static volatile uint8_t *diag;
+static volatile uint8_t __iomem *diag;
 static uint8_t state;
 static int inverted;
 
