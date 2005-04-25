@@ -1,10 +1,9 @@
-/* 
-   $Id$
-
-   This file contains functions for dumping register and stack
-   contents.
-
-*/
+/*
+ * $Id$
+ *
+ * This file contains functions for dumping register and stack
+ * contents.
+ */
 
 #include <linux/types.h>
 #include <linux/kernel.h>
@@ -24,35 +23,35 @@ void show_regs(struct pt_regs *regs)
 	static char *modes = "KESU";
 
 	printk("\n   r0  %08lx   r1  %08lx   r2  %08lx   r3  %08lx\n",
-		regs->r0, regs->r1, regs->r2, regs->r3);
+			regs->r0, regs->r1, regs->r2, regs->r3);
 
 	printk("   r4  %08lx   r5  %08lx   r6  %08lx   r7  %08lx\n",
-		regs->r4, regs->r5, regs->r6, regs->r7);
+			regs->r4, regs->r5, regs->r6, regs->r7);
 
 	printk("   r8  %08lx   r9  %08lx   r10 %08lx   r11 %08lx\n",
-		regs->r8, regs->r9, regs->r10, regs->r11);
+			regs->r8, regs->r9, regs->r10, regs->r11);
 
 	printk("   ap  %08lx   fp  %08lx   sp  %08lx   pc  %08lx\n",
-		regs->ap, regs->fp, regs->sp, regs->pc);
+			regs->ap, regs->fp, regs->sp, regs->pc);
 
 	raw_psl = RAW_PSL(regs->psl);
 	psl = &regs->psl;
 
 	printk("   psl %08x   ipl %d  mode %c (prev %c)  %s%s%s%s%s%s%s%s%s%s%s%s\n",
-		raw_psl, psl->ipl, 
-		modes[psl->accmode], modes[psl->prevmode],
-		psl->cm ? "CM " : "",
-		psl->tp ? "TP " : "",
-		psl->fpd ? "FPD " : "",
-		psl->is ? "IS " : "",
-		psl->dv ? "DV " : "",
-		psl->fu ? "FU " : "",
-		psl->iv ? "IV " : "",
-		psl->t ? "T " : "",
-		psl->n ? "N " : "",
-		psl->z ? "Z " : "",
-		psl->v ? "V " : "",
-		psl->c ? "C " : "");
+			raw_psl, psl->ipl,
+			modes[psl->accmode], modes[psl->prevmode],
+			psl->cm ? "CM " : "",
+			psl->tp ? "TP " : "",
+			psl->fpd ? "FPD " : "",
+			psl->is	? "IS " : "",
+			psl->dv ? "DV " : "",
+			psl->fu ? "FU " : "",
+			psl->iv ? "IV " : "",
+			psl->t ? "T " : "",
+			psl->n ? "N " : "",
+			psl->z ? "Z " : "",
+			psl->v ? "V " : "",
+			psl->c ? "C " : "");
 
 	if (raw_psl & PSL_MBZ_MASK) {
 		printk("   ***  PSL MBZ fields not zero: %08x  ***\n",
@@ -84,19 +83,19 @@ void show_cpu_regs(void)
 	unsigned int usp = __mfpr(PR_USP);
 
 	printk("\n   p0br %08x     sbr  %08x     astlvl %08x\n",
-		p0br, sbr, astlvl);
+			p0br, sbr, astlvl);
 
 	printk("   p0lr %08x     slr  %08x     sisr   %08x\n",
-		p0lr, slr, sisr);
+			p0lr, slr, sisr);
 
 	printk("   p1br %08x     pcbb %08x     mapen  %08x\n",
-		p1br, pcbb, mapen);
+			p1br, pcbb, mapen);
 
 	printk("   p1lr %08x     scbb %08x     sid    %08x\n\n",
-		p1lr, scbb, sid);
+			p1lr, scbb, sid);
 
 	printk("   isp %08x  ksp %08x  esp %08x  ssp %08x  usp %08x\n",
-		isp, ksp, esp, ssp, usp);
+			isp, ksp, esp, ssp, usp);
 }
 
 void hex_dump(void *addr, unsigned int bytes)
@@ -125,19 +124,6 @@ void hex_dump(void *addr, unsigned int bytes)
 	}
 }
 
-#if 0
-/* FIXME: new as of 2.4.15. Not 100% sure what this is supposed to do, 
- * but I suspect its the equivalent of our dump_stack() routine, on 
- * an arbitrary task's kernel stack */
-void show_trace_task(struct task_struct * tsk)
-{
-        unsigned long int ksp;
-        ksp = tsk->thread.pcb.ksp;
-        hex_dump((void *)ksp, 256);
-        return;
-}
-#endif
-
 void show_stack(struct task_struct *task, unsigned long *stack)
 {
 	unsigned long addr;
@@ -146,7 +132,7 @@ void show_stack(struct task_struct *task, unsigned long *stack)
 		stack = (unsigned long *) &stack;
 
 	printk("Call Trace:\n");
-	
+
 	while (((long) stack & (THREAD_SIZE-1)) != 0) {
 		addr = *stack++;
 		if (kernel_text_address (addr)) {
@@ -154,7 +140,7 @@ void show_stack(struct task_struct *task, unsigned long *stack)
 			print_symbol("%s\n", addr);
 		}
 	}
-	
+
 	printk("\n");
 
 	return;
@@ -278,15 +264,17 @@ void dump_cur_regs(unsigned int frames)
 	show_regs(&regs);
 }
 
-/* little convenience function -- temporary debugging aid - atp */
+/* Little convenience function -- temporary debugging aid - atp */
 void vaxpanic(char *reason)
 {
-   if (reason) printk(KERN_CRIT "panic: %s\n",reason);
-   
-   printk(KERN_CRIT "\nStack dump\n"); 
-   hex_dump((void *)__mfpr(PR_KSP), 256);
-   show_stack (current, NULL);
-   dump_cur_regs(1); /* us and parent */ 
-   show_cpu_regs(); 
-   machine_halt();
+	if (reason)
+		printk(KERN_CRIT "panic: %s\n", reason);
+
+	printk(KERN_CRIT "\nStack dump\n");
+	hex_dump((void *)__mfpr(PR_KSP), 256);
+	show_stack (current, NULL);
+	dump_cur_regs(1); /* us and parent */
+	show_cpu_regs();
+	machine_halt();
 }
+

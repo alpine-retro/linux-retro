@@ -232,7 +232,7 @@ ENTRY(irqvec_stray)
 	pushr $0x3fff			/* Save FP to R0 */
 	pushl 56(%sp)			/* copy return address (handler_PC) */
 	calls $1, unhandled_exception
-	
+
 	/*
 	 * If unhandled_exception() returns, then we must be
 	 * autoprobing interrupt vectors, and this exception

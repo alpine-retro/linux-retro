@@ -29,7 +29,7 @@
 #include <asm/setup.h>
 
 
-extern char *kernel_cmd_line; 	/* kernel command line from head.S */
+extern char *kernel_cmd_line;	/* Kernel command line from head.S */
 char command_line[COMMAND_LINE_SIZE];
 
 /* Defined in arch/vax/mm/init.c */
@@ -62,7 +62,7 @@ static int show_cpuinfo(struct seq_file *m, void *v)
 
 static void *c_start(struct seq_file *m, loff_t *pos)
 {
-    return (void*)(*pos == 0);    
+	return (void*)(*pos == 0);
 }
 
 static void *c_next(struct seq_file *m, void *v, loff_t *pos)
@@ -104,21 +104,21 @@ void __init setup_arch(char **cmdline_p)
 
 	notifier_chain_register(&panic_notifier_list, &vax_panic_block);
 
-        /* 
-	 * save the command line from the boot block, before it gets
-	 * stomped on. 
+        /*
+	 * Save the command line from the boot block, before it gets
+	 * stomped on.
 	 */
         memcpy(command_line, kernel_cmd_line,(COMMAND_LINE_SIZE-1));
 	*cmdline_p = command_line;
 	/* Save unparsed command line copy for /proc/cmdline */
-   	memcpy(saved_command_line, command_line, COMMAND_LINE_SIZE-1);
-   	saved_command_line[COMMAND_LINE_SIZE-1] = '\0';
+	memcpy(saved_command_line, command_line, COMMAND_LINE_SIZE-1);
+	saved_command_line[COMMAND_LINE_SIZE-1] = '\0';
         printk("kernel_cmd_line %8p\n%s\n",kernel_cmd_line,kernel_cmd_line);
 
 	/* Get the SID */
 	vax_cpu.sid = __mfpr(PR_SID);
 
-	/* We expand the system page table in paging_init, so 
+	/* We expand the system page table in paging_init, so
 	 * it comes before the bootmem allocator. */
         paging_init();
 
@@ -137,43 +137,46 @@ void __init setup_arch(char **cmdline_p)
 #define PAGEALIGNUP(x)	(((x) + PAGE_SIZE-1) & ~(PAGE_SIZE-1))
 #define PAGEALIGNDN(x)	((x) & ~(PAGE_SIZE-1))
 #define PFN_DOWN(x)	((x) >> PAGE_SHIFT)
-   
+
         bootmap_size = init_bootmem(0, max_pfn);
-        
+
         printk("bootmap size = %8.8lx\n", bootmap_size);
-   
-	/* Available memory is now the region from the end of the
-	   bootmem bitmap to the start of the kernel and from the
-	   end of the SPT to the end of memory */
-   
+
+	/*
+	 * Available memory is now the region from the end of the
+	 * bootmem bitmap to the start of the kernel and from the
+	 * end of the SPT to the end of memory
+	 */
 	region_start = PAGEALIGNUP(bootmap_size);
 	region_len = PAGEALIGNDN(KERNEL_START_PHYS) - region_start;
 
-	printk("calling free_bootmem(start=%08lx, len=%08lx)\n", 
+	printk("Calling free_bootmem(start=%08lx, len=%08lx)\n",
 			region_start, region_len);
 	free_bootmem(region_start, region_len);
 
         region_start = PAGEALIGNUP(__pa(SPT_BASE + SPT_SIZE));
 	region_len = PAGEALIGNDN((max_pfn << PAGE_SHIFT)) - region_start;
 
-	printk("calling free_bootmem(start=%08lx, len=%08lx)\n", 
+	printk("calling free_bootmem(start=%08lx, len=%08lx)\n",
 			region_start, region_len);
 	free_bootmem(region_start, region_len);
-   
+
         max_dma = virt_to_phys((char *)MAX_DMA_ADDRESS) >> PAGE_SHIFT;
-    
-        /* max_pfn is the number of 4k ptes */
+
+        /* max_pfn is the number of 4K PTEs */
         if (max_pfn < max_dma) {
-           zones_size[ZONE_DMA] = max_pfn;
-        } else {
-           zones_size[ZONE_DMA] = max_dma;
-           zones_size[ZONE_NORMAL] = max_pfn - max_dma;
-        }
+		zones_size[ZONE_DMA] = max_pfn;
+	} else {
+		zones_size[ZONE_DMA] = max_dma;
+		zones_size[ZONE_NORMAL] = max_pfn - max_dma;
+	}
 
         free_area_init(zones_size);
 
-	/* Set up the initial PCB.  We can refer to current because head.S
-	   has already set us up on the kernel stack of task 0. */
+	/*
+	 * Set up the initial PCB.  We can refer to current because head.S
+	 * has already set us up on the kernel stack of task 0.
+	 */
 	__mtpr(__pa(&current->thread.pcb), PR_PCBB);
 
 	memset(&current->thread.pcb, 0, sizeof(current->thread.pcb));
@@ -185,9 +188,11 @@ void __init setup_arch(char **cmdline_p)
 	/* No root filesystem yet */
 	ROOT_DEV = Root_NFS;
 
-        /* Inserted by D.A. - 8 Jun 2001 - THIS IS NECESSARY
-            if not correct */
- 	flush_tlb();
+        /*
+	 * Inserted by D.A. - 8 Jun 2001 - THIS IS NECESSARY
+	 * if not correct.
+	 */
+	flush_tlb();
 
 	/*
 	 * Identify the flock of penguins.
@@ -207,5 +212,4 @@ void __init setup_arch(char **cmdline_p)
 #endif
 #endif
 }
-
 

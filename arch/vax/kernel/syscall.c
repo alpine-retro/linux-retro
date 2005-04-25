@@ -384,8 +384,8 @@ int sys_pipe(unsigned long *fildes)
  *
  * This is really horribly ugly.
  */
-int sys_ipc (uint call, int first, int second, 
-                        int third, void *ptr, long fifth)
+int sys_ipc (uint call, int first, int second, int third, void *ptr,
+		long fifth)
 {
 #ifdef CONFIG_SYSVIPC
         int ret;
@@ -404,23 +404,21 @@ int sys_ipc (uint call, int first, int second,
                 if (get_user(fourth.__pad, (void **) ptr))
                         return -EFAULT;
                 return sys_semctl (first, second, third, fourth);
-        } 
+        }
 
         case MSGSND:
-                return sys_msgsnd (first, (struct msgbuf *) ptr, 
-                                   second, third);
+                return sys_msgsnd (first, (struct msgbuf *) ptr, second, third);
                 break;
 
         case MSGRCV:
-                return sys_msgrcv (first, 
-                                   (struct msgbuf *) ptr,
-                                   second, fifth, third);
+                return sys_msgrcv (first, (struct msgbuf *) ptr, second, fifth,
+				third);
         case MSGGET:
                 return sys_msgget ((key_t) first, second);
 
         case MSGCTL:
                 return sys_msgctl (first, second, (struct msqid_ds *) ptr);
-                
+
         case SHMAT: {
                 ulong raddr;
                 ret = do_shmat (first, (char *) ptr, second, &raddr);
@@ -429,21 +427,20 @@ int sys_ipc (uint call, int first, int second,
                 return put_user (raddr, (ulong *) third);
         }
 
-        case SHMDT: 
+        case SHMDT:
                 return sys_shmdt ((char *)ptr);
 
         case SHMGET:
                 return sys_shmget (first, second, third);
 
         case SHMCTL:
-                return sys_shmctl (first, second,
-                                   (struct shmid_ds *) ptr);
+                return sys_shmctl (first, second, (struct shmid_ds *) ptr);
 
         default:
                 return -EINVAL;
 
         }
-        
+
         return -EINVAL;
 #else /* CONFIG_SYSVIPC */
 	return -ENOSYS;
@@ -453,12 +450,15 @@ int sys_ipc (uint call, int first, int second,
 int sys_uname(struct old_utsname * name)
 {
         int err;
+
         if (!name)
                 return -EFAULT;
+
         down_read(&uts_sem);
-        err=copy_to_user(name, &system_utsname, sizeof (*name));
+        err = copy_to_user(name, &system_utsname, sizeof (*name));
         up_read(&uts_sem);
-        return err?-EFAULT:0;
+
+        return err? -EFAULT: 0;
 }
 
 unsigned long sys_mmap(unsigned long addr, size_t len, int prot,
@@ -478,6 +478,7 @@ unsigned long sys_mmap(unsigned long addr, size_t len, int prot,
         error = do_mmap(file, addr, len, prot, flags, offset);
         if (file)
                 fput(file);
+
 out:
         unlock_kernel();
         return error;
@@ -505,6 +506,7 @@ static inline long do_mmap2(
 
         if (file)
                 fput(file);
+
 out:
         return error;
 }
@@ -515,3 +517,4 @@ asmlinkage long sys_mmap2(unsigned long addr, unsigned long len,
 {
 	return do_mmap2(addr, len, prot, flags, fd, pgoff);
 }
+

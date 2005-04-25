@@ -133,7 +133,7 @@ apply_relocate_add (Elf32_Shdr *sechdrs, const char *strtab,
 	return -ENOEXEC;
 }
 
-extern void apply_alternatives(void *start, void *end); 
+extern void apply_alternatives(void *start, void *end);
 
 int
 module_finalize (const Elf_Ehdr *hdr, const Elf_Shdr *sechdrs,
@@ -144,13 +144,13 @@ module_finalize (const Elf_Ehdr *hdr, const Elf_Shdr *sechdrs,
 	const Elf_Shdr *s;
 	char *secstrings = (void *)hdr + sechdrs[hdr->e_shstrndx].sh_offset;
 
-	/* look for .altinstructions to patch */ 
-	for (s = sechdrs; s < sechdrs + hdr->e_shnum; s++) { 
-		void *seg; 		
+	/* look for .altinstructions to patch */
+	for (s = sechdrs; s < sechdrs + hdr->e_shnum; s++) {
+		void *seg; 
 		if (strcmp(".altinstructions", secstrings + s->sh_name))
 			continue;
-		seg = (void *)s->sh_addr; 
-		apply_alternatives(seg, seg + s->sh_size); 
+		seg = (void *)s->sh_addr;
+		apply_alternatives(seg, seg + s->sh_size);
 	}
 #endif /* 0 */
 	return 0;

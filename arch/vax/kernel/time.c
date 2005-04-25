@@ -210,7 +210,7 @@ static irqreturn_t do_timer_interrupt(int vec_num, void *dev_id, struct pt_regs 
 	return IRQ_HANDLED;
 }
 
-/* 
+/*
  * Function to compensate the time offset caused by calling this
  * function (I think so, yes). This function definatively needs a real
  * implementation, but it works for now. -- Erik
@@ -314,15 +314,14 @@ unsigned long get_cmos_time(void)
 		mon = CMOS_READ(RTC_MONTH);
 		year = CMOS_READ(RTC_YEAR);
 	} while (sec != CMOS_READ(RTC_SECONDS));
-	if (!(CMOS_READ(RTC_CONTROL) & RTC_DM_BINARY) || RTC_ALWAYS_BCD)
-	  {
-	    BCD_TO_BIN(sec);
-	    BCD_TO_BIN(min);
-	    BCD_TO_BIN(hour);
-	    BCD_TO_BIN(day);
-	    BCD_TO_BIN(mon);
-	    BCD_TO_BIN(year);
-	  }
+	if (!(CMOS_READ(RTC_CONTROL) & RTC_DM_BINARY) || RTC_ALWAYS_BCD) {
+		BCD_TO_BIN(sec);
+		BCD_TO_BIN(min);
+		BCD_TO_BIN(hour);
+		BCD_TO_BIN(day);
+		BCD_TO_BIN(mon);
+		BCD_TO_BIN(year);
+	}
 	spin_unlock(&rtc_lock);
 	if ((year += 1900) < 1970)
 		year += 100;
