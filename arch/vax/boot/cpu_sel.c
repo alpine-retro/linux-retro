@@ -1,8 +1,6 @@
 /*
  * Boot-time CPU identification - requires virtual memory to be
  * turned off (MAPEN=0).
- *
- * $Id$
  */
 
 #include <asm/mtpr.h>		/* Processor register definitions */
