@@ -10,7 +10,7 @@
  *             Fixed the cache initializing, added the functions
  *             ka43_cache_disbale/enable/clear and moved some stuff around.
  *  atp jun 2001 - machine check implementation
- *  atp Jul 2001 - diagmem remap functions 
+ *  atp Jul 2001 - diagmem remap functions
  */
 
 #include <linux/types.h>	/* For NULL */
@@ -26,10 +26,10 @@
 #include <asm/tlbflush.h>
 #include <asm/ka43.h>
 #include <asm/clock.h>		/* For clock_init routines */
-#include <asm/bus/vsbus.h> 
+#include <asm/bus/vsbus.h>
 
 /* Internal CPU register space */
-static volatile struct ka43_cpu_regs *cpu_regs;
+static volatile struct ka43_cpu_regs __iomem *cpu_regs;
 
 /*
  * We keep the cache page remaps handy incase we want to reset the cache
@@ -38,8 +38,8 @@ static volatile struct ka43_cpu_regs *cpu_regs;
  *
  * atp jun 01
  */
-static volatile unsigned int *ka43_ctag_addr;
-static volatile unsigned int *ka43_creg_addr;
+static volatile unsigned int __iomem *ka43_ctag_addr;
+static volatile unsigned int __iomem *ka43_creg_addr;
 
 #define MC43_MAX	19
 
@@ -135,13 +135,13 @@ static void ka43_post_vm_init(void)
 	cpu_regs = ioremap(KA43_CPU_BASE, KA43_CPU_SIZE);
 	ka43_creg_addr = ioremap(KA43_CH2_CREG, 1);
 	ka43_ctag_addr = ioremap(KA43_CT2_BASE, KA43_CT2_SIZE);
-	
+
 	/*
 	 * Disable parity on DMA and CPU memory accesses. Don't know what the
 	 * story is with this, but VMS seems do this, too...
 	 */
 	cpu_regs->parctl = 0;
-	
+
 	/*
 	 * Resetting the cache involves disabling it, then clear it and
 	 * enable again.
@@ -236,7 +236,7 @@ static struct cpu_match __CPU_MATCH cpumatch_ka43 = {
         .sid_mask = VAX_SID_FAMILY_MASK,
         .sid_match = VAX_RIGEL << VAX_SID_FAMILY_SHIFT,
         .sidex_addr = RIGEL_SIDEX_ADDR,
-        .sidex_mask = 0x00000000, /* don't care */
+        .sidex_mask = 0x00000000, /* Don't care */
         .sidex_match = 0x00000000,
 };
 
