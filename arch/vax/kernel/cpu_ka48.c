@@ -47,7 +47,7 @@ static void ka48_cache_disable(void)
 static void ka48_cache_clear(void)
 {
 	int *tmp, i;
-	
+
 	/* Clear caches */
 	tmp = (void *)KA48_INVFLT;	/* Inv filter */
 	for (i = 0; i < KA48_INVFLTSZ / sizeof(int); i++)
@@ -78,7 +78,7 @@ static void ka48_pre_vm_init(void)
 	__mtpr(PR_ACCS, 2);	/* Enable floating points */
 }
 
-static void ka48_dma_init(void)                                                                  
+static void ka48_dma_init(void)
 {
 	int i;
 	unsigned int __iomem *base_addr;
@@ -146,9 +146,8 @@ static int __init ka48_platform_device_init(void)
 {
 	int retval;
 
-	if (mv != &mv_ka48) {
+	if (!is_ka48())
 		return -ENODEV;
-	}
 
 	retval = platform_device_register(&ka48_vsbus_device);
 	if (!retval) {
@@ -157,5 +156,6 @@ static int __init ka48_platform_device_init(void)
 
 	return retval;
 }
- 
+
 arch_initcall(ka48_platform_device_init);
+

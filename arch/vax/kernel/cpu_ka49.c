@@ -16,7 +16,7 @@
 #include <asm/vaxcpu.h>
 #include <asm/clock.h>   /* for clock_init routines */
 #include <asm/bus/vsbus.h>
- 
+
 static void ka49_post_vm_init(void)
 {
 	int start, slut;
@@ -93,11 +93,11 @@ static void ka49_post_vm_init(void)
 	/*
 	 * Flush The Pipe (via REI)
 	 */
-	asm (
-			"movpsl -(%sp);"
-			"movab 1f,-(%sp);"
-			"rei;"
-			"1:;");
+	__asm__ __volatile__ (
+			"	movpsl -(%sp)		\n"
+			"	movab 1f,-(%sp)		\n"
+			"	rei			\n"
+			"1:				\n");
 
 	/*
 	 * Enable Primary Cache
@@ -162,7 +162,7 @@ static int __init ka49_platform_device_init(void)
 {
 	int retval;
 
-	if (mv != &mv_ka49)
+	if (!is_ka49())
 		return -ENODEV;
 
 	platform_device_register (&ka49_diag_led_device);

@@ -17,7 +17,7 @@
 #include <asm/mv.h>
 #include <asm/vaxcpu.h>
 #include <asm/clock.h>		/* For clock_init routines */
- 
+
 static unsigned int *ka650_cacr = (unsigned int *)0x20084000;
 
 static void ka650_pre_vm_init(void)
@@ -26,7 +26,7 @@ static void ka650_pre_vm_init(void)
 	 * Disable the level 1 and level 2 caches.  My docs say that the
 	 * caches are disabled automatically at power up and when DCOK
 	 * is negated when the processor is halted.  The firmware BOOT
-	 * command might also do this, but I can't find any docs to 
+	 * command might also do this, but I can't find any docs to
 	 * prove this.
 	 */
 	__mtpr(0, PR_CADR);
@@ -112,9 +112,8 @@ static struct platform_device ka650_iprcons_device = {
 
 static int __init ka650_platform_device_init(void)
 {
-	if (mv != &mv_ka650) {
+	if (!is_ka650())
 		return -ENODEV;
-	}
 
 	platform_device_register(&ka650_cqbic_device);
 	platform_device_register(&ka650_iprcons_device);

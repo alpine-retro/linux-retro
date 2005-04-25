@@ -3,9 +3,9 @@
  *  VXT CPU in the VXT2000 machines.
  *
  *  From mailing list messages the SID is 14000006 but NetBSD uses 14000008.
- * 
+ *
  *  This may work for other ka48 based systems,
- *  
+ *
  *  may 2002. It looks as if the 20040058 address is right for prom output.
  */
 
@@ -66,12 +66,13 @@ static struct platform_device vxt_diag_led_device = {
 
 static int __init vxt_platform_device_init (void)
 {
-	if (!is_vxt ())
+	if (!is_vxt())
 		return -ENODEV;
 
 	platform_device_register (&vxt_diag_led_device);
 
 	return 0;
 }
+
 arch_initcall (vxt_platform_device_init);
 

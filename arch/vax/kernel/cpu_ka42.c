@@ -71,9 +71,8 @@ static int __init ka42_platform_device_init(void)
 {
 	int retval;
 
-	if (mv != &mv_ka42) {
+	if (!is_ka42())
 		return -ENODEV;
-	}
 
 	platform_device_register(&ka42_diag_led_device);
 

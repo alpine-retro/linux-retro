@@ -14,7 +14,7 @@
 #include <asm/mv.h>
 #include <asm/vaxcpu.h>
 #include <asm/clock.h>		/* For clock_init routines */
- 
+
 static const char *ka630_cpu_type_str(void)
 {
 	return "KA630";
