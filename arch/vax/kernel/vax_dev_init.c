@@ -1,10 +1,10 @@
-/* vax_dev_init.c 
- *  atp Feb 2001 
- * 
+/* vax_dev_init.c
+ *  atp Feb 2001
+ *
  *  Called from initial do_basic_setup in linux/init/main.c
  *  Initialise devices according to mv.
- *  
- *  Add any other vax device specific initialisation stuff here. 
+ *
+ *  Add any other vax device specific initialisation stuff here.
  */
 #include <linux/types.h>   /* For NULL */
 #include <linux/kernel.h>  /* For printk */
