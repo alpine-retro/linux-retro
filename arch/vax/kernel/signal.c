@@ -2,7 +2,7 @@
  *  linux/arch/vax/kernel/signal.c
  *
  *  From arch/cris/kernel/signal.c
- * 
+ *
  *  Based on arch/i386/kernel/signal.c by
  *     Copyright (C) 1991, 1992  Linus Torvalds
  *     1997-11-28  Modified for POSIX.1b signals by Richard Henderson *
@@ -14,7 +14,7 @@
  *  Authors:  Bjorn Wesen (bjornw@axis.com)
  *            VAX port atp@pergamentum.com.
  *                     + David Airlie Copyright (C) 2003
- * 	      See syscall.c for details of the call stack layout etc... 
+ *	      See syscall.c for details of the call stack layout etc...
  */
 
 #include <linux/sched.h>
@@ -38,7 +38,7 @@
 #undef DEBUG_SIG
 
 /* FIXME: Check this & fixup other regs, like r0 */
-#define RESTART_VAX_SYSCALL(regs) { (regs)->pc -= 4; } 
+#define RESTART_VAX_SYSCALL(regs) { (regs)->pc -= 4; }
 
 
 #define _BLOCKABLE (~(sigmask(SIGKILL) | sigmask(SIGSTOP)))
@@ -70,8 +70,8 @@ sys_sigsuspend(struct pt_regs *regs, old_sigset_t mask)
 }
 
 /*
- * atp - it is a little confusing, looking at other ports, as to what the arguments to 
- * this function are. I'm assuming two args, plus our pushed pt_regs set up by syscall 
+ * atp - it is a little confusing, looking at other ports, as to what the arguments to
+ * this function are. I'm assuming two args, plus our pushed pt_regs set up by syscall
  */
 int
 sys_rt_sigsuspend(struct pt_regs *regs,sigset_t *unewset, size_t sigsetsize)
@@ -101,18 +101,18 @@ sys_rt_sigsuspend(struct pt_regs *regs,sigset_t *unewset, size_t sigsetsize)
 	}
 }
 
-int 
+int
 sys_sigaction(int sig, const struct old_sigaction *act,
-	      struct old_sigaction *oact)
+		struct old_sigaction *oact)
 {
 	struct k_sigaction new_ka, old_ka;
 	int ret;
 
 	if (act) {
 		old_sigset_t mask;
-		if (verify_area(VERIFY_READ, act, sizeof(*act)) ||
-		    __get_user(new_ka.sa.sa_handler, &act->sa_handler) ||
-		    __get_user(new_ka.sa.sa_restorer, &act->sa_restorer))
+		if (!access_ok(VERIFY_READ, act, sizeof(*act)) ||
+				__get_user(new_ka.sa.sa_handler, &act->sa_handler) ||
+				__get_user(new_ka.sa.sa_restorer, &act->sa_restorer))
 			return -EFAULT;
 		__get_user(new_ka.sa.sa_flags, &act->sa_flags);
 		__get_user(mask, &act->sa_mask);
@@ -122,9 +122,9 @@ sys_sigaction(int sig, const struct old_sigaction *act,
 	ret = do_sigaction(sig, act ? &new_ka : NULL, oact ? &old_ka : NULL);
 
 	if (!ret && oact) {
-		if (verify_area(VERIFY_WRITE, oact, sizeof(*oact)) ||
-		    __put_user(old_ka.sa.sa_handler, &oact->sa_handler) ||
-		    __put_user(old_ka.sa.sa_restorer, &oact->sa_restorer))
+		if (!access_ok(VERIFY_WRITE, oact, sizeof(*oact)) ||
+				__put_user(old_ka.sa.sa_handler, &oact->sa_handler) ||
+				__put_user(old_ka.sa.sa_restorer, &oact->sa_restorer))
 			return -EFAULT;
 		__put_user(old_ka.sa.sa_flags, &oact->sa_flags);
 		__put_user(old_ka.sa.sa_mask.sig[0], &oact->sa_mask);
@@ -137,24 +137,23 @@ int
 sys_sigaltstack(const stack_t *uss, stack_t *uoss)
 {
 	struct pt_regs *regs = (struct pt_regs *) &uss;
-	return do_sigaltstack(uss, uoss, regs->sp );
+
+	return do_sigaltstack(uss, uoss, regs->sp);
 }
 
 
 /*
  * Do a signal return; undo the signal stack.
  */
-
 struct sigframe {
-   	int sig;
+	int sig;
 	struct sigcontext sc;
 	unsigned long extramask[_NSIG_WORDS-1];
 	unsigned char retcode[20];  /* trampoline code */
 };
 
-
 struct rt_sigframe {
-   	int sig;
+	int sig;
 	struct siginfo *pinfo;
 	void *puc;
 	struct siginfo info;
@@ -162,32 +161,34 @@ struct rt_sigframe {
 	unsigned char retcode[20];  /* trampoline code */
 };
 
-
 static int
 restore_sigcontext(struct pt_regs *regs, struct sigcontext *sc)
 {
 	unsigned int err = 0;
 
-	/* restore the regs from &sc->regs (same as sc, since regs is first)
+	/*
+	 * Restore the regs from &sc->regs (same as sc, since regs is first)
 	 * (sc is already checked for VERIFY_READ since the sigframe was
-	 *  checked in sys_sigreturn previously)
+	 * checked in sys_sigreturn previously).
 	 */
 
 	if (__copy_from_user(regs, sc, sizeof(struct pt_regs)))
-                goto badframe;
+		goto badframe;
 
 	/* FIXME: check user mode flag in restored regs PSW */
-	
-	/* restore the old USP as it was before we stacked the sc etc.
+
+	/*
+	 * Restore the old USP as it was before we stacked the sc etc.
 	 * (we cannot just pop the sigcontext since we aligned the sp and
-	 *  stuff after pushing it)
+	 * stuff after pushing it).
 	 */
-	
-   	/* FIXME: check process stack */
-   
-	/* TODO: the other ports use regs->orig_XX to disable syscall checks
+
+	/* FIXME: check process stack */
+
+	/*
+	 * TODO: the other ports use regs->orig_XX to disable syscall checks
 	 * after this completes, but we don't use that mechanism. maybe we can
-	 * use it now ? 
+	 * use it now ?
 	 */
 
 	return err;
@@ -199,23 +200,23 @@ badframe:
 
 asmlinkage int sys_sigreturn(struct pt_regs *regs)
 {
-	struct sigframe *frame = (struct sigframe *)(regs->sp);
+	struct sigframe *frame = (struct sigframe *) (regs->sp);
 	sigset_t set;
 
         /*
          * Since we stacked the signal on a dword boundary,
-         * then frame should be dword aligned here.  If it's
+         * then frame should be dword aligned here. If it's
          * not, then the user is trying to mess with us.
          */
-        if (((long)frame) & 3)
+        if (((long) frame) & 3)
                 goto badframe;
 
-        if (verify_area(VERIFY_READ, frame, sizeof(*frame)))
+        if (!access_ok(VERIFY_READ, frame, sizeof(*frame)))
 		goto badframe;
 	if (__get_user(set.sig[0], &frame->sc.oldmask)
-	    || (_NSIG_WORDS > 1
-		&& __copy_from_user(&set.sig[1], &frame->extramask,
-				    sizeof(frame->extramask))))
+			|| (_NSIG_WORDS > 1
+				&& __copy_from_user(&set.sig[1], &frame->extramask,
+					sizeof(frame->extramask))))
 		goto badframe;
 
 	sigdelsetmask(&set, ~_BLOCKABLE);
@@ -223,7 +224,7 @@ asmlinkage int sys_sigreturn(struct pt_regs *regs)
 	current->blocked = set;
 	recalc_sigpending();
 	spin_unlock_irq(&current->sighand->siglock);
-	
+
 	if (restore_sigcontext(regs, &frame->sc))
 		goto badframe;
 
@@ -234,24 +235,24 @@ asmlinkage int sys_sigreturn(struct pt_regs *regs)
 badframe:
 	force_sig(SIGSEGV, current);
 	return 0;
-}	
+}
 
 
 asmlinkage int sys_rt_sigreturn(struct pt_regs *regs)
 {
-	struct rt_sigframe *frame = (struct rt_sigframe *)(regs->sp-8);
+	struct rt_sigframe *frame = (struct rt_sigframe *) (regs->sp-8);
 	sigset_t set;
 	stack_t st;
 
         /*
          * Since we stacked the signal on a dword boundary,
-         * then frame should be dword aligned here.  If it's
+         * then frame should be dword aligned here. If it's
          * not, then the user is trying to mess with us.
          */
-        if (((long)frame) & 3)
+        if (((long) frame) & 3)
                 goto badframe;
 
-	if (verify_area(VERIFY_READ, frame, sizeof(*frame)))
+	if (!access_ok(VERIFY_READ, frame, sizeof(*frame)))
 		goto badframe;
 	if (__copy_from_user(&set, &frame->uc.uc_sigmask, sizeof(set)))
 		goto badframe;
@@ -261,14 +262,16 @@ asmlinkage int sys_rt_sigreturn(struct pt_regs *regs)
 	current->blocked = set;
 	recalc_sigpending();
 	spin_unlock_irq(&current->sighand->siglock);
-	
+
 	if (restore_sigcontext(regs, &frame->uc.uc_mcontext))
 		goto badframe;
 
 	if (__copy_from_user(&st, &frame->uc.uc_stack, sizeof(st)))
 		goto badframe;
-	/* It is more difficult to avoid calling this function than to
-	   call it and ignore errors.  */
+	/*
+	 * It is more difficult to avoid calling this function than to
+	 * call it and ignore errors.
+	 */
 	do_sigaltstack(&st, NULL, (regs->sp));
 
 	return regs->r0;
@@ -276,12 +279,11 @@ asmlinkage int sys_rt_sigreturn(struct pt_regs *regs)
 badframe:
 	force_sig(SIGSEGV, current);
 	return 0;
-}	
+}
 
 /*
  * Set up a signal frame.
  */
-
 static int
 setup_sigcontext(struct sigcontext *sc, struct pt_regs *regs, unsigned long mask)
 {
@@ -301,7 +303,7 @@ setup_sigcontext(struct sigcontext *sc, struct pt_regs *regs, unsigned long mask
 /* figure out where we want to put the new signal frame - usually on the stack */
 
 static inline void *
-get_sigframe(struct k_sigaction *ka, struct pt_regs * regs, size_t frame_size)
+get_sigframe(struct k_sigaction *ka, struct pt_regs *regs, size_t frame_size)
 {
 	unsigned long sp = regs->sp;
 
@@ -312,38 +314,36 @@ get_sigframe(struct k_sigaction *ka, struct pt_regs * regs, size_t frame_size)
 	}
 
 	/* make sure the frame is dword-aligned */
- 
+
 	sp &= ~3;
 
 	return (void *)(sp - frame_size);
 }
 
-/* grab and setup a signal frame.
- * 
- * basically we stack a lot of state info, and arrange for the
+/* Grab and setup a signal frame.
+ *
+ * Basically we stack a lot of state info, and arrange for the
  * user-mode program to return to the kernel using either a
  * trampoline which performs the syscall sigreturn, or a provided
  * user-mode trampoline.
  */
-
 static void setup_frame(int sig, struct k_sigaction *ka,
-			sigset_t *set, struct pt_regs * regs)
+		sigset_t *set, struct pt_regs *regs)
 {
 	struct sigframe *frame;
 	int err = 0;
 
 	frame = get_sigframe(ka, regs, sizeof(*frame));
-        
-        
-#ifdef DEBUG_SIG   
+
+#ifdef DEBUG_SIG
 	printk("setup_frame: pid %d, sig %d, regs %p, regs->sp %p, frame %p, sigaction %p\n",current->pid,sig,regs,regs->sp,frame,ka);
         show_regs(regs);
-#endif   
+#endif
 	if (!access_ok(VERIFY_WRITE, frame, sizeof(*frame)))
 		goto give_sigsegv;
 
         /* write the signal onto the stack */
-        err |= __put_user(sig, (unsigned int *)&frame->sig);
+        err |= __put_user(sig, (unsigned int *) &frame->sig);
 	err |= setup_sigcontext(&frame->sc, regs, set->sig[0]);
 	if (err)
 		goto give_sigsegv;
@@ -355,49 +355,56 @@ static void setup_frame(int sig, struct k_sigaction *ka,
 	if (err)
 		goto give_sigsegv;
 
-	/* Set up to return from userspace.  If provided, use a stub
-	   already in userspace.  */
-   
-        /* We do this differently to other ports. Each function has a two byte RSM.
-	 * (due to the calling convention).  Each sighandler will expect to be 
-	 * CALLS'd and will RET from that. So we cant just muck about with PC's on the
-	 * stack like the i386. So we use the trampoline code on the stack a bit more.
-	 * The easiest way to skip around all this is to calls the signal
-	 * handler, and then either calls the restorer, or chmk to sys_sigreturn */
-   
-        /* 	 CALLS $1, */
-        err |= __put_user(0xfb, (char *)(frame->retcode+0));
-        err |= __put_user(0x01, (char *)(frame->retcode+1));
-        /*             (absolute address)*/
-        err |= __put_user(0x9f,   (char  *)(frame->retcode+2));
-        /*				     sighandler */
-        err |= __put_user(((unsigned long) ka->sa.sa_handler), (unsigned long *)(frame->retcode + 3));
-        
+	/*
+	 * Set up to return from userspace.  If provided, use a stub
+	 * already in userspace.
+	 *
+	 * We do this differently to other ports. Each function has a two
+	 * byte RSM (due to the calling convention).  Each sighandler will
+	 * expect to be CALLS'd and will RET from that. So we cant just muck
+	 * about with PC's on the stack like the i386. So we use the
+	 * trampoline code on the stack a bit more. The easiest way to skip
+	 * around all this is to calls the signal handler, and then either
+	 * calls the restorer, or chmk to sys_sigreturn.
+	 */
+
+	/*	 CALLS $1, */
+	err |= __put_user(0xfb, (char *) (frame->retcode + 0));
+	err |= __put_user(0x01, (char *) (frame->retcode + 1));
+	/*             (absolute address)*/
+	err |= __put_user(0x9f, (char *) (frame->retcode + 2));
+	/*				     sighandler */
+	err |= __put_user(((unsigned long) ka->sa.sa_handler),
+			(unsigned long *) (frame->retcode + 3));
+
 	if (ka->sa.sa_flags & SA_RESTORER) {
-	        /*  CALLS $0,*/
-                err |= __put_user(0xfb, (char *)(frame->retcode+7));
-                err |= __put_user(0x00, (char *)(frame->retcode+8));
-                /*             (absolute address)*/
-                err |= __put_user(0x9f,   (char  *)(frame->retcode+9));
-                /*				     restorer */
-                err |= __put_user(((unsigned long) ka->sa.sa_restorer), (unsigned long *)(frame->retcode + 10));
+		/*  CALLS $0,*/
+		err |= __put_user(0xfb, (char *) (frame->retcode + 7));
+		err |= __put_user(0x00, (char *) (frame->retcode + 8));
+		/*             (absolute address)*/
+		err |= __put_user(0x9f, (char  *) (frame->retcode + 9));
+		/*				     restorer */
+		err |= __put_user(((unsigned long) ka->sa.sa_restorer),
+				(unsigned long *) (frame->retcode + 10));
 		/* plus a halt */
-	        err |= __put_user(0x00,   (char *)(frame->retcode+14));
+		err |= __put_user(0x00, (char *) (frame->retcode + 14));
 	} else {
-	        /* perform a syscall to sys_sigreturn. First set up the 
-		 * argument list to avoid confusing it */
-	   
-		/* pushl $0x0 */	   
-		err |= __put_user(0xdd,         (char *)(frame->retcode+7));
-		err |= __put_user(0x00,         (char *)(frame->retcode+8));
+		/*
+		 * Perform a syscall to sys_sigreturn. First set up the
+		 * argument list to avoid confusing it.
+		 */
+
+		/* pushl $0x0 */
+		err |= __put_user(0xdd,		  (char *) (frame->retcode + 7));
+		err |= __put_user(0x00,		  (char *) (frame->retcode + 8));
 	        /* movl sp, ap */
-		err |= __put_user(0xd0,         (char *)(frame->retcode+9));
-		err |= __put_user(0x5e,         (char *)(frame->retcode+10));
-		err |= __put_user(0x5c,         (char *)(frame->retcode+11));
+		err |= __put_user(0xd0,		  (char *) (frame->retcode + 9));
+		err |= __put_user(0x5e,		  (char *) (frame->retcode + 10));
+		err |= __put_user(0x5c,		  (char *) (frame->retcode + 11));
 		/* chmk __NR_sigreturn; */
-		err |= __put_user(0xbc,         (char *)(frame->retcode+12));
-		err |= __put_user(0x8f,         (char *)(frame->retcode+13));
-		err |= __put_user(__NR_sigreturn, (short *)(frame->retcode+14));
+		err |= __put_user(0xbc,		  (char *) (frame->retcode + 12));
+		err |= __put_user(0x8f,		  (char *) (frame->retcode + 13));
+		err |= __put_user(__NR_sigreturn, (short *) (frame->retcode + 14));
 		/* plus a halt */
 	        err |= __put_user(0x00,   (char *)(frame->retcode+16));
 	}
@@ -405,79 +412,85 @@ static void setup_frame(int sig, struct k_sigaction *ka,
 	if (err)
 		goto give_sigsegv;
 
-#ifdef DEBUG_SIG   
-	printk("setup_frame: pid %d, frame->retcode %p, sa_handler %p\n",current->pid,frame->retcode,ka->sa.sa_handler);
+#ifdef DEBUG_SIG
+	printk("setup_frame: pid %d, frame->retcode %p, sa_handler %p\n",
+			current->pid,
+			frame->retcode,
+			ka->sa.sa_handler);
 #endif
-	/* Set up registers for signal handler */
-   
-        regs->pc = (unsigned long) frame->retcode;  /* what we enter NOW   */
-        regs->fp = regs->sp;
-	regs->sp = (unsigned int)frame;
-        __mtpr(frame,PR_USP); /* and into to the register, ready for REI */
+	/* Set up registers for signal handler. */
+	regs->pc = (unsigned long) frame->retcode;  /* What we enter NOW. */
+	regs->fp = regs->sp;
+	regs->sp = (unsigned int) frame;
+	__mtpr(frame,PR_USP); /* and into to the register, ready for REI */
 
-#ifdef DEBUG_SIG   
-	printk("setup_frame: pid %d, regs->pc %8lx, regs->sp %8lx, regs->ap %8lx\n",current->pid,regs->pc,regs->sp,regs->ap);
-     {
-       unsigned char c[4];
-        __get_user(c[0], (char *)&frame->sig);
-        __get_user(c[1], (char *)&frame->sig+1);
-        __get_user(c[2], (char *)&frame->sig+2);
-        __get_user(c[3], (char *)&frame->sig+3);
-        printk("setup_frame: %p %1x %p %1x %p %1x %p %1x\n",
-	       &frame->sig, c[0],
-	       &frame->sig+1, c[1],
-	       &frame->sig+2, c[2],
-	       &frame->sig+3, c[3]);
-     }
-     {
-       unsigned char c[4];
-        __get_user(c[0], (char *)frame->retcode);
-        __get_user(c[1], (char *)frame->retcode+1);
-        __get_user(c[2], (char *)frame->retcode+2);
-        __get_user(c[3], (char *)frame->retcode+3);
-        printk("setup_frame: %p %1x %p %1x %p %1x %p %1x\n",
-	       frame->retcode, c[0],
-	       frame->retcode+1, c[1],
-	       frame->retcode+2, c[2],
-	       frame->retcode+3, c[3]);
-     }
-     {
-       unsigned char c[4];
-        __get_user(c[0], (char *)frame->retcode+4);
-        __get_user(c[1], (char *)frame->retcode+5);
-        __get_user(c[2], (char *)frame->retcode+6);
-        __get_user(c[3], (char *)frame->retcode+7);
-        printk("setup_frame: %p %1x %p %1x %p %1x %p %1x\n",
-	       frame->retcode+4, c[0],
-	       frame->retcode+5, c[1],
-	       frame->retcode+6, c[2],
-	       frame->retcode+7, c[3]);
-     }
-     {
-       unsigned char c[4];
-        __get_user(c[0], (char *)frame->retcode+8);
-        __get_user(c[1], (char *)frame->retcode+9);
-        __get_user(c[2], (char *)frame->retcode+10);
-        __get_user(c[3], (char *)frame->retcode+11);
-        printk("setup_frame: %p %1x %p %1x %p %1x %p %1x\n",
-	       frame->retcode+8, c[0],
-	       frame->retcode+9, c[1],
-	       frame->retcode+10, c[2],
-	       frame->retcode+11, c[3]);
-     }
-     {
-       unsigned char c[4];
-        __get_user(c[0], (char *)frame->retcode+12);
-        __get_user(c[1], (char *)frame->retcode+13);
-        __get_user(c[2], (char *)frame->retcode+14);
-        __get_user(c[3], (char *)frame->retcode+15);
-        printk("setup_frame: %p %1x %p %1x %p %1x %p %1x\n",
-	       frame->retcode+12, c[0],
-	       frame->retcode+13, c[1],
-	       frame->retcode+14, c[2],
-	       frame->retcode+15, c[3]);
-     }
-#endif   
+#ifdef DEBUG_SIG
+	printk("setup_frame: pid %d, regs->pc %8lx, regs->sp %8lx, regs->ap %8lx\n",
+			current->pid,
+			regs->pc,
+			regs->sp,
+			regs->ap);
+	{
+		unsigned char c[4];
+		__get_user(c[0], (char *) &frame->sig + 0);
+		__get_user(c[1], (char *) &frame->sig + 1);
+		__get_user(c[2], (char *) &frame->sig + 2);
+		__get_user(c[3], (char *) &frame->sig + 3);
+		printk("setup_frame: %p %1x %p %1x %p %1x %p %1x\n",
+				&frame->sig + 0, c[0],
+				&frame->sig + 1, c[1],
+				&frame->sig + 2, c[2],
+				&frame->sig + 3, c[3]);
+	}
+	{
+		unsigned char c[4];
+		__get_user(c[0], (char *) frame->retcode + 0);
+		__get_user(c[1], (char *) frame->retcode + 1);
+		__get_user(c[2], (char *) frame->retcode + 2);
+		__get_user(c[3], (char *) frame->retcode + 3);
+		printk("setup_frame: %p %1x %p %1x %p %1x %p %1x\n",
+				frame->retcode + 0, c[0],
+				frame->retcode + 1, c[1],
+				frame->retcode + 2, c[2],
+				frame->retcode + 3, c[3]);
+	}
+	{
+		unsigned char c[4];
+		__get_user(c[0], (char *) frame->retcode + 4);
+		__get_user(c[1], (char *) frame->retcode + 5);
+		__get_user(c[2], (char *) frame->retcode + 6);
+		__get_user(c[3], (char *) frame->retcode + 7);
+		printk("setup_frame: %p %1x %p %1x %p %1x %p %1x\n",
+				frame->retcode + 4, c[0],
+				frame->retcode + 5, c[1],
+				frame->retcode + 6, c[2],
+				frame->retcode + 7, c[3]);
+	}
+	{
+		unsigned char c[4];
+		__get_user(c[0], (char *) frame->retcode + 8);
+		__get_user(c[1], (char *) frame->retcode + 9);
+		__get_user(c[2], (char *) frame->retcode + 10);
+		__get_user(c[3], (char *) frame->retcode + 11);
+		printk("setup_frame: %p %1x %p %1x %p %1x %p %1x\n",
+				frame->retcode + 8, c[0],
+				frame->retcode + 9, c[1],
+				frame->retcode + 10, c[2],
+				frame->retcode + 11, c[3]);
+	}
+	{
+		unsigned char c[4];
+		__get_user(c[0], (char *) frame->retcode + 12);
+		__get_user(c[1], (char *) frame->retcode + 13);
+		__get_user(c[2], (char *) frame->retcode + 14);
+		__get_user(c[3], (char *) frame->retcode + 15);
+		printk("setup_frame: %p %1x %p %1x %p %1x %p %1x\n",
+				frame->retcode + 12, c[0],
+				frame->retcode + 13, c[1],
+				frame->retcode + 14, c[2],
+				frame->retcode + 15, c[3]);
+	}
+#endif
 	return;
 
 give_sigsegv:
@@ -487,17 +500,17 @@ give_sigsegv:
 }
 
 static void setup_rt_frame(int sig, struct k_sigaction *ka, siginfo_t *info,
-			   sigset_t *set, struct pt_regs * regs)
+		sigset_t *set, struct pt_regs * regs)
 {
 	struct rt_sigframe *frame;
 	int err = 0;
 
 	frame = get_sigframe(ka, regs, sizeof(*frame));
 
-#ifdef DEBUG_SIG   
+#ifdef DEBUG_SIG
 	printk("setup_rt_frame: pid %d, sig %d, regs %p, regs->sp %p, frame %p, sigaction %p\n",current->pid,sig,regs,regs->sp,frame,ka);
 	show_regs(regs);
-#endif   
+#endif
 	if (!access_ok(VERIFY_WRITE, frame, sizeof(*frame)))
 		goto give_sigsegv;
 
@@ -511,59 +524,64 @@ static void setup_rt_frame(int sig, struct k_sigaction *ka, siginfo_t *info,
 
 	/* Clear all the bits of the ucontext we don't use.  */
         err |= __clear_user(&frame->uc, offsetof(struct ucontext, uc_mcontext));
-
 	err |= setup_sigcontext(&frame->uc.uc_mcontext, regs, set->sig[0]);
-
 	err |= __copy_to_user(&frame->uc.uc_sigmask, set, sizeof(*set));
-
 	if (err)
 		goto give_sigsegv;
 
-	/* Set up to return from userspace.  If provided, use a stub
-	   already in userspace.  */
+	/*
+	 * Set up to return from userspace.  If provided, use a stub
+	 * already in userspace.
+	 */
 
-        /* We do this differently to other ports. Each function has a two byte RSM.
-	 * (due to the calling convention).  Each sighandler will expect to be 
+        /*
+	 * We do this differently to other ports. Each function has a two byte RSM.
+	 * (due to the calling convention).  Each sighandler will expect to be
 	 * CALLS'd and will RET from that. So we cant just muck about with PC's on the
 	 * stack like the i386. So we use the trampoline code on the stack a bit more.
 	 * The easiest way to skip around all this is to calls the signal
-	 * handler, and then either calls the restorer, or chmk to sys_sigreturn */
-   
-        /* 	 CALLS $3, */
-        err |= __put_user(0xfb, (char *)(frame->retcode+0));
-        err |= __put_user(0x03, (char *)(frame->retcode+1));
-        /*             (absolute address)*/
-        err |= __put_user(0x9f,   (char  *)(frame->retcode+2));
-        /*				     sighandler */
-        err |= __put_user(((unsigned long) ka->sa.sa_handler), (unsigned long *)(frame->retcode + 3));
-        
+	 * handler, and then either calls the restorer, or chmk to sys_sigreturn.
+	 */
+
+	/* CALLS $3, */
+	err |= __put_user(0xfb, (char *) (frame->retcode + 0));
+	err |= __put_user(0x03, (char *) (frame->retcode + 1));
+	/*             (absolute address)*/
+	err |= __put_user(0x9f, (char *) (frame->retcode + 2));
+	/*				     sighandler */
+	err |= __put_user(((unsigned long) ka->sa.sa_handler),
+			(unsigned long *) (frame->retcode + 3));
+
 	if (ka->sa.sa_flags & SA_RESTORER) {
-	        /*  CALLS $0,*/
-                err |= __put_user(0xfb, (char *)(frame->retcode+7));
-                err |= __put_user(0x00, (char *)(frame->retcode+8));
-                /*             (absolute address)*/
-                err |= __put_user(0x9f,   (char  *)(frame->retcode+9));
-                /*				     restorer */
-                err |= __put_user(((unsigned long) ka->sa.sa_restorer), (unsigned long *)(frame->retcode + 10));
+		/*  CALLS $0,*/
+		err |= __put_user(0xfb, (char *) (frame->retcode + 7));
+		err |= __put_user(0x00, (char *) (frame->retcode + 8));
+		/*             (absolute address)*/
+		err |= __put_user(0x9f, (char  *) (frame->retcode + 9));
+		/*				     restorer */
+		err |= __put_user(((unsigned long) ka->sa.sa_restorer),
+				(unsigned long *) (frame->retcode + 10));
 		/* plus a halt */
-	        err |= __put_user(0x00,   (char *)(frame->retcode+14));
+		err |= __put_user(0x00, (char *) (frame->retcode + 14));
 	} else {
-	        /* perform a syscall to sys_sigreturn. First set up the 
-		 * argument list to avoid confusing it */
-	   
-		/* pushl $0x0 */	   
-		err |= __put_user(0xdd,         (char *)(frame->retcode+7));
-		err |= __put_user(0x00,         (char *)(frame->retcode+8));
+		/*
+		 * Perform a syscall to sys_sigreturn. First set up the
+		 * argument list to avoid confusing it.
+		 */
+
+		/* pushl $0x0 */
+		err |= __put_user(0xdd,		     (char *) (frame->retcode + 7));
+		err |= __put_user(0x00,		     (char *) (frame->retcode + 8));
 	        /* movl sp, ap */
-		err |= __put_user(0xd0,         (char *)(frame->retcode+9));
-		err |= __put_user(0x5e,         (char *)(frame->retcode+10));
-		err |= __put_user(0x5c,         (char *)(frame->retcode+11));
+		err |= __put_user(0xd0,		     (char *) (frame->retcode + 9));
+		err |= __put_user(0x5e,		     (char *) (frame->retcode + 10));
+		err |= __put_user(0x5c,		     (char *) (frame->retcode + 11));
 		/* chmk __NR_sigreturn; */
-		err |= __put_user(0xbc,         (char *)(frame->retcode+12));
-		err |= __put_user(0x8f,         (char *)(frame->retcode+13));
-		err |= __put_user(__NR_rt_sigreturn, (short *)(frame->retcode+14));
+		err |= __put_user(0xbc,		     (char *) (frame->retcode + 12));
+		err |= __put_user(0x8f,		     (char *) (frame->retcode + 13));
+		err |= __put_user(__NR_rt_sigreturn, (short *) (frame->retcode + 14));
 		/* plus a halt */
-	        err |= __put_user(0x00,   (char *)(frame->retcode+16));
+	        err |= __put_user(0x00,		     (char *) (frame->retcode + 16));
 	}
 
 	if (err)
@@ -571,8 +589,12 @@ static void setup_rt_frame(int sig, struct k_sigaction *ka, siginfo_t *info,
 
 	/* TODO what is the current->exec_domain stuff and invmap ? */
 
-#ifdef DEBUG_SIG   
-	printk("setup_rt_frame: pid %d, frame->retcode %p, sa_handler %p usp %8lX\n",current->pid,frame->retcode,ka->sa.sa_handler,__mfpr(PR_USP));
+#ifdef DEBUG_SIG
+	printk("setup_rt_frame: pid %d, frame->retcode %p, sa_handler %p usp %8lX\n",
+			current->pid,
+			frame->retcode,
+			ka->sa.sa_handler,
+			__mfpr(PR_USP));
 #endif	/* Set up registers for signal handler */
 
 	regs->pc = (unsigned long) frame->retcode;  /* what we enter NOW   */
@@ -589,12 +611,11 @@ give_sigsegv:
 }
 
 /*
- * OK, we're invoking a handler
- */	
-
+ * OK, we're invoking a handler.
+ */
 static inline void
 handle_signal(int canrestart, unsigned long sig, struct k_sigaction *ka,
-	siginfo_t *info, sigset_t *oldset, struct pt_regs * regs)
+		siginfo_t *info, sigset_t *oldset, struct pt_regs * regs)
 {
 	/* Are we from a system call? */
 	if (canrestart) {
@@ -622,14 +643,14 @@ handle_signal(int canrestart, unsigned long sig, struct k_sigaction *ka,
 			case -ERESTARTNOINTR:
 				/* ERESTARTNOINTR means that the syscall should be called again
 				   after the signal handler returns. */
-		   		RESTART_VAX_SYSCALL(regs);
+				RESTART_VAX_SYSCALL(regs);
 		}
 	}
 
 	/* Set up the stack frame */
-#ifdef DEBUG_SIG   
+#ifdef DEBUG_SIG
 	printk("handle_signal: setup_frame(sig=%d,flags=%d,ka=%p,oldset=%d,regs=%p)\n",sig,ka->sa.sa_flags,ka,oldset,regs);
-#endif   
+#endif
         if (ka->sa.sa_flags & SA_SIGINFO)
 		setup_rt_frame(sig, ka, info, oldset, regs);
 	else
@@ -669,14 +690,14 @@ int do_signal(sigset_t *oldset, struct pt_regs *regs)
 		return 1;
 
         /* FIXME: */
-   	canrestart=regs->r0;
-#ifdef DEBUG_SIG   
+	canrestart=regs->r0;
+#ifdef DEBUG_SIG
 	printk("do_signal: pid %d,canrestart %d, current->sigpending %d,current->blocked %d ", current->pid,canrestart,current->sigpending,current->blocked);
-#endif    
+#endif
 	if (!oldset)
 		oldset = &current->blocked;
 
-   
+
 	signr = get_signal_to_deliver(&info, &ka, regs, NULL);
 	if (signr > 0) {
 		/* Whee!  Actually deliver the signal.  */
@@ -687,11 +708,13 @@ int do_signal(sigset_t *oldset, struct pt_regs *regs)
 	/* Did we come from a system call? */
 	if (canrestart) {
 		/* Restart the system call - no handlers present */
-		if (regs->r0 == -ERESTARTNOHAND ||
-		    regs->r0 == -ERESTARTSYS ||
-		    regs->r0 == -ERESTARTNOINTR) {
+		if (regs->r0 == -ERESTARTNOHAND
+				|| regs->r0 == -ERESTARTSYS
+				|| regs->r0 == -ERESTARTNOINTR) {
 			RESTART_VAX_SYSCALL(regs);
 		}
 	}
+
 	return 0;
 }
+
