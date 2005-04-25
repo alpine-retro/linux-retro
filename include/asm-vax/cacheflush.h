@@ -34,7 +34,7 @@ static inline void flush_icache(void)
 	 * an interrupt, and then REI.
 	 */
 	__asm__ (
-		"	movpsl -(%%sp)	\n"
+		"	movpsl -(%sp)	\n"
 		"	pushab 1f	\n"
 		"	rei		\n"
 		"1:			\n");

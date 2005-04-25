@@ -1,6 +1,4 @@
 /*
- * $Id$
- *
  * UART driver for the internal console port in most VAX CPUs
  *
  * Most VAX CPU implementations have a serial console port which
