@@ -2,7 +2,7 @@
  * $Id$
  *
  * UART driver for the internal console port in most VAX CPUs
- * 
+ *
  * Most VAX CPU implementations have a serial console port which
  * can be driven via 4 internal processor registers (IPRs), without
  * having to care about the underlying hardware implementation.
@@ -250,7 +250,7 @@ static void iprcons_shutdown(struct uart_port *port)
 static void iprcons_set_termios(struct uart_port *port, struct termios *termios,
 	struct termios *old)
 {
-	/* This port is not software configurable.  It is fixed in 
+	/* This port is not software configurable.  It is fixed in
 	   hardware to 9600, 8 bits, no parity, one stop bit.
 	   (Actually - not completely true.  The KA650 console has a
 	   physical rotary switch for selecting the baud rate.  But
