@@ -78,7 +78,7 @@ vax_5380_probe(struct vsbus_device *vsbus_dev)
 	struct Scsi_Host *host;
 	int retval = -ENOMEM;
 
-	printk("vax_5380_probe: name = %s, base = 0x%08x, irqindex = %d\n", 
+	printk("vax_5380_probe: name = %s, base = 0x%08x, irqindex = %d\n",
 		vsbus_dev->dev.bus_id, vsbus_dev->phys_base, vsbus_dev->vsbus_irq);
 
 	host = scsi_host_alloc(&vax_5380_template, sizeof(struct NCR5380_hostdata));

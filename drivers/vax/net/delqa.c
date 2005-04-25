@@ -61,7 +61,7 @@ struct delqa_descs {
 };
 
 struct delqa_private {
-	unsigned char *base;
+	unsigned char __iomem *base;
 	unsigned int qbus_vector;
 	struct net_device_stats stats;
 	struct delqa_descs *descs;
@@ -170,7 +170,7 @@ static void dump_descs(struct net_device *dev)
 					break;
 			}
 		} else {
-			printk(".");  
+			printk(".");
 		}
 	}
 	printk("\n");
@@ -202,7 +202,7 @@ static void dump_descs(struct net_device *dev)
 					break;
 			}
 		} else {
-			printk(".");  
+			printk(".");
 		}
 	}
 	printk("\n");
@@ -362,7 +362,7 @@ static void delqa_rx_interrupt(struct net_device *dev, struct delqa_private *pri
 				skb->dev = dev;
 				skb_reserve(skb, 2);
 				skb_put(skb, len);
-				memcpy(skb->data, 
+				memcpy(skb->data,
 					priv->rx_map[priv->next_rx]->virtaddr, len);
 				skb->protocol = eth_type_trans(skb, dev);
 				netif_rx(skb);
@@ -381,7 +381,7 @@ static void delqa_rx_interrupt(struct net_device *dev, struct delqa_private *pri
 		desc = priv->descs->rxdesc + priv->next_rx;
 	}
 
-	/* DEQNA manual errata sheet states that we must check for an 
+	/* DEQNA manual errata sheet states that we must check for an
 	   invalid receive list before leaving the ISR and reset the
 	   buffer list if it is invalid */
 	if (read_reg(priv, DELQA_CSR) & DELQA_CSR_RL_INVALID) {
@@ -396,7 +396,7 @@ static void delqa_rx_interrupt(struct net_device *dev, struct delqa_private *pri
 		   o  The while() loop above stops when next_rx points
 		      to a 'NOTYET' descriptor. */
 
-		busaddr = priv->desc_map->busaddr + 
+		busaddr = priv->desc_map->busaddr +
 				offsetof(struct delqa_descs, rxdesc[priv->next_rx]);
 
 		write_reg(priv, DELQA_RCLL, LOWORD(busaddr));
@@ -415,7 +415,7 @@ static irqreturn_t delqa_interrupt(const int irq, void *dev_id, struct pt_regs *
 	spin_lock(&priv->lock);
 
 	csr = read_reg(priv, DELQA_CSR);
-	
+
 #if DELQA_DEBUG_CSR
 	dump_csr("delqa_interrupt entry", dev);
 #endif
@@ -477,7 +477,7 @@ static int delqa_start_xmit(struct sk_buff *skb, struct net_device *dev)
 			return -ENOMEM;
 		}
 
-		memset(skb_put(new_skb, ETH_ZLEN - skb->len), 0, 
+		memset(skb_put(new_skb, ETH_ZLEN - skb->len), 0,
 				ETH_ZLEN - skb->len);
 
 		dev_kfree_skb(skb);
@@ -708,7 +708,7 @@ static int delqa_open(struct net_device *dev)
 		return -EAGAIN;
 	}
 
-	/* Mark the transmit descriptors as not yet owned by 
+	/* Mark the transmit descriptors as not yet owned by
 	   the DELQA (and also not VALID). */
 	for (i=0; i<TXDESCS; i++) {
 		desc = priv->descs->txdesc + i;
@@ -720,7 +720,7 @@ static int delqa_open(struct net_device *dev)
 		desc->status2 = 0;
 	}
 
-	/* Mark the receive descriptors as not yet owned by 
+	/* Mark the receive descriptors as not yet owned by
 	   the DELQA. */
 	for (i=0; i<RXDESCS; i++) {
 		desc = priv->descs->rxdesc + i;
@@ -732,13 +732,13 @@ static int delqa_open(struct net_device *dev)
 
 	/* Tell the DELQA where the receive descriptors live (i.e.
 	   which Q-bus addresses are mapped to the descriptor
-	   addresses by the mapping registers.  There is no 
+	   addresses by the mapping registers.  There is no
            point in setting the transmit descriptor address, since
 	   there are no valid transmit descriptors yet.  When
 	   the card hits an invalid transmit descriptor, it stops
 	   the transmit logic, which can only be restarted by
 	   setting the transmit descriptor address again. */
-	
+
 	busaddr = priv->desc_map->busaddr + offsetof(struct delqa_descs, rxdesc[0]);
 
 	write_reg(priv, DELQA_RCLL, LOWORD(busaddr));
@@ -911,7 +911,7 @@ static int delqa_probe(struct qbus_device *qbus_dev)
 
 	printk("delqa qbus vector: %d (0%03o, 0x%04x)\n", priv->qbus_vector, priv->qbus_vector, priv->qbus_vector);
 
-	/* This is purely informational */ 
+	/* This is purely informational */
 	dev->irq = qbus_vector_to_irq(priv->parent, priv->qbus_vector);
 
         printk("Ethernet address in ROM: ");
@@ -975,7 +975,7 @@ cleanup:
 }
 
 static struct qbus_driver delqa_driver = {
-	.probe	 	= delqa_probe,
+	.probe		= delqa_probe,
 	.drv = {
 		.name	= "delqa",
 	},
@@ -985,7 +985,6 @@ int __init delqa_init(void)
 {
 	return qbus_register_driver(&delqa_driver);
 }
-
 
 device_initcall(delqa_init);
 

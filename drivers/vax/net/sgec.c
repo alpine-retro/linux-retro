@@ -1,7 +1,7 @@
-/*     
+/*
  *	SGEC ethernet driver.  Reported as EZA0 etc by VAX Console.
  *
- *      SGEC stands for Second Generation Ethernet Card, and is the 
+ *      SGEC stands for Second Generation Ethernet Card, and is the
  *         replacement for the LANCE adapters in the MicroVaxen.
  *
  *      Loosely adapted from vaxlance.c by Dave Airlie
@@ -201,7 +201,7 @@ struct sgec_tx_desc {
 #define SG_TD1_VA 0x4000		/* virtual address */
 #define SG_TD1_DT 0x3000		/* data type: */
 #define SG_TD1_DT_NORM 0x0000		/* normal transmit frame */
-#define SG_TD1_DT_SETUP 0x2000        	/* setup frame */
+#define SG_TD1_DT_SETUP 0x2000		/* setup frame */
 #define SG_TD1_DT_DIAG 0x3000		/* diagnostic frame */
 #define SG_TD1_AC 0x0800		/* CRC disable */
 #define SG_TD1_FS 0x0400		/* first segment */
@@ -250,7 +250,7 @@ struct sgec_tx_desc {
 #define RXDESCS 30            /* no of receive descriptors */
 #define TXDESCS 60            /* no of transmit descriptors */
 
-#define TX_RING_SIZE	        60	
+#define TX_RING_SIZE	        60
 #define TX_RING_MOD_MASK	59
 
 #define RX_RING_SIZE		30
@@ -307,7 +307,7 @@ struct sgec_private {
   volatile struct sgec_shared_mem *sgec_mem;
   /* virtual addr of block inside shared mem block */
   volatile struct sgec_init_block *init_block;
-  unsigned char   vsbus_int; 
+  unsigned char   vsbus_int;
   spinlock_t	lock;
   int rx_new, tx_new;
   int rx_old, tx_old;
@@ -383,7 +383,7 @@ static void sgec_init_ring(struct net_device *dev)
 	ib->phys_addr[4] = dev->dev_addr[4];
 	ib->phys_addr[5] = dev->dev_addr[5];
 	/* Setup the initialization block */
-	
+
 	/* Setup rx descriptor pointer */
 
 	/* Calculate the physical address of the first receive descriptor */
@@ -393,7 +393,7 @@ static void sgec_init_ring(struct net_device *dev)
 
 #ifdef VAX_SGEC_DEBUG
 	//	printk("RX ptr: %8.8lx(%8.8x)\n", leptr, ib->brx_ring);
-#endif    
+#endif
 	/* Setup tx descriptor pointer */
 
 	/* Calculate the physical address of the first transmit descriptor */
@@ -439,7 +439,7 @@ static int init_restart_sgec(struct sgec_private *lp)
 
 	reg = ll->sg_nicsr6;
 	writecsr6(ll, SG_NICSR6_RE);  /* reset card */
-	
+
 	/* Wait for the sgec to complete initialization */
 	for (i = 0; (i < 100) && !(ll->sg_nicsr5 & SG_NICSR5_ID); i++) {
 #ifdef VAX_SGEC_DEBUG
@@ -493,15 +493,15 @@ static int sgec_rx(struct net_device *dev)
   for (rd=&ib->brx_ring[lp->rx_new];
        !((bits = rd->framelen) & SG_FR_OWN);
        rd=&ib->brx_ring[lp->rx_new]){
-    
+
     /*
-     * check for incomplete frame 
+     * check for incomplete frame
     if ((bits & SG_R0_POK) != SG_R0_POK) {
       lp->stats.rx_over_errors ++;
       lp->stats_rx_errors++;
     }
     else if (bits & SG_R0_ERR) {
-      * only count last frame as the error 
+      * only count last frame as the error
       if (bits & SG_R0_BUF) lp->stats.rx_fifo_errors++;
       if (bits & SG_R0_CRC) lp->stats.rx_crc_errors++;
       if (bits & SG_R0_OFL) lp->stats.rx_over_errors++;
@@ -588,12 +588,12 @@ static void sgec_tx(struct net_device *dev)
        * So we don't count the packet more than once.
        */
       td->word1 &= ~(SG_TD1_POK);
-      
-      /*      * One collision before packet was sent. 
+
+      /*      * One collision before packet was sent.
       if (td->word1 & SG_T1_EONE)
 	lp->stats.collisions++;
-      
-      * More than one collision, be optimistic. 
+
+      * More than one collision, be optimistic.
       if (td->tmd1_bits & LE_T1_EMORE)
 	lp->stats.collisions += 2;
       */
@@ -606,7 +606,7 @@ static void sgec_tx(struct net_device *dev)
   if (netif_queue_stopped(dev) &&
       TX_BUFFS_AVAIL > 0)
     netif_wake_queue(dev);
-  
+
   spin_unlock(&lp->lock);
 }
 
@@ -626,7 +626,7 @@ static irqreturn_t sgec_interrupt(const int irq, void *dev_id, struct pt_regs *r
   writereg(&ll->sg_nicsr5, csr5);  /* reset interrupt */
 
   /*  if ((csr0 & LE_C0_ERR)) {
-    * Clear the error condition 
+    * Clear the error condition
     writecsr0(ll, LE_C0_BABL | LE_C0_ERR | LE_C0_MISS |
 	      LE_C0_CERR | LE_C0_MERR);
   }*/
@@ -713,7 +713,7 @@ static inline int sgec_reset(struct net_device *dev)
 	struct sgec_private *lp = (struct sgec_private *) dev->priv;
 	volatile struct sgec_regs *ll = lp->ll;
 	int status;
-    
+
 	sgec_stop(ll);
 
 	sgec_init_ring(dev);
@@ -751,13 +751,13 @@ static int sgec_start_xmit(struct sk_buff *skb, struct net_device *dev)
 	spin_lock_irq(&lp->lock);
 
 	lp->stats.tx_bytes += len;
-	
+
 	entry = lp->tx_new & TX_RING_MOD_MASK;
 	ib->btx_ring[entry].word1 = len;
 	//	ib->btx_ring[entry].misc = 0;
-    
+
 	cp_to_buf((char *) lp->sgec_mem->tx_buf[entry], skb->data, skblen);
-	
+
 	/* Clear the slack of the packet, do I need this? */
 	/* For a firewall its a good idea - AC */
 /*
@@ -779,7 +779,7 @@ static int sgec_start_xmit(struct sk_buff *skb, struct net_device *dev)
 	dev->trans_start = jiffies;
 	dev_kfree_skb(skb);
 
- 	return 0;
+	return 0;
 }
 
 static struct net_device_stats *sgec_get_stats(struct net_device *dev)
@@ -797,7 +797,7 @@ static void sgec_load_multicast(struct net_device *dev)
 	struct dev_mc_list *dmi = dev->mc_list;
 	char *addrs;
 	int i, j, bit, byte;
-  	u32 crc, poly = CRC_POLYNOMIAL_LE;
+	u32 crc, poly = CRC_POLYNOMIAL_LE;
 
 	/* set all multicast bits */
 	if (dev->flags & IFF_ALLMULTI) {
@@ -821,7 +821,7 @@ static void sgec_load_multicast(struct net_device *dev)
 		/* multicast address? */
 		if (!(*addrs & 1))
 			continue;
-		
+
 		crc = 0xffffffff;
 		for (byte = 0; byte < 6; byte++)
 			for (bit = *addrs++, j = 0; j < 8; j++, bit >>= 1) {
@@ -834,7 +834,7 @@ static void sgec_load_multicast(struct net_device *dev)
 					crc = crc ^ poly;
 				}
 			}
-		
+
 		crc = crc >> 26;
 		mcast_table[crc >> 4] |= 1 << (crc & 0xf);
 	}
@@ -887,7 +887,7 @@ static int __init vax_sgec_init(struct net_device *dev,
 	struct sgec_private *lp;
 	volatile struct sgec_regs *ll;
 	int i, ret;
-	volatile unsigned long *esar;
+	volatile unsigned long __iomem *esar;
 
 	/* Could these base addresses be different on other CPUs? */
 	unsigned long sgec_phys_addr = vsbus_dev->phys_base;
@@ -902,8 +902,8 @@ static int __init vax_sgec_init(struct net_device *dev,
 	spin_lock_init(&lp->lock);
 
 	/* Need a block of 64KB */
-        /* At present, until we figure out the address extension 
-	 * parity control bit, ask for memory in the DMA zone */ 
+        /* At present, until we figure out the address extension
+	 * parity control bit, ask for memory in the DMA zone */
 	dev->mem_start = __get_free_pages(GFP_DMA, 4);
 	if (!dev->mem_start) {
 		/* Shouldn't we free dev->priv here if dev was non-NULL on entry? */
@@ -1007,7 +1007,7 @@ static int __init vax_sgec_probe (struct vsbus_device *vsbus_dev)
 		if (retval)
 			free_netdev (netdev);
 	}
-	
+
 	return 0;
 }
 

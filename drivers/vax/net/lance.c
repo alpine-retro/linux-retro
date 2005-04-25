@@ -1,15 +1,15 @@
-/*     
+/*
  *	Lance ethernet driver for the VAX station 3100
  *
  *      Adapted from declance.c - Linux MIPS Decstation Team
  *      modified for DS5000/200 + VAX MIPS - Dave Airlie (airlied@linux.ie)
  *
- * I have every intention of remerging this driver with declance.c 
+ * I have every intention of remerging this driver with declance.c
  * at some stage, this version is just intermediate I hope :-)
  *                                           - D.A. July 2000
  *
  * I've started to write some more of this.. doesn't do anything
- * extra visibly, just does some static block allocation to use 
+ * extra visibly, just does some static block allocation to use
  * until kmalloc arrives... next on the list are the IRQ and getting
  * the lance pointed at the init block in the right address space.
  *                                           - D.A. 14 Aug 2000
@@ -117,7 +117,7 @@ struct lance_rx_desc {
 	unsigned short rmd0;        /* low address of packet */
 	unsigned char  rmd1_hadr;   /* high address of packet */
 	unsigned char  rmd1_bits;   /* descriptor bits */
-	short    length;    	    /* This length is 2s complement (negative)!
+	short    length;	    /* This length is 2s complement (negative)!
 				     * Buffer length
 				     */
 	unsigned short mblength;    /* This is the actual number of bytes received */
@@ -127,10 +127,10 @@ struct lance_tx_desc {
 	unsigned short tmd0;        /* low address of packet */
 	unsigned char  tmd1_hadr;   /* high address of packet */
 	unsigned char  tmd1_bits;   /* descriptor bits */
-	short length;          	    /* Length is 2s complement (negative)! */
+	short length;		    /* Length is 2s complement (negative)! */
 	unsigned short misc;
 };
-		
+
 
 /* First part of the LANCE initialization block, described in databook. */
 struct lance_init_block {
@@ -183,12 +183,12 @@ struct lance_private {
 	/* virtual addr of block inside shared mem block */
 	volatile struct lance_init_block *init_block;
 
-        unsigned char vsbus_int; 
+        unsigned char vsbus_int;
 	spinlock_t	lock;
 
 	int rx_new, tx_new;
 	int rx_old, tx_old;
-    
+
 	struct net_device_stats	stats;
 
 	unsigned short busmaster_regval;
@@ -217,8 +217,8 @@ struct lance_regs {
 
 /* Communication with the LANCE takes place via four channels:
 
-     1. The RDP and RAP ports (which live at 200e0000 physical on 
-        VS3100-family machines).  Through these two ports we can 
+     1. The RDP and RAP ports (which live at 200e0000 physical on
+        VS3100-family machines).  Through these two ports we can
         access the LANCE's 4 registers: CSR0, CSR1, CSR2 and CSR3
         (very imaginatively named...)
 
@@ -235,7 +235,7 @@ struct lance_regs {
      4. The RX and TX buffers themselves.  These buffers have no alignment
         requirement.
 
-   To keep things simple, we allocate a single 64K chunk of memory which 
+   To keep things simple, we allocate a single 64K chunk of memory which
    contains the init block, followed by the buffer descriptors and then
    the buffers.
 
@@ -246,11 +246,11 @@ struct lance_regs {
    However, the KA43 has an unusual requirement.  Physical memory on the
    KA43 is accessible from address 0 upwards as normal, but is also visible
    in the region starting a 0x28000000.  This region is called the DIAGMEM
-   region.  What's different about it, I don't know, but it's probably 
-   something to do with caching.  
+   region.  What's different about it, I don't know, but it's probably
+   something to do with caching.
 
    So, after allocating the 64KB chunk, but before we tell the LANCE
-   about it, we tweak the PTEs behind these pages to map to physical 
+   about it, we tweak the PTEs behind these pages to map to physical
    addresses in the DIAGMEM region.
 
    As of 2001-03-06, the closest data sheet I can find is the AM79C90 (aka
@@ -336,7 +336,7 @@ static void lance_init_ring(struct net_device *dev)
 	ib->phys_addr[4] = dev->dev_addr[4];
 	ib->phys_addr[5] = dev->dev_addr[5];
 	/* Setup the initialization block */
-	
+
 	/* Setup rx descriptor pointer */
 
 	/* Calculate the physical address of the first receive descriptor */
@@ -346,7 +346,7 @@ static void lance_init_ring(struct net_device *dev)
 
 #ifdef VAX_LANCE_DEBUG
 	printk("RX ptr: %8.8lx(%8.8x)\n", leptr, ib->brx_ring);
-#endif    
+#endif
 	/* Setup tx descriptor pointer */
 
 	/* Calculate the physical address of the first transmit descriptor */
@@ -403,7 +403,7 @@ static int init_restart_lance(struct lance_private *lp)
 	udelay(100);
 
 	writecsr0(ll, LE_C0_INIT);
-	
+
 	/* Wait for the lance to complete initialization */
 	for (i = 0; (i < 100) && !(ll->rdp & LE_C0_IDON); i++) {
 #ifdef VAX_LANCE_DEBUG
@@ -463,7 +463,7 @@ static int lance_rx(struct net_device *dev)
 	}
 	printk("]");
 #endif
-    
+
 	for (rd = &ib->brx_ring[lp->rx_new];
 	     !((bits = rd->rmd1_bits) & LE_R1_OWN);
 	     rd = &ib->brx_ring[lp->rx_new]) {
@@ -539,10 +539,10 @@ static void lance_tx(struct net_device *dev)
 		/* If we hit a packet not owned by us, stop */
 		if (td->tmd1_bits & LE_T1_OWN)
 			break;
-		
+
 		if (td->tmd1_bits & LE_T1_ERR) {
 			status = td->misc;
-	    
+
 			lp->stats.tx_errors++;
 			if (status & LE_T3_RTY)
 				lp->stats.tx_aborted_errors++;
@@ -636,7 +636,7 @@ static irqreturn_t lance_interrupt(const int irq, void *dev_id, struct pt_regs *
 	}
 	if (csr0 & LE_C0_RINT)
 		lance_rx(dev);
-    
+
 	if (csr0 & LE_C0_TINT)
 		lance_tx(dev);
 
@@ -716,7 +716,7 @@ static inline int lance_reset(struct net_device *dev)
 	struct lance_private *lp = (struct lance_private *) dev->priv;
 	volatile struct lance_regs *ll = lp->ll;
 	int status;
-    
+
 	lance_stop(ll);
 
 	lance_init_ring(dev);
@@ -754,13 +754,13 @@ static int lance_start_xmit(struct sk_buff *skb, struct net_device *dev)
 	spin_lock_irq(&lp->lock);
 
 	lp->stats.tx_bytes += len;
-	
+
 	entry = lp->tx_new & TX_RING_MOD_MASK;
 	ib->btx_ring[entry].length = (-len) | 0xf000;
 	ib->btx_ring[entry].misc = 0;
-    
+
 	cp_to_buf((char *) lp->lance_mem->tx_buf[entry], skb->data, skblen);
-	
+
 	/* Clear the slack of the packet, do I need this? */
 	/* For a firewall its a good idea - AC */
 /*
@@ -782,7 +782,7 @@ static int lance_start_xmit(struct sk_buff *skb, struct net_device *dev)
 	dev->trans_start = jiffies;
 	dev_kfree_skb(skb);
 
- 	return 0;
+	return 0;
 }
 
 static struct net_device_stats *lance_get_stats(struct net_device *dev)
@@ -800,7 +800,7 @@ static void lance_load_multicast(struct net_device *dev)
 	struct dev_mc_list *dmi = dev->mc_list;
 	char *addrs;
 	int i, j, bit, byte;
-  	u32 crc, poly = CRC_POLYNOMIAL_LE;
+	u32 crc, poly = CRC_POLYNOMIAL_LE;
 
 	/* set all multicast bits */
 	if (dev->flags & IFF_ALLMULTI) {
@@ -824,7 +824,7 @@ static void lance_load_multicast(struct net_device *dev)
 		/* multicast address? */
 		if (!(*addrs & 1))
 			continue;
-		
+
 		crc = 0xffffffff;
 		for (byte = 0; byte < 6; byte++)
 			for (bit = *addrs++, j = 0; j < 8; j++, bit >>= 1) {
@@ -837,7 +837,7 @@ static void lance_load_multicast(struct net_device *dev)
 					crc = crc ^ poly;
 				}
 			}
-		
+
 		crc = crc >> 26;
 		mcast_table[crc >> 4] |= 1 << (crc & 0xf);
 	}
@@ -890,8 +890,8 @@ static int __init vax_lance_init(struct net_device *dev, struct vsbus_device *vs
 	struct lance_private *lp;
 	volatile struct lance_regs *ll;
 	int i;
-	unsigned char *esar;
-	
+	unsigned char __iomem *esar;
+
 	/* Could these base addresses be different on other CPUs? */
 	unsigned long lance_phys_addr=vsbus_dev->phys_base;
 	unsigned long esar_phys_addr=KA43_NWA_BASE;
@@ -904,8 +904,8 @@ static int __init vax_lance_init(struct net_device *dev, struct vsbus_device *vs
 	spin_lock_init(&lp->lock);
 
 	/* Need a block of 64KB */
-        /* At present, until we figure out the address extension 
-	 * parity control bit, ask for memory in the DMA zone */ 
+        /* At present, until we figure out the address extension
+	 * parity control bit, ask for memory in the DMA zone */
 	dev->mem_start = __get_free_pages(GFP_DMA, 4);
 	if (!dev->mem_start) {
 		return -ENOMEM;
@@ -916,7 +916,7 @@ static int __init vax_lance_init(struct net_device *dev, struct vsbus_device *vs
 
 		/* FIXME:
 		   We need to check if this block straddles the 16MB boundary.  If
-		   it does, then we can't use it for DMA.  Instead we allocate 
+		   it does, then we can't use it for DMA.  Instead we allocate
 		   another 64KB block (which obviously cannot straddle the 16MB
 		   boundary as well) and free the first.
 
@@ -926,11 +926,10 @@ static int __init vax_lance_init(struct net_device *dev, struct vsbus_device *vs
 		 */
 
 		/* KA43 only. */
-	   	ka43_diagmem_remap(dev->mem_start, 65536);
-		 
+		ka43_diagmem_remap(dev->mem_start, 65536);
 	}
 #endif /* CONFIG_CPU_KA43 */
-	
+
 
 	dev->mem_end = dev->mem_start + 65536;
 
@@ -1027,7 +1026,7 @@ static int vaxlance_probe(struct vsbus_device *vsbus_dev)
 	struct net_device *netdev;
 	int retval;
 
-	printk("vaxlance_probe: name = %s, base = 0x%08x, irqindex = %d\n", 
+	printk("vaxlance_probe: name = %s, base = 0x%08x, irqindex = %d\n",
 		vsbus_dev->dev.bus_id, vsbus_dev->phys_base, vsbus_dev->vsbus_irq);
 
 	netdev = alloc_etherdev(sizeof(struct lance_private));
@@ -1058,7 +1057,6 @@ int __init vaxlance_init(void)
 {
         return vsbus_register_driver(&vaxlance_driver);
 }
-
 
 device_initcall(vaxlance_init);
 
