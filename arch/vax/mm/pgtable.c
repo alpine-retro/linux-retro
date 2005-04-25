@@ -1,7 +1,7 @@
-/* 
+/*
  * $Id$
  *
- * handle bits of VAX memory management 
+ * handle bits of VAX memory management
  * atp 2000
  */
 
