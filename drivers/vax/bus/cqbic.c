@@ -3,7 +3,7 @@
  *
  * Support for the CQBIC (which I guess stands for something like
  * CVAX QBus Interface Chip).
- * 
+ *
  * This is the QBUS bus adapter used in the KA640/650/655.
  * Documentation is in the KA655 Technical manual
  * (EK-KA655-TM-001, available online via http://vt100.net/manx).
@@ -35,13 +35,13 @@
 static struct device_driver cqbic_driver;
 
 struct cqbic_private {
-	struct qbus_ops	*bus_ops;
+	struct qbus_ops	*	bus_ops;
 
 	DECLARE_BITMAP(vector_bitmap, QBUS_NUM_VECTORS);
 
-	unsigned int *	mapregbase;
-	unsigned long	iospace_phys_base;
-	unsigned int	scb_offset;
+	unsigned int __iomem *	mapregbase;
+	unsigned long		iospace_phys_base;
+	unsigned int		scb_offset;
 };
 
 /* Given a (start, len), how many pagelets does this span? */
@@ -84,10 +84,10 @@ static int find_n_free(struct cqbic_private *cqbic, unsigned int n)
 
    This is a very dumb allocator - does linear searches for available
    registers.  Need a better way to do this.  My first thought was to
-   use bits 30:0 in invalid map registers to contain forward and 
+   use bits 30:0 in invalid map registers to contain forward and
    backward links to maintain a list of free registers.  However, bits
    30:20 are reserved (read as zero and should be written as zero),
-   so that only leaves us with 20 bits for links.  This would be 
+   so that only leaves us with 20 bits for links.  This would be
    OK if we allow the allocation granularity to be 8 registers. - KPH
 */
 
@@ -121,7 +121,7 @@ static struct vax_dmamap *cqbic_alloc_mapregs(struct device *busdev, void *start
 			map->virtaddr = start;
 			map->busaddr = (reg * PAGELET_SIZE) + ((unsigned int)start & ~PAGELET_MASK);
 #if CQBIC_DEBUG
-			printk("Using map registers 0x%04x to 0x%04x to map virt %p to %p (bus %08x)\n", 
+			printk("Using map registers 0x%04x to 0x%04x to map virt %p to %p (bus %08x)\n",
 					reg, reg + pagelets - 1,
 					start, (char *)start + len - 1, map->busaddr);
 #endif
@@ -155,13 +155,13 @@ static void cqbic_dumpmap(struct device *busdev)
 
 	for (i=0; i<CQBIC_NUMMAPREGS; i++) {
 		if (cqbic->mapregbase[i] != 0) {
-			printk("CQBIC map reg %04x = %08x (-> %08x)\n", i, 
+			printk("CQBIC map reg %04x = %08x (-> %08x)\n", i,
 				cqbic->mapregbase[i],
 				(cqbic->mapregbase[i] & 0xfffff) << PAGELET_SHIFT);
 		}
 	}
 }
-		
+
 
 /* Traditionally, QBUS interrupt vectors are multiples of 4. */
 
@@ -178,7 +178,7 @@ static int cqbic_request_irq(struct device *busdev, unsigned int vector,
         const char * devname,
         void *dev_id)
 {
-	return request_irq(cqbic_vector_to_irq(busdev, vector), 
+	return request_irq(cqbic_vector_to_irq(busdev, vector),
 				handler, irqflags, devname, dev_id);
 }
 
@@ -192,7 +192,7 @@ static unsigned int cqbic_reserve_vector(struct device *busdev, unsigned int vec
 	return test_and_set_bit(vector / 4, cqbic->vector_bitmap);
 }
 
-/* Locate an available interrupt vector and mark it reserved.  Return 0 
+/* Locate an available interrupt vector and mark it reserved.  Return 0
    if none available.  */
 
 static unsigned int cqbic_alloc_vector(struct device *busdev)
@@ -267,7 +267,7 @@ static struct qbus_ops cqbic_bus_ops = {
 static int __init cqbic_probe(struct device *busdev)
 {
 	int i;
-	void *cqbic_iospace;
+	void __iomem *cqbic_iospace;
 	struct cqbic_private *cqbic;
 
 	cqbic = kmalloc(sizeof(*cqbic), GFP_KERNEL);
@@ -283,14 +283,14 @@ static int __init cqbic_probe(struct device *busdev)
 
 	cqbic->iospace_phys_base = CQBIC_IOSPACE_BASE;
 
-	/* The CQBIC maps QBUS interrupts to the second page of the SCB 
+	/* The CQBIC maps QBUS interrupts to the second page of the SCB
 	   (each page of the SCB contains 128 vectors). */
 	cqbic->scb_offset = 128;
 
 	/* Mark vector 0 as reserved */
 	set_bit(0, cqbic->vector_bitmap);
 
-	cqbic->mapregbase = (unsigned int *)ioremap(CQBIC_MAPREGPHYS, 
+	cqbic->mapregbase = (unsigned int *)ioremap(CQBIC_MAPREGPHYS,
 				CQBIC_NUMMAPREGS * sizeof(unsigned int));
 #if CQBIC_DEBUG
 	printk("CQBIC map registers mapped at %p\n", cqbic->mapregbase);
@@ -324,7 +324,7 @@ static struct device_driver cqbic_driver = {
 };
 
 int __init cqbic_init(void)
-{                                        
+{
 	return driver_register(&cqbic_driver);
 }
 

@@ -19,12 +19,12 @@
 
 static int __init vsbus_ka4x_probe(struct device *busdev)
 {
-	unsigned int *vectors;
+	unsigned int __iomem *vectors;
 	int retval;
 
         /*
          * Map the area where we expect to find our device
-         * interrupt vectors so that we can copy them somewhere 
+         * interrupt vectors so that we can copy them somewhere
 	 * more convenient
          */
 

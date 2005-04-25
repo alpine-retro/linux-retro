@@ -1,20 +1,20 @@
 /*
  * $Id$
  *
- * Support for the VSBUS pseudo-bus type.  
+ * Support for the VSBUS pseudo-bus type.
  *
- * As far as I can make out, VAXstation 3100, MicroVAX 3100 and 
- * VAXstation 4000 series machines have a chunk of bus interface 
+ * As far as I can make out, VAXstation 3100, MicroVAX 3100 and
+ * VAXstation 4000 series machines have a chunk of bus interface
  * circuitry between the main CPU-memory bus and the on-board
  * peripheral chips (ethernet controller, SCSI controller, etc).
  * I imagine that this 'bus adapter' is responsible for mapping
- * device interrupt lines to VAX SCB vectors, doing address 
- * line decoding to locate these devices in I/O space and 
+ * device interrupt lines to VAX SCB vectors, doing address
+ * line decoding to locate these devices in I/O space and
  * provide DMA facilities to main memory.
  *
  * It would be real nice to see a datasheet or tech manual
  * for one of these boards.
- * 
+ *
  * This file implements the drivel model 'bus type' for the VSBUS
  * and the common features of all the VSBUS implementations.
  *
@@ -31,7 +31,7 @@
 
 #define VSBUS_DEBUG 1
 
-static struct vsbus_registers *vs_cpu_ptr;
+static struct vsbus_registers __iomem *vs_cpu_ptr;
 
 static unsigned int vsbus_rom_vectors[VSBUS_NR_IRQS];
 
@@ -73,7 +73,7 @@ int init_vsbus_adapter(unsigned int *vectors, unsigned long registers)
    causes the ROM to place the longword at that address on the data
    bus, which the CPU picks up as the interrupt vector.
 
-   So, in summary, the firmware ROM contains an 8-longword table 
+   So, in summary, the firmware ROM contains an 8-longword table
    at physical address 0x20040020, which contains the interrupt
    vectors.  The hardware-specific driver fills in this table. */
 
@@ -118,7 +118,7 @@ static irqreturn_t vsbus_irq_handler(int irq, void *data, struct pt_regs *regs)
 	return info->handler(irq, info->dev_id, regs);
 }
 
-int vsbus_request_irq(unsigned int vsbus_irqindex, 
+int vsbus_request_irq(unsigned int vsbus_irqindex,
         irqreturn_t (*handler)(int, void *, struct pt_regs *),
         unsigned long irqflags, const char *devname, void *dev_id)
 {
@@ -131,7 +131,7 @@ int vsbus_request_irq(unsigned int vsbus_irqindex,
 	}
 
 	info = irqinfo + vsbus_irqindex;
-       
+
 	/* FIXME: need a semaphore here */
 
 	if (info->handler) {
@@ -181,7 +181,7 @@ void vsbus_free_irq(unsigned int vsbus_irqindex)
 }
 
 
-void vsbus_add_fixed_device(struct device *parent, char *name, 
+void vsbus_add_fixed_device(struct device *parent, char *name,
 	unsigned int phys_base, unsigned int irqindex)
 {
 	struct vsbus_device *vsbus_dev;
@@ -240,7 +240,7 @@ void vsbus_unregister_driver(struct vsbus_driver *drv)
 }
 
 /* This gets called for each device when a new driver is
-   registered.  Since the set of devices that can appear on 
+   registered.  Since the set of devices that can appear on
    the VSBUS is very limited, we can get away with a very simple
    name-based match. */
 

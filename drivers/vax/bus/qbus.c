@@ -20,7 +20,7 @@
 #define QBUS_DEBUG 0
 
 
-/* These DMA, memory mapping and IRQ handling functions isolate 
+/* These DMA, memory mapping and IRQ handling functions isolate
    drivers for QBUS devices from the details of how the QBUS
    is hooked up to the rest of the system */
 
