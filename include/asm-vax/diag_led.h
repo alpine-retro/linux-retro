@@ -18,10 +18,12 @@
  * removed after dz11 hacking is finished. --jbglaw
  */
 
-#define DIAG_LED_KA46_BASE	0x20080010
 #define DIAG_LED_KA42_BASE	0x20080010
+#define DIAG_LED_KA43_BASE	0x20080010
+#define DIAG_LED_KA46_BASE	0x20080010
 #define DIAG_LED_KA48_BASE	0x20080010
 #define DIAG_LED_KA49_BASE	0x25800004
+#define DIAG_LED_KA670_BASE	0x20140030
 #define DIAG_LED_VXT_BASE	0x200c1000
 
 extern int		diag_led_set_state (unsigned char state);
