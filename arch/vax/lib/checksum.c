@@ -1,18 +1,15 @@
 /*
- * $Id$
- * 
  * Dave Airlie wrote the original IP checksum code for Linux/VAX
  * in assembler (transliterating from the i386 version).
  *
  * In 2.5.69, the NFS client code was changed to use zero-copy
  * which leads to this function being called with odd-byte-aligned
  * buffers, which broke Dave's code.
- * 
+ *
  * While fixing this, I re-wrote it in C, only using assembler for
  * the carry-handling that is impossible to do in C.  Some inspiration
  * came from NetBSD :-)  The generated looks as good as Dave's.
  *     - Kenn Humborg, 2003-10-01
- * 
  */
 
 #include <asm/checksum.h>
@@ -146,8 +143,10 @@ short_buffer:
 	}
 
 	if (odd) {
-		/* Need to byte-swap - just roll everything around 
-		   through 8 bits */
+		/*
+		 * Need to byte-swap - just roll everything around
+		 *through 8 bits.
+		 */
 		__asm__ __volatile (
 		       "rotl $8, %0, %0		"
 			: "=r" (sum)

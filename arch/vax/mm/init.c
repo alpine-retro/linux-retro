@@ -1,5 +1,5 @@
-/* $Id$
- *  initialise the VM system.
+/*
+ * Initialise the VM system.
  * Copyright atp Nov 1998
  * GNU GPL
  */

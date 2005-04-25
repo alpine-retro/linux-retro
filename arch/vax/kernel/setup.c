@@ -1,6 +1,4 @@
 /*
- *  $Id$
- *
  *  Copyright (C) 1995  Linus Torvalds
  *  VAX port copyright  atp 1998.
  */

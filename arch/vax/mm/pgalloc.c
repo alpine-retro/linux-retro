@@ -1,15 +1,13 @@
 /*
- * $Id$
- *
  * pgalloc.c  Routines from include/asm-vax/mm/pgalloc.h
  *            Allocation of page table entries and so forth.
  *
  *            This is the main part of the VAX specific memory layer.
  *
- *  Copyright atp Jun 2001 - complete rewrite.
- *  atp aug 2001  - add in stuff for vmalloc to work (pmd_alloc_kernel)
- *		    fix mistake in pte_alloc_kernel.
- *  atp 21 aug 01 - make TASK_WSMAX what was intended, add in segv stuff.
+ * Copyright atp Jun 2001 - complete rewrite.
+ * atp aug 2001  - add in stuff for vmalloc to work (pmd_alloc_kernel)
+ *	    fix mistake in pte_alloc_kernel.
+ * atp 21 aug 01 - make TASK_WSMAX what was intended, add in segv stuff.
  *
  * License: GNU GPL
  */

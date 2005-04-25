@@ -1,16 +1,14 @@
 /*
- *  $Id$
+ * Copyright (C) 2000  Kenn Humborg
  *
- *  Copyright (C) 2000  Kenn Humborg
+ * This file contains generic machine vector handlers for the
+ * KA42 and KA43 CPUs in the RIGEL-based VAXstation 3100
  *
- *  This file contains generic machine vector handlers for the
- *  KA42 and KA43 CPUs in the RIGEL-based VAXstation 3100
- *
- *  2000/04/01 Mattias Nordlund
- *             Fixed the cache initializing, added the functions
- *             ka43_cache_disbale/enable/clear and moved some stuff around.
- *  atp jun 2001 - machine check implementation
- *  atp Jul 2001 - diagmem remap functions
+ * 2000/04/01 Mattias Nordlund
+ *            Fixed the cache initializing, added the functions
+ *            ka43_cache_disbale/enable/clear and moved some stuff around.
+ * atp jun 2001 - machine check implementation
+ * atp Jul 2001 - diagmem remap functions
  */
 
 #include <linux/types.h>	/* For NULL */

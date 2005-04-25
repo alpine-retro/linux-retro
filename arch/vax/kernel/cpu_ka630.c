@@ -1,11 +1,8 @@
 /*
- *  $Id$
+ * Copyright (C) 2000  Kenn Humborg
  *
- *  Copyright (C) 2000  Kenn Humborg
- *
- *  This file contains machine vector handlers for the
- *  KA630 CPU in the MicroVAX II machines
- *
+ * This file contains machine vector handlers for the
+ * KA630 CPU in the MicroVAX II machines
  */
 
 #include <linux/types.h>	/* For NULL */

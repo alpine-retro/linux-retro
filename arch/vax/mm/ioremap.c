@@ -1,12 +1,9 @@
 /*
- *  $Id$
+ * Copyright (C) 2000  Kenn Humborg
  *
- *  Copyright (C) 2000  Kenn Humborg
- *
- *  This file contains the functions for mapping specific physical
- *  addresses into virtual memory, normally used to memory map
- *  device registers in IO space.
- *
+ * This file contains the functions for mapping specific physical
+ * addresses into virtual memory, normally used to memory map
+ * device registers in IO space.
  */
 
 /* The i386 code maps a physical range by allocating a new vm area

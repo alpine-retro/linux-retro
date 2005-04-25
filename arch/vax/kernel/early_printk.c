@@ -1,13 +1,10 @@
 /*
- * $Id$
- *
  * Rudimentary console driver for early printk output.
  * This depends on the CPU's machine vector having a working
  * post_vm_putchar().
  * If a CPU can support early printk, it should call one
  * of the init_early_printk_XXX() functions (at the bottom
  * of this file) from the mv->post_vm_init() function
- *
  */
 
 #include <linux/console.h>

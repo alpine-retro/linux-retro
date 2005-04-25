@@ -1,6 +1,4 @@
 /*
- * $Id$
- *
  * This file contains the standard functions that the arch-independent
  * kernel expects for process handling and scheduling
  */

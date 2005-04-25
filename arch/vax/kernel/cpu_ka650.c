@@ -1,11 +1,8 @@
 /*
- *  $Id$
+ * Copyright (C) 2000  Kenn Humborg
  *
- *  Copyright (C) 2000  Kenn Humborg
- *
- *  This file contains machine vector handlers for the
- *  KA650 CPU in the MicroVAX III series machines
- *
+ * This file contains machine vector handlers for the
+ * KA650 CPU in the MicroVAX III series machines
  */
 
 #include <linux/types.h>	/* For NULL */
@@ -18,7 +15,7 @@
 #include <asm/vaxcpu.h>
 #include <asm/clock.h>		/* For clock_init routines */
 
-static unsigned int *ka650_cacr = (unsigned int *)0x20084000;
+static unsigned int *ka650_cacr = (unsigned int *) 0x20084000;
 
 static void ka650_pre_vm_init(void)
 {

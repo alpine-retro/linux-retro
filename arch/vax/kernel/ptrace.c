@@ -1,5 +1,4 @@
-/* $Id$
- *
+/*
  * This file is subject to the terms and conditions of the GNU General Public
  * License.  See the file "COPYING" in the main directory of this archive
  * for more details.
@@ -22,10 +21,6 @@
 
 #include "interrupt.h"
 
-#if 0
-#include <asm/fp.h>
-#include <asm/mipsregs.h>
-#endif
 #include <asm/pgtable.h>
 #include <asm/page.h>
 #include <asm/system.h>
@@ -47,30 +42,29 @@ static struct pt_regs *ptrace_find_vax_regs(struct task_struct *child)
 	int i;
 
 	//	printk("child sp is %8lX\n", child->thread.pcb.ksp);
-	stack_top =  child->thread_info +1; 
+	stack_top = child->thread_info + 1;
 	stack_top -= 4; /* jump down over PC and PSL which are always there */
 
 	/* hack attack - apologies to anyone who has just eaten
 	 * this is the worst code I've written since the code this code
          * is replacing ... - Dave.
-	 */	
+	 */
 
 	/* start after the PC/PSL, and look for an exception vector
 	   if we move to malloced vectors this is screwed */
-	chk_excep_addr = (unsigned long *)*(unsigned long *)stack_top;
-	for (i=0; i<VAX_MAX_NUM_VALS_TO_CHECK; i++)
-	  {
-	    excep_addr = ((unsigned long *)stack_top)-i;
-	    chk_excep_addr = (unsigned long *)*(unsigned long *)excep_addr;
-	    if (chk_excep_addr>(unsigned long *)irqvectors && chk_excep_addr<(unsigned long *)(irqvectors+NR_IRQVECTORS))
-	      break;	   
-	  }  
+	chk_excep_addr = (unsigned long *) *(unsigned long *) stack_top;
+	for (i = 0; i<VAX_MAX_NUM_VALS_TO_CHECK; i++) {
+		excep_addr = ((unsigned long *) stack_top) - i;
+		chk_excep_addr = (unsigned long *) *(unsigned long *) excep_addr;
+		if (chk_excep_addr > (unsigned long *) irqvectors
+				&& chk_excep_addr < (unsigned long *) (irqvectors + NR_IRQVECTORS))
+			break;
+	}
 
-	if (i==VAX_MAX_NUM_VALS_TO_CHECK)
-	  {
-	    printk("Cannot find exception handler address\n");
-	    return NULL;
-	  }
+	if (i == VAX_MAX_NUM_VALS_TO_CHECK) {
+		printk("Cannot find exception handler address\n");
+		return NULL;
+	}
 
 	num_execp_params = *chk_excep_addr;
 
@@ -79,59 +73,57 @@ static struct pt_regs *ptrace_find_vax_regs(struct task_struct *child)
 	return regs_ptr;
 }
 
-static int putreg(struct task_struct *child,
-	unsigned long regno, unsigned long value)
+static int putreg(struct task_struct *child, unsigned long regno,
+		unsigned long value)
 {
-  struct pt_regs *regs_ptr;
-  
-  regs_ptr = ptrace_find_vax_regs(child);
-  if (!regs_ptr)
-	  return 0;
+	struct pt_regs *regs_ptr;
 
-  if ((regno>>2) == PT_SP)
-  {
-	child->thread.pcb.usp = value;
+	regs_ptr = ptrace_find_vax_regs(child);
+	if (!regs_ptr)
+		return 0;
+
+	if ((regno >> 2) == PT_SP) {
+		child->thread.pcb.usp = value;
+		return 0;
+	}
+
+	switch (regno >> 2) {
+		case 0 ... 16:
+			//    retval = *(((unsigned long *)regs_ptr) + (regno>>2));
+			*(((unsigned long *) regs_ptr) + (regno >> 2)) = value;
+			//    *(unsigned long *)((&child->thread.pcb)+4+(regno>>2))=value;
+			break;
+		default:
+			printk("putreg for %lu failed\n", regno);
+			break;
+	}
+
 	return 0;
-  }
-  switch(regno >> 2) {
-  case 0 ... 16:
-    //    retval = *(((unsigned long *)regs_ptr) + (regno>>2));
-    *(((unsigned long *)regs_ptr) + (regno>>2)) = value;
-    //    *(unsigned long *)((&child->thread.pcb)+4+(regno>>2))=value;
-    break;
-  default:
-    printk("putreg for %lu failed\n", regno);
-    break;
-  }
-  
-  return 0;
-
 }
 
-static unsigned long getreg(struct task_struct *child,
-	unsigned long regno)
+static unsigned long getreg(struct task_struct *child, unsigned long regno)
 {
 	unsigned long retval = ~0UL;
 	struct pt_regs *regs_ptr;
-	
-	/* call helper function to get registers for the VAX */
-	regs_ptr = ptrace_find_vax_regs(child);
-  	if (!regs_ptr)
-		  return 0;
 
-	if ((regno>>2) == PT_SP)
-	{
+	/* Call helper function to get registers for the VAX */
+	regs_ptr = ptrace_find_vax_regs(child);
+	if (!regs_ptr)
+		return 0;
+
+	if ((regno >> 2) == PT_SP) {
 		retval = child->thread.pcb.usp;
 		return retval;
 	}
-	switch(regno >> 2) {
-	case 0 ... 16:
-	  retval = *(((unsigned long *)regs_ptr) + (regno>>2));
-	  break;
-	default:
-	  printk("getreg for %lu failed\n", regno);
-	  retval=0;
-	  break;
+
+	switch (regno >> 2) {
+		case 0 ... 16:
+			retval = *(((unsigned long *) regs_ptr) + (regno >> 2));
+			break;
+		default:
+			printk("getreg for %lu failed\n", regno);
+			retval = 0;
+			break;
 	}
 //	printk("getreg for %ld returned %8lX\n", regno>>2, retval);
 	return retval;
@@ -194,9 +186,9 @@ asmlinkage int sys_ptrace(long request, long pid, long addr, long data)
 		    (current->uid != child->euid) ||
 		    (current->uid != child->suid) ||
 		    (current->uid != child->uid) ||
-	 	    (current->gid != child->egid) ||
+		    (current->gid != child->egid) ||
 		    (current->gid != child->sgid) ||
-	 	    (current->gid != child->gid) ||
+		    (current->gid != child->gid) ||
 		    (!cap_issubset(child->cap_permitted,
 		                  current->cap_permitted)) ||
                     (current->gid != child->gid)) && !capable(CAP_SYS_PTRACE))
@@ -228,7 +220,7 @@ asmlinkage int sys_ptrace(long request, long pid, long addr, long data)
 	if (child->parent != current)
 		goto out_tsk;
 	switch (request) {
-	case PTRACE_PEEKTEXT: /* read word at location addr. */ 
+	case PTRACE_PEEKTEXT: /* read word at location addr. */
 	case PTRACE_PEEKDATA: {
 		unsigned long tmp;
 		int copied;
@@ -240,29 +232,29 @@ asmlinkage int sys_ptrace(long request, long pid, long addr, long data)
 		res = put_user(tmp,(unsigned long *) data);
 
 		goto out;
-		}
+	}
 
 	/* Read the word at location addr in the USER area.  */
 	case PTRACE_PEEKUSR: {
-	  unsigned long tmp;
+		unsigned long tmp;
 
 	        res = -EIO;
-		if ((addr & 3) || addr < 0 || addr > sizeof(struct user)-3)
+		if ((addr & 3) || addr < 0 || addr > sizeof(struct user) - 3)
 		  break;
-		
+
 		tmp=0;
-		if (addr < 16*sizeof(unsigned long))
+		if (addr < 16 * sizeof(unsigned long))
 		  tmp = getreg(child, addr);
-		
+
 		res = put_user(tmp, (unsigned long *) data);
 		goto out;
-		}
+	}
 
 	case PTRACE_POKETEXT: /* write the word at location addr. */
 	case PTRACE_POKEDATA:
 		res = 0;
 		if (access_process_vm(child, addr, &data, sizeof(data), 1)
-		    == sizeof(data))
+				== sizeof(data))
 			break;
 		res = -EIO;
 		goto out;
@@ -271,11 +263,10 @@ asmlinkage int sys_ptrace(long request, long pid, long addr, long data)
 	  //		struct pt_regs *regs;
 		int res = 0;
 		res = -EIO;
-		if ((addr & 3) || addr < 0 || 
-		    addr > sizeof(struct user) - 3)
+		if ((addr & 3) || addr < 0 || addr > sizeof(struct user) - 3)
 			break;
 
-		if (addr < 17*sizeof(long)) {
+		if (addr < 17 * sizeof(long)) {
 			res = putreg(child, addr, data);
 			break;
 		}
@@ -284,27 +275,27 @@ asmlinkage int sys_ptrace(long request, long pid, long addr, long data)
 		   have to be selective about what portions we allow someone
 		   to modify. */
 		break;
-		}
+	}
 
-	case PTRACE_SYSCALL: /* continue and stop at next (return from) syscall */
-	case PTRACE_CONT: { /* restart after signal. */
+	case PTRACE_SYSCALL: /* Continue and stop at next (return from) syscall */
+	case PTRACE_CONT: { /* Restart after signal. */
 		res = -EIO;
 		if ((unsigned long) data > _NSIG)
 			break;
-		if (request == PTRACE_SYSCALL) {
+		if (request == PTRACE_SYSCALL)
 			set_tsk_thread_flag(child, TIF_SYSCALL_TRACE);
-		} else {
+		else
 			clear_tsk_thread_flag(child, TIF_SYSCALL_TRACE);
-		}
+
 		child->exit_code = data;
 		wake_up_process(child);
 		res = 0;
 		break;
-		}
+	}
 
 	/*
-	 * make the child exit.  Best I can do is send it a sigkill. 
-	 * perhaps it should be put in the status that it wants to 
+	 * Make the child exit.  Best I can do is send it a sigkill.
+	 * perhaps it should be put in the status that it wants to
 	 * exit.
 	 */
 	case PTRACE_KILL:
@@ -315,29 +306,29 @@ asmlinkage int sys_ptrace(long request, long pid, long addr, long data)
 		wake_up_process(child);
 		break;
 
-	case PTRACE_SINGLESTEP:
-	  {
-	    unsigned long tmp;
-	    struct psl_fields *psl;
+	case PTRACE_SINGLESTEP: {
+		unsigned long tmp;
+		struct psl_fields *psl;
+
                 res = -EIO;
                 if ((unsigned long) data > _NSIG)
 		        break;
 		clear_tsk_thread_flag(child, TIF_SYSCALL_TRACE);
 		if ((child->ptrace & PT_DTRACE)==0)
 		  child->ptrace |= PT_DTRACE;
-		
+
 		tmp = getreg(child, PT_PSL<<2);
 		psl = (struct psl_fields *)&tmp;
-		psl->t=1;
-		putreg(child, PT_PSL<<2, *(unsigned long *)psl);
+		psl->t = 1;
+		putreg(child, PT_PSL << 2, *(unsigned long *) psl);
 		//		printk("tmp is %8lX, psl is now %8lX\n", tmp, *(unsigned long *)psl);
 
-		
 		child->exit_code=data;
 		wake_up_process(child);
 		res = 0;
 		break;
-	  }
+	}
+
 	case PTRACE_DETACH: /* detach a process that was attached. */
 		res = ptrace_detach(child, data);
 		break;

@@ -1,11 +1,8 @@
 /*
- *  $Id$
+ * Copyright (C) 2000  Kenn Humborg
  *
- *  Copyright (C) 2000  Kenn Humborg
- *
- *  This file contains generic machine vector handlers for the
- *  KA5 CPU in the NVAX-based MicroVAX 3100 Model 85
- *
+ * This file contains generic machine vector handlers for the
+ * KA5 CPU in the NVAX-based MicroVAX 3100 Model 85
  */
 
 #include <linux/types.h>	/* For NULL */

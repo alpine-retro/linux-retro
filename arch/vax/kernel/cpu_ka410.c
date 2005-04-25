@@ -1,6 +1,4 @@
 /*
- *  $Id$
- *
  *  Copyright (C) 2000  Kenn Humborg
  *
  *  This file contains machine vector handlers for the

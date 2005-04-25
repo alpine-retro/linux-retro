@@ -1,6 +1,4 @@
 /*
- * $Id$
- *
  * This file contains functions for dumping register and stack
  * contents.
  */

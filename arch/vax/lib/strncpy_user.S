@@ -1,6 +1,4 @@
 /*
- * $Id$
- *
  * Copyright (C) 2001, Dave Airlie
  *
  * VAX Assembly implementation of strncpy_from_user
@@ -9,8 +7,8 @@
 #include <asm/errno.h>
 #include <linux/linkage.h>
 
-/* int __strncpy_from_user(char *dst, const char *src, long count) 
- * Returns number of bytes copied 
+/* int __strncpy_from_user(char *dst, const char *src, long count)
+ * Returns number of bytes copied
  */
 
 #define EX(insn, addr, reg, handler) \
@@ -18,8 +16,8 @@
 	.section __ex_table, "a"; \
 	.align 2 ; \
 	.long 9b, handler; \
-	.previous 
-	
+	.previous
+
 	.text
 ENTRY(__strncpy_from_user)
 	.word 0x3e
@@ -35,7 +33,8 @@ ENTRY(__strncpy_from_user)
 	sobgtr %r1, 1b
 2:	subl2 %r1, %r0
 	ret
-	.section .fixup, "ax"	
+	.section .fixup, "ax"
 fault:	movl $-EFAULT, %r0
 	ret
 	.previous
+

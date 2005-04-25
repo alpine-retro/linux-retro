@@ -1,6 +1,4 @@
 /*
- * $Id$
- *
  * Copyright (C) 2001, Dave Airlie
  *
  * VAX Assembly implementation of clear_user
@@ -9,7 +7,7 @@
 #include <asm/errno.h>
 #include <linux/linkage.h>
 
-/* unsigned long __clear_user(void *addr, unsigned long size); 
+/* unsigned long __clear_user(void *addr, unsigned long size);
  * number of bytes not cleared is returned
  */
 
@@ -18,7 +16,7 @@
 	.section __ex_table, "a"; \
 	.align 2 ; \
 	.long 9b, handler; \
-	.previous 
+	.previous
 
 	.text
 ENTRY(__clear_user)
@@ -33,3 +31,4 @@ ENTRY(__clear_user)
 	.section .fixup, "ax"
 fault:	ret
 	.previous
+

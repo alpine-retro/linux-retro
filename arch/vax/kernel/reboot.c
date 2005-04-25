@@ -1,6 +1,4 @@
 /*
- * $Id$
- *
  * This file contains the standard functions that the arch-independent
  * kernel expects for halting, rebooting and powering off the machine.
  * It also contains the machine check dispatcher.

@@ -1,12 +1,9 @@
 /*
- *  $Id$
+ * Copyright (C) 2000  Kenn Humborg
  *
- *  Copyright (C) 2000  Kenn Humborg
- *
- *  This file contains generic machine vector handlers for the
- *  KA42 CPUs in the early CVAX-based VAXstation 3100
- *  machines (models 10 to 48)
- *
+ * This file contains generic machine vector handlers for the
+ * KA42 CPUs in the early CVAX-based VAXstation 3100
+ * machines (models 10 to 48)
  */
 
 #include <linux/types.h>	/* For NULL */

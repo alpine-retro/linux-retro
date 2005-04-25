@@ -1,6 +1,4 @@
 /*
- *  $Id$
- *
  *  Updated for new rwsem.h 2.4.4, Mar 2002 atp.
  *
  *  VAX version (based on S390 version)

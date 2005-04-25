@@ -1,6 +1,4 @@
 /*
- *  $Id$
- *
  *  Copyright (C) 1991, 1992  Linus Torvalds
  */
 
@@ -10,12 +8,9 @@
  * often) or if speed doesn't matter (overhead of a function call),
  * just drop them here.
  */
- 
 #include <linux/string.h>
 
-
-
-void * memset(void * s, int c , __kernel_size_t count)
+void *memset(void *s, int c , __kernel_size_t count)
 {
 	asm (
 	"	movl %2, %%r6			\n" /* R6 holds bytes left */
@@ -30,7 +25,7 @@ void * memset(void * s, int c , __kernel_size_t count)
 	"last_chunk:				\n"
 	"	movc5 $0, 0, %1, %%r6, (%%r3)	"
 		: /* no outputs */
-		: "g" (s), "g" (c), "g" (count) 
+		: "g"(s), "g"(c), "g"(count)
 		: "r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7");
 
 	return s;

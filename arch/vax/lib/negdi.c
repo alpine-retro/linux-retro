@@ -1,8 +1,6 @@
 /*
- * $Id$
- * 
  * Copyright (C) 2001, Kenn Humborg
- * 
+ *
  * This is a temporary implementation of GCCs negdi2 primitive.
  * Once we get native support in the compiler, this will be
  * removed from here
@@ -21,3 +19,4 @@ long long __negdi2(long long x)
 
 	return x;
 }
+

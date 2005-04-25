@@ -1,11 +1,8 @@
 /*
- *  $Id$
+ * Copyright (C) 2000  Mattias Nordlund
  *
- *  Copyright (C) 2000  Mattias Nordlund
- *
- *  This file contains machine vector handlers for the
- *  KA640 CPU in the MicroVAX 3400 series machines
- *
+ * This file contains machine vector handlers for the
+ * KA640 CPU in the MicroVAX 3400 series machines
  */
 
 #include <linux/types.h>	/* For NULL */

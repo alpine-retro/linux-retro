@@ -1,11 +1,8 @@
 /*
- *  $Id$
+ * Copyright (C) 2000  Kenn Humborg
  *
- *  Copyright (C) 2000  Kenn Humborg
- *
- *  This file contains generic machine vector handlers for the
- *  KA46 CPU in the MARIAH-based VAXstation 4000/60
- *
+ * This file contains generic machine vector handlers for the
+ * KA46 CPU in the MARIAH-based VAXstation 4000/60
  */
 
 #include <linux/types.h>   /* For NULL */

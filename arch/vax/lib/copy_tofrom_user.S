@@ -1,6 +1,4 @@
 /*
- * $Id$
- *
  * Copyright (C) 2001, Dave Airlie
  *
  * VAX Assembly implementation of copy_tofrom_user
@@ -18,7 +16,7 @@
 	.align 2 ; \
 	.long 9b, handler; \
 	.previous
-	
+
 	.text
 ENTRY(__copy_tofrom_user)
 	.word 0x3e
@@ -32,6 +30,6 @@ ENTRY(__copy_tofrom_user)
 	ret
 	.section .fixup,"ax"
 	.align 4
-l_fixup: 
+l_fixup:
 s_fixup: ret
 	.previous

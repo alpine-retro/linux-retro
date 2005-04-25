@@ -1,17 +1,14 @@
 /*
- *  $Id$
+ * Copyright (C) 1995  Linus Torvalds
+ * VAX port copyright  atp 1998.
+ * (C) 2000  Erik Mouw <J.A.K.Mouw@its.tudelft.nl>
  *
- *  Copyright (C) 1995  Linus Torvalds
- *  VAX port copyright  atp 1998.
- *  (C) 2000  Erik Mouw <J.A.K.Mouw@its.tudelft.nl>
- *  
- *  22-oct-2000: Erik Mouw
- *     Added some simple do_gettimeofday() and do_settimeofday()
- *     functions. Not tested due to lack of disk space.
- * 
- *  24 Apr 2002: atp. Finally got round to doing this properly. 
- *               We now use the CMOS clock.
+ * 22-oct-2000: Erik Mouw
+ *    Added some simple do_gettimeofday() and do_settimeofday()
+ *    functions. Not tested due to lack of disk space.
  *
+ * 24 Apr 2002: atp. Finally got round to doing this properly.
+ *              We now use the CMOS clock.
  */
 
 /*
