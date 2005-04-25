@@ -91,13 +91,9 @@ static void ka49_post_vm_init(void)
 		__mtpr (0, start);
 
 	/*
-	 * Flush The Pipe (via REI)
+	 * Flush Cache
 	 */
-	__asm__ __volatile__ (
-			"	movpsl -(%sp)		\n"
-			"	movab 1f,-(%sp)		\n"
-			"	rei			\n"
-			"1:				\n");
+	flush_icache ();
 
 	/*
 	 * Enable Primary Cache
