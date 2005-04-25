@@ -81,7 +81,7 @@ static void ka48_pre_vm_init(void)
 static void ka48_dma_init(void)                                                                  
 {
 	int i;
-	unsigned int *base_addr;
+	unsigned int __iomem *base_addr;
 	unsigned long int *ka48_dmamap;
 
 	/*
@@ -107,7 +107,7 @@ static void ka48_dma_init(void)
 	iounmap(base_addr);
 
 	return;
-}                                                                                         
+}
 
 static void ka48_init_devices(void)
 {

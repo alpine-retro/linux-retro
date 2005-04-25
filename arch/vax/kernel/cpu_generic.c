@@ -12,15 +12,15 @@
  */
 
 /*
- * Generic reboot and halt functions are in reboot.c 
+ * Generic reboot and halt functions are in reboot.c
  * CPUs that need to do special stuff in their halt and reboot functions
- * should point to their own functions in their machine vector, 
+ * should point to their own functions in their machine vector,
  * otherwise they can leave NULL in the machine vector slots for these
  * functions
  *
  * atp. This holds for machine check functions too. Leave a NULL if you
- *      just want a halt instruction on receipt of a machine check. 
- *      See VARM Chapter 5 for details on machine check frames. 
+ *      just want a halt instruction on receipt of a machine check.
+ *      See VARM Chapter 5 for details on machine check frames.
  */
 
 
@@ -79,7 +79,7 @@ void ka46_48_49_prom_putchar(int c)
 	: "g"(c)
 	: "r2");
 }
- 
+
 int ka46_48_49_prom_getchar(void)
 {
 	/* Not yet implemented */
@@ -107,12 +107,12 @@ int ka4x_prom_getchar(void)
 //#ifdef CONFIG_DZ
 /************************************************************************/
 /* These functions can be used by implementations that do console I/O
-   via a DZ11-compatible chip (KA410, KA42 and KA43 CPUs).  These functions can 
-   only be used after VM is enabled and the DZ11 registers have been 
+   via a DZ11-compatible chip (KA410, KA42 and KA43 CPUs).  These functions can
+   only be used after VM is enabled and the DZ11 registers have been
    mapped by map_dz11_regs(). */
 
 
-volatile struct dz11_regs *dz11_addr;
+volatile struct dz11_regs __iomem *dz11_addr;
 
 /* This is the serial line on the DZ11 that we should use as the
    console.  Normally it is line 3 */
@@ -122,7 +122,7 @@ static unsigned int dz11_line;
 void dz11_putchar(int c)
 {
 	u_int txcs, txdb, done;
-	
+
 	txdb = txcs = done = 0;
 	txdb = (c & DZ11_TDR_DATA_MASK);
 
@@ -143,7 +143,7 @@ void dz11_putchar(int c)
 	do {
 		txcs = (u_short) dz11_addr->csr;
 		if (txcs & DZ11_CSR_TRDY) {
-			/* We should really check that this TRDY is for 
+			/* We should really check that this TRDY is for
 			 * the correct line, and not one of the other lines */
 			dz11_addr->msr_tdr.tdr = (u_short) txdb;
 			done = 1;
@@ -173,7 +173,7 @@ void init_dz11_console(unsigned long dz11_phys_addr, unsigned int line)
 //#endif /* CONFIG_DZ */
 
 #ifdef CONFIG_CPU_VXT
-volatile int *vxt2694_addr = NULL;
+volatile int __iomem *vxt2694_addr = NULL;
 
 void
 vxt2694_putchar (int c)
