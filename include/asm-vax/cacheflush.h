@@ -1,11 +1,11 @@
-#ifndef __VAX_CACHEFLUSH_H 
+#ifndef __VAX_CACHEFLUSH_H
 #define __VAX_CACHEFLUSH_H
 
 #include <linux/mm.h>
 
-/* 
+/*
  * cacheflush.h.  Definitions for cache structures/routines.
- * Copyright atp Jan 2001 
+ * Copyright atp Jan 2001
  */
 
 
@@ -29,23 +29,24 @@
 
 static inline void flush_icache(void)
 {
-	/* Push a PC/PSL onto the stack so it looks like we got
-	   an interrupt, and then REI */
+	/*
+	 * Push a PC/PSL onto the stack so it looks like we got
+	 * an interrupt, and then REI.
+	 */
 	__asm__ (
-		"	movpsl -(%%sp) \n"
-		"	pushab 1f      \n"
-		"	rei            \n"
-		"1:                      " : : );
+		"	movpsl -(%%sp)	\n"
+		"	pushab 1f	\n"
+		"	rei		\n"
+		"1:			\n");
 }
 
-
-#define copy_to_user_page(vma, page, vaddr, dst, src, len) \
-	do { memcpy(dst, src, len); \
-		flush_icache_user_range(vma, page, vaddr, len); \
+#define copy_to_user_page(vma, page, vaddr, dst, src, len)	\
+	do {							\
+		memcpy(dst, src, len);				\
+		flush_icache_user_range(vma, page, vaddr, len);	\
 	} while (0)
 
-#define copy_from_user_page(vma, page, vaddr, dst, src, len) \
+#define copy_from_user_page(vma, page, vaddr, dst, src, len)	\
 	memcpy(dst, src, len)
-		
 
 #endif /* __VAX_MM_CACHE_H */
