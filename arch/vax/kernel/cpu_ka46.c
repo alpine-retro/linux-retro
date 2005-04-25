@@ -21,7 +21,6 @@
 #include <asm/ka46.h>
 #include <asm/clock.h>   /* for clock_init routines */
 #include <asm/bus/vsbus.h>
- 
 
 unsigned long int *ka46_dmamap;
 
@@ -87,8 +86,8 @@ static void ka46_pre_vm_init(void)
 static void ka46_dma_init(void)
 {
 	int i;
-	unsigned int *base_addr;
-	
+	unsigned int __iomem *base_addr;
+
 	/*
 	 * At present we just map all of the GFP_DMA region
 	 * this is obviously wasteful
@@ -112,13 +111,13 @@ static void ka46_dma_init(void)
 
 	iounmap(base_addr);
 
-	return;   
+	return;
 }
 
 static void ka46_init_devices(void)
 {
 	printk("ka46: init_devices\n");
-	
+
 	/* Initialise the DMA area */
 	ka46_dma_init();
 }
