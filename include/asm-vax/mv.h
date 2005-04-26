@@ -1,5 +1,5 @@
-#ifndef __VAX_MV_H_
-#define __VAX_MV_H_
+#ifndef _VAX_MV_H
+#define _VAX_MV_H
 
 /*
  * Define format of machine vector. This structure abstracts out
@@ -12,7 +12,7 @@
  *
  *  Optional fields can be NULL. A NULL optional field will either
  *  be a no-op, or will lead to sensible default behaviour.
- * 
+ *
  * If you add or remove elements, please don't forget to modify
  * ./arch/vax/kernel/asm-offsets.c!
  */
@@ -72,7 +72,7 @@ extern struct vax_mv mv_ka660;
 extern struct vax_mv mv_vxt;
 
 /*
- * This defines a match for a CPU and a macro to place 
+ * This defines a match for a CPU and a macro to place
  * such a match structure into the right section at link time
  */
 struct cpu_match {
@@ -180,4 +180,4 @@ static inline int is_vxt(void) {
 
 #endif /* !__ASSEMBLY__ */
 
-#endif /* __VAX_MV_H_ */
+#endif /* _VAX_MV_H */
