@@ -2,7 +2,7 @@
  * Copyright (C) 2000  Kenn Humborg
  *
  * This file contains generic machine vector handlers for the
- * KA42 and KA43 CPUs in the RIGEL-based VAXstation 3100
+ * KA43 CPU in the RIGEL-based VAXstation 3100
  *
  * 2000/04/01 Mattias Nordlund
  *            Fixed the cache initializing, added the functions
@@ -93,7 +93,7 @@ static void ka43_cache_clear(volatile unsigned int *ctag_addr)
 
 static void ka43_cache_enable(volatile unsigned int *creg_addr)
 {
-	volatile char *membase = (void*)0x80000000;	/* Physical 0x00000000 */
+	volatile char *membase = (void *) 0x80000000;	/* Physical 0x00000000 */
 	int i, val;
 
 	/* Enable primary cache */
@@ -114,11 +114,8 @@ static void ka43_cache_reset(void)
 	 * it and enable again.
 	 */
 	ka43_cache_disable(ka43_creg_addr);
-#warning KA43 does not enable caches again!
-#if 0
 	ka43_cache_clear(ka43_ctag_addr);
 	ka43_cache_enable(ka43_creg_addr);
-#endif
 }
 
 /*
