@@ -1,5 +1,5 @@
-#ifndef __VAX_CACHEFLUSH_H
-#define __VAX_CACHEFLUSH_H
+#ifndef _VAX_CACHEFLUSH_H
+#define _VAX_CACHEFLUSH_H
 
 #include <linux/mm.h>
 
@@ -34,10 +34,10 @@ static inline void flush_icache(void)
 	 * an interrupt, and then REI.
 	 */
 	__asm__ (
-		"	movpsl -(%sp)	\n"
-		"	pushab 1f	\n"
-		"	rei		\n"
-		"1:			\n");
+	"	movpsl -(%sp)	\n"
+	"	pushab 1f	\n"
+	"	rei		\n"
+	"1:			\n");
 }
 
 #define copy_to_user_page(vma, page, vaddr, dst, src, len)	\
@@ -49,4 +49,4 @@ static inline void flush_icache(void)
 #define copy_from_user_page(vma, page, vaddr, dst, src, len)	\
 	memcpy(dst, src, len)
 
-#endif /* __VAX_MM_CACHE_H */
+#endif /* _VAX_CACHEFLUSH_H */
