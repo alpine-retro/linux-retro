@@ -162,6 +162,14 @@ static inline int is_ka49(void) {
 #endif
 }
 
+static inline int is_ka650(void) {
+#ifdef CONFIG_CPU_KA49
+	return mv == &mv_ka650;
+#else
+	return 0;
+#endif
+}
+
 static inline int is_vxt(void) {
 #ifdef CONFIG_CPU_VXT
 	return mv == &mv_vxt;
