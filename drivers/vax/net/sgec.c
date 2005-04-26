@@ -933,9 +933,11 @@ static int __init vax_sgec_init(struct net_device *dev,
 	 */
 	printk("Ethernet address in ROM: ");
 	for (i = 0; i < 6; i++) {
+#if 0 /* Not yet */
 		if (is_ka670 ())
 			dev->dev_addr[i] = (esar[i] & 0xff00) >> 8;
 		else
+#endif
 			dev->dev_addr[i] = esar[i] & 0xff;
 		printk("%2.2x%c", dev->dev_addr[i], i == 5 ? '\n' : ':');
 	}
