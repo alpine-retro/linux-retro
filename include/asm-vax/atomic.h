@@ -143,7 +143,7 @@ static __inline__ int atomic_dec_and_test(volatile atomic_t *v)
 	: "m" (v->counter)
 	: "memory");
 
-	return (c == 0);
+	return c == 0;
 }
 
 /**
@@ -167,7 +167,7 @@ static __inline__ int atomic_inc_and_test(atomic_t *v)
 	: "m" (v->counter)
 	: "memory");
 
-	return (c == 0);
+	return c == 0;
 }
 
 /**
