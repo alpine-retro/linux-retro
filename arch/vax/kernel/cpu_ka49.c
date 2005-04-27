@@ -91,7 +91,7 @@ static void ka49_post_vm_init(void)
 		__mtpr (0, start);
 
 	/*
-	 * Flush Cache
+	 * Flush Instruction Cache
 	 */
 	flush_icache ();
 
