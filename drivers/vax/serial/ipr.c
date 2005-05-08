@@ -353,6 +353,15 @@ static struct uart_port iprcons_port = {
 	.type		= PORT_VAX_IPR,
 };
 
+static struct uart_driver iprcons_uart_driver = {
+	.owner		= THIS_MODULE,
+	.driver_name	= "ttyS",
+	.dev_name	= "ttyS",
+	.major		= SERIAL_VAX_IPR_MAJOR,
+	.minor		= SERIAL_VAX_IPR_MINOR,
+	.nr		= 1,
+};
+
 #ifdef CONFIG_SERIAL_CONSOLE
 
 static void iprcons_console_write(struct console *co, const char *p, unsigned int count)
@@ -404,13 +413,6 @@ static void iprcons_console_write(struct console *co, const char *p, unsigned in
 	__mtpr(old_inten_tx, PR_TXCS);
 }
 
-/*
- * This is really just a forward declaration for the static struct
- * uart_driver defined below
- */
-
-extern struct uart_driver iprcons_uart_driver;
-
 static struct console iprcons_console = {
 	.name	= "ttyS",
 	.write	= iprcons_console_write,
@@ -421,28 +423,13 @@ static struct console iprcons_console = {
 
 static int __init iprcons_console_init(void)
 {
+	iprcons_uart_driver.cons = &iprcons_console;
 	register_console(&iprcons_console);
 	return 0;
 }
 console_initcall(iprcons_console_init);
 
-#define VAX_IPR_CONSOLE	&iprcons_console
-
-#else /* CONFIG_SERIAL_CONSOLE */
-
-#define VAX_IPR_CONSOLE	NULL
-
 #endif /* CONFIG_SERIAL_CONSOLE */
-
-static struct uart_driver iprcons_uart_driver = {
-	.owner		= THIS_MODULE,
-	.driver_name	= "ttyS",
-	.dev_name	= "ttyS",
-	.major		= SERIAL_VAX_IPR_MAJOR,
-	.minor		= SERIAL_VAX_IPR_MINOR,
-	.nr		= 1,
-	.cons		= VAX_IPR_CONSOLE,
-};
 
 static void __exit iprcons_exit(void)
 {
