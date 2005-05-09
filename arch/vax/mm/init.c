@@ -152,7 +152,7 @@ void free_initmem(void)
 
 	free_reserved_mem(&__init_begin, &__init_end);
 
-	printk("Freeing unused kernel memory: %ldk freed\n",
+	printk("Freeing unused kernel memory: %Zdk freed\n",
 			(&__init_end - &__init_begin) >> 10);
 }
 
