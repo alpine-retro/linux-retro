@@ -177,6 +177,8 @@ void flush_thread(void)
 static ATTRIB_NORET void kernel_thread_exit(int exitcode)
 {
 	__chmk(__NR_exit);
+	while (1)
+		/* Keep GCC happy */;
 }
 
 /*
