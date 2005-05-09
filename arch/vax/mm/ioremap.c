@@ -117,7 +117,7 @@ void *ioremap(unsigned long phys_addr, unsigned long size)
 		__flush_tlb_one(virt_start + (i<<PAGE_SHIFT));
 	}
 
-	printk("IO mapped phys addr 0x%08lx, 0x%04x pages at virt 0x%08lx (IOMAP PTE index 0x%04x)\n",
+	printk("IO mapped phys addr 0x%08lx, 0x%04x pages at virt 0x%08lx (IOMAP PTE index 0x%04lx)\n",
 			phys_start, num_ptes, (unsigned long) virt_start, start_pte - iomap_base);
 
 	return virt_start + offset;
@@ -152,7 +152,7 @@ void iounmap(void *addr)
 
 	iomap_sizes[p - iomap_base] = 0;
 
-	printk("IO unmapping 0x%04x pages at PTE index 0x%04x\n",
+	printk("IO unmapping 0x%04x pages at PTE index 0x%04lx\n",
 			num_ptes, p - iomap_base);
 
 	while (num_ptes--) {
