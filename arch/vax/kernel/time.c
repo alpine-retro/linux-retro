@@ -282,6 +282,8 @@ int do_settimeofday(struct timespec *tv)
 	time_maxerror = NTP_PHASE_LIMIT;
 	time_esterror = NTP_PHASE_LIMIT;
 	write_sequnlock_irq(&xtime_lock);
+
+	return 0;
 }
 
 /* nicked from the i386 port, but we use the same chip, hee hee */
