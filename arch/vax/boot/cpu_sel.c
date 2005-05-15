@@ -14,16 +14,14 @@
  * in the loaded kernel before we relocate (which depends on the
  * exact load address)
  */
-void *
-s0vmaddr_to_load_addr(void *vaddr)
+static void *
+s0vmaddr_to_load_addr(void *vaddr, unsigned int kernel_load_addr)
 {
-	extern char _stext;
-
-	return (char *) vaddr - PAGE_OFFSET - KERNEL_START_PHYS + (unsigned int) &_stext;
+	return (char *) vaddr - PAGE_OFFSET - KERNEL_START_PHYS + kernel_load_addr;
 }
 
 struct vax_mv *
-idcpu (void)
+idcpu (unsigned int kernel_load_addr)
 {
 	extern struct cpu_match __init_cpumatch_start, __init_cpumatch_end;
 	struct cpu_match *match = &__init_cpumatch_start;
@@ -45,14 +43,14 @@ idcpu (void)
 			 * entries with weaker/shorter masks
 			 */
 			if (!match[i].sidex_addr)
-				return s0vmaddr_to_load_addr(match[i].mv);
+				return s0vmaddr_to_load_addr(match[i].mv, kernel_load_addr);
 
 			/*
 			 * If a SIDEX match was supplied, too, check it!
 			 */
 			sidex = * ((unsigned long *) match[i].sidex_addr);
 			if ((sidex & match[i].sidex_mask) == match[i].sidex_match) {
-				retmv = s0vmaddr_to_load_addr(match[i].mv);
+				retmv = s0vmaddr_to_load_addr(match[i].mv, kernel_load_addr);
 				retmv->sidex = sidex;
 				return retmv;
 			}
