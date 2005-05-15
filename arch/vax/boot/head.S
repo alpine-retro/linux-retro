@@ -53,7 +53,8 @@ codestart:
 #	movzbl $0x42,%r2
 #	jsb 0x20040058
 
-	calls $0, idcpu			# Identify CPU and put the mv ptr into mv
+	pushal start
+	calls $1, idcpu			# Identify CPU and put the mv ptr into mv
 	movl %r0, mv
 
 	# now fix up the machine vector entries. (They currently contain
