@@ -118,10 +118,20 @@ volatile struct dz11_regs __iomem *dz11_addr;
    console.  Normally it is line 3 */
 static unsigned int dz11_line;
 
-/* stuff a char out of a DZ11-compatible serial chip */
+/*
+ * Stuff a char out of a DZ11-compatible serial chip
+ */
 void dz11_putchar(int c)
 {
 	u_int txcs, txdb, done;
+
+	/*
+	 * During early startup, there might be a printk() call inside
+	 * ioremap(), which will be executed while ioremap() hasn't
+	 * finished, so the VM addr isn't yet set...
+	 */
+	if (!dz11_addr)
+		return;
 
 	txdb = txcs = done = 0;
 	txdb = (c & DZ11_TDR_DATA_MASK);
