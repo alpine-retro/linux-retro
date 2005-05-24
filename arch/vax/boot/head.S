@@ -168,7 +168,7 @@ reloc:
 	movl	boot_r11, %r11
 	movc3	$RPB_SIZE, (%r11), boot_rpb
 
-	# Execute mv->pre_vm_init() if it's needed
+	# Execute mv->pre_vm_init() if it is needed
 	movl	mv, %r10
 	tstl	MV_PRE_VM_INIT(%r10)
 	beql	no_pre_vm_init
