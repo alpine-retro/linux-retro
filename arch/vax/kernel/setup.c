@@ -155,7 +155,7 @@ void __init setup_arch(char **cmdline_p)
         region_start = PAGEALIGNUP(__pa(SPT_BASE + SPT_SIZE));
 	region_len = PAGEALIGNDN((max_pfn << PAGE_SHIFT)) - region_start;
 
-	printk("calling free_bootmem(start=%08lx, len=%08lx)\n",
+	printk("Calling free_bootmem(start=%08lx, len=%08lx)\n",
 			region_start, region_len);
 	free_bootmem(region_start, region_len);
 
