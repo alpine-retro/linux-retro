@@ -174,19 +174,14 @@ void flush_thread(void)
 	 */
 }
 
-static ATTRIB_NORET void kernel_thread_exit(int exitcode)
-{
-	__chmk(__NR_exit);
-	while (1)
-		/* Keep GCC happy */;
-}
-
 /*
  * Create a kernel thread
  */
 pid_t kernel_thread(int (*fn)(void *), void *arg, unsigned long flags)
 {
 	asm(
+	"	movl %2,%%r2		\n"
+	"	movl %3,%%r3		\n"
 	"	clrl -(%%sp)		\n"
 	"	movl %0, -(%%sp)	\n"
 	"	pushl $0x2		\n"
@@ -196,20 +191,20 @@ pid_t kernel_thread(int (*fn)(void *), void *arg, unsigned long flags)
 	"	beql child		\n"
 	"	ret			\n"
 	"child:				\n"
+	"	pushl %%r3		\n"
+	"	calls $1, *%%r2		\n"
+	"	pushl %%r0		\n"
+	"	movl %%sp, %%ap		\n"
+	"	chmk %4			\n"
 	: /* no outputs */
-	: "g"(flags | CLONE_VM), "g"(__NR_clone)
-	: "r0", "ap");
+	: "g"(flags | CLONE_VM), "g"(__NR_clone), "g"(fn), "g"(arg), "g"(__NR_exit)
+	: "r0", "r2", "r3");
 
 	/*
-	 * In child.  At this point SP points to the very top of
-	 * our kernel stack, so we cannot pop anything off. That
-	 * means that we can never return from here.
+	 * We never actually get here - there is a RET embedded above which
+	 * returns in the parent, and the child exits with the CHMK __NR_exit
 	 */
-#ifdef VAX_PROCESS_DEBUG
-	printk("kernel_thread: task %p, pid %d, calling thread function at %08lx\n",
-			current, current->pid, (unsigned long) fn);
-#endif
-	kernel_thread_exit(fn(arg));
+	return 0;
 }
 
 int sys_clone(unsigned long clone_flags, unsigned long newsp, struct pt_regs *regs)
