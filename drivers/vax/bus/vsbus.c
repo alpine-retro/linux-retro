@@ -169,7 +169,7 @@ void vsbus_free_irq(unsigned int vsbus_irqindex)
 		vsbus_disable_int(vsbus_irqindex);
 
 		irq = vsbus_irqindex_to_irq(info->irqindex);
-		free_irq(irq, info->dev_id);
+		free_irq(irq, info);
 
 		/* FIXME: do we need to synchronize with this interrupt? */
 
