@@ -21,7 +21,6 @@ LDFLAGS_BLOB := --format binary --oformat elf32-vax
 # in the top-level Makefile.  We want -O1, not -O2.
 CFLAGS := $(subst -O2,-O1,$(CFLAGS) )
 
-
 # These flags are used by the top-level makefile when linking
 # the kernel
 LDFLAGS_vmlinux=-N -nostartfiles -nostdlib -noinhibit-exec -warn-once \
