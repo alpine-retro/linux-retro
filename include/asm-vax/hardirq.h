@@ -19,17 +19,8 @@ typedef struct {
 
 #include <linux/irq_cpustat.h>	/* Standard mappings for irq_cpustat_t above */
 
-/*
- * We put the hardirq and softirq counter into the preemption
- * counter.  The bitmask has the following meaning:
- *
- * - bits 0-7 are the preemption count (max depth: 256)
- * - bits 8-15 are the softirq count (max # of softirqs: 256)
- * - bits 16-30 are the hardirq count (max # of hardirqs: 256)
- * - bit 31 is the PREEMPT_ACTIVE flag
- */
-
-#define HARDIRQ_BITS	15
+/* Enough space to represent out 384 IRQs. */
+#define HARDIRQ_BITS	10 /* was: 15 -- jbglaw@lug-owl.de, 20050731 */
 
 /*
  * The hardirq mask has to be large enough to have space
