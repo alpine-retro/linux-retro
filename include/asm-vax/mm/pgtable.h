@@ -27,8 +27,9 @@
  * for up to date memory layout
  */
 
-#define KERNEL_START_PHYS 0x00100000
-#define KERNEL_START_VIRT (KERNEL_START_PHYS + PAGE_OFFSET)
+#define KERNEL_START_PHYS	0x00100000
+#define KERNEL_START_VIRT	(KERNEL_START_PHYS + PAGE_OFFSET)
+#define FIRST_USER_ADDRESS	0
 
 /*
  * How many extra entries in the system page table for I/O space
@@ -166,6 +167,8 @@ extern unsigned long empty_zero_page[1024] __attribute__ ((__aligned__(PAGE_SIZE
  *     the declaration of boot_rpb. */
 #define max_hwpfn (boot_rpb.l_pfncnt)
 extern unsigned long max_pfn;
+
+#define set_pte_at(mm,addr,ptep,pteval)	set_pte(ptep,pteval)
 
 /* generic stuff */
 #include <asm-generic/pgtable.h>
