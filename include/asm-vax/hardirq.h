@@ -30,7 +30,6 @@ typedef struct {
  */
 
 #define PREEMPT_BITS	8
-#define SOFTIRQ_BITS	8
 #define HARDIRQ_BITS	15
 
 /*
@@ -39,7 +38,7 @@ typedef struct {
  * on a single CPU:
  */
 #if (1 << HARDIRQ_BITS) < NR_IRQS
-# error HARDIRQ_BITS is too low!
+# error "HARDIRQ_BITS is too low!"
 #endif
 
 #endif /* _ASM_VAX_HARDIRQ_H */
