@@ -33,9 +33,6 @@ typedef struct {
 #define SOFTIRQ_BITS	8
 #define HARDIRQ_BITS	15
 
-#define PREEMPT_SHIFT	0
-
-
 /*
  * The hardirq mask has to be large enough to have space
  * for potentially all IRQ sources in the system nesting
