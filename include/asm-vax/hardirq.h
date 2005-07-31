@@ -29,7 +29,6 @@ typedef struct {
  * - bit 31 is the PREEMPT_ACTIVE flag
  */
 
-#define PREEMPT_BITS	8
 #define HARDIRQ_BITS	15
 
 /*
