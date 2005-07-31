@@ -28,9 +28,9 @@
 
 #define START_ADDR	(PAGE_OFFSET+0x310000)
 
+#define arch_align_stack(x)	(x)
+
 #ifndef __ASSEMBLY__
-
-
 struct task_struct;	/* one of the stranger aspects of C forward declarations.. */
 
 /* This macro wrapper around switch_to() means that the compiler
