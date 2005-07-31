@@ -34,7 +34,6 @@ typedef struct {
 #define HARDIRQ_BITS	15
 
 #define PREEMPT_SHIFT	0
-#define SOFTIRQ_SHIFT	(PREEMPT_SHIFT + PREEMPT_BITS)
 
 
 /*
