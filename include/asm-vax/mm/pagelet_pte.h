@@ -147,8 +147,9 @@ static inline pte_t pte_modify(pte_t pte, pgprot_t newprot)
 }
 
 /* Clear a pagecluster  */
-static inline void pte_clear(pte_t *ptep)       
-{ 
+static inline void pte_clear(struct mm_struct *mm, unsigned long addr,
+		pte_t *ptep)
+{
    ptep->pte  = 0;
    ptep->pte1 = 0;
    ptep->pte2 = 0;
