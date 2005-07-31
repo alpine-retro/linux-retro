@@ -45,6 +45,7 @@
 #define outb_p(x, addr)		outb(x, addr)
 
 #define xlate_dev_mem_ptr(p)	__va(p)
+#define xlate_dev_kmem_ptr(p)	(p)
 
 #endif /* __KERNEL__ */
 
