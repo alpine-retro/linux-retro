@@ -38,11 +38,13 @@
 #define memcpy_fromio(a,b,c)    memcpy((a),__io_virt(b),(c))
 #define memcpy_toio(a,b,c)      memcpy(__io_virt(a),(b),(c))
 
-#define inb_p(addr) readb(addr)
-#define inb(addr) readb(addr)
+#define inb_p(addr)		readb(addr)
+#define inb(addr)		readb(addr)
 
-#define outb(x,addr) ((void) writeb(x,addr))
-#define outb_p(x,addr) outb(x,addr)
+#define outb(x, addr)		((void) writeb(x, addr))
+#define outb_p(x, addr)		outb(x, addr)
+
+#define xlate_dev_mem_ptr(p)	__va(p)
 
 #endif /* __KERNEL__ */
 
