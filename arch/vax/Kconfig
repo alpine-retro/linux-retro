@@ -274,4 +274,5 @@ source "crypto/Kconfig"
 source "drivers/media/Kconfig"
 source "sound/Kconfig"
 source "lib/Kconfig"
+source "lib/Kconfig.debug"
 
