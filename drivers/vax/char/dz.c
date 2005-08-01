@@ -1346,16 +1346,16 @@ static int __init dz_probe(struct vsbus_device *vsbus_dev)
 #ifdef CONFIG_SERIO
 		memset (&info->serio, 0, sizeof (struct serio));
 		info->serio.port_data = info;
-		info->serio.type = SERIO_RS232;
+		info->serio.id.type = SERIO_RS232;
 
 		switch (i) {
 			case DZ_KEYBOARD:
-				info->serio.type |= SERIO_LKKBD;
+				info->serio.id.type |= SERIO_LKKBD;
 				sprintf (info->serio.name, "dzkbd");
 				sprintf (info->serio.phys, "dz/line0");
 				break;
 			case DZ_MOUSE:
-				info->serio.type |= SERIO_VSXXXAA;
+				info->serio.id.type |= SERIO_VSXXXAA;
 				sprintf (info->serio.name, "dzmouse");
 				sprintf (info->serio.phys, "dz/line1");
 				break;
