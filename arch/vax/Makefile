@@ -20,7 +20,9 @@ LDFLAGS_BLOB := --format binary --oformat elf32-vax
 # Note that this CFLAGS definition will override the definition
 # in the top-level Makefile.  We want -O1, not -O2. This is probably
 # only needed for our old gcc-2.95, but no longer for gcc-4.1.
-CFLAGS := $(subst -O2,-O1,$(CFLAGS) )
+CFLAGS += -pipe
+CFLAGS += $(call cc-option,-fno-unit-at-a-time)
+CFLAGS := $(subst -O2,-O1,$(CFLAGS))
 
 # These flags are used by the top-level makefile when linking
 # the kernel
