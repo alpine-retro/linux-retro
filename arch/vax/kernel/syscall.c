@@ -276,7 +276,7 @@ void syscall_handler(struct pt_regs *regs, void *excep_info)
 		printk (KERN_DEBUG "Syscall %d out of range or not "
 				"implemented.\n", sc_number);
 		printk (KERN_DEBUG "Please report to "
-				"linux-vax@pergamentum.com\n");
+				"<linux-vax@pergamentum.com>.\n");
 		regs->r0 = -ENOSYS;
 		return;
 	}
