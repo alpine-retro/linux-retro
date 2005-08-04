@@ -9,7 +9,7 @@
 
 /* SID register. Top byte is the system ID. */
 /* Other bytes in SID are system dependent. */
-/* 		e.g. for CVAX, low byte is microcode rev. level. */
+/*		e.g. for CVAX, low byte is microcode rev. level. */
 
 /* Chip SERIES  -- from SID register */
 /* First set from table 8.2 pg 284 */
@@ -22,7 +22,7 @@
 /* f. hardware manuals & ultrix headers + other bits. */
 #define VAX_CVAX	10
 #define	VAX_RIGEL	11
-#define VAX_MARIAH	18 	
+#define VAX_MARIAH	18
 #define VAX_NVAX	19
 #define VAX_SOC		20
 
@@ -183,7 +183,7 @@ struct uvax2_mcheck_info {
 #define CVAX_SID_UCODE_REV_SIZE		8
 
 
-/* CVAX stores additional ID info in the System ID Extension 
+/* CVAX stores additional ID info in the System ID Extension
    at this physical address in ROM. */
 #define CVAX_SIDEX_ADDR		0x20040004
 
@@ -231,7 +231,7 @@ struct uvax2_mcheck_info {
 
 /* offsets into prom-space for useful routines */
 
-#define KA4_SIDEX	0x20040004 
+#define KA4_SIDEX	0x20040004
 #define KA4_GETCHAR	0x20040044
 #define KA4_PUTCHAR	0x20040058
 
@@ -282,6 +282,6 @@ struct uvax2_mcheck_info {
 /*****************************************************************************/
 /* Definitions for NVAX family CPUs */
 
-#define NVAX_SIDEX_ADDR 0x20040004
+#define NVAX_SIDEX_ADDR	0x20040004
 
 #endif /* _VAX_CPU_H */
