@@ -59,7 +59,7 @@ void vax_start_kernel(void)
 	enable_early_printk();
 #endif
 
-	printk(KERN_INFO "Linux/VAX <linux-vax@mithra.physics.montana.edu>\n");
+	printk(KERN_INFO "Linux/VAX <linux-vax@pergamentum.com>\n");
 
 #ifdef __SMP__
 	{
