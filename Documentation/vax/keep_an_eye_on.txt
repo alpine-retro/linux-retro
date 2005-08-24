@@ -24,6 +24,3 @@ revised later on.
   -	schedule_timeout(30*HZ/100);
   +	msleep(300);
 
-- Aug 24, 2005: Remove asm/segment.h from low hanging architectures
-  Delete include/asm-vax/segment.h from CVS and rebuild once for a
-  check.
