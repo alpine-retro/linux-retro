@@ -51,7 +51,7 @@ ENTRY(irqvec_handler)
 	 */
 
 	pushl %r0			/* Push R0 to have a free working register */
-	
+
 	/*
 	 * Get number of exception info longwords into R0.
 	 * Remember that this value is stored immediately after the
@@ -111,7 +111,7 @@ sp_saved:
 	pushal 76(%sp)			/* address of exception info */
 	pushl 76(%sp)			/* handler_PC */
 	pushal 8(%sp)			/* start of pt_regs */
-	
+
 	calls $3, do_irq_excep
 
 .globl ret_from_syscall
@@ -152,7 +152,7 @@ ret_from_syscall:
 	 * on the stack.  First get the size of the exception info into R0
 	 */
 	movl *16(%sp), %r0
-	
+
 	/*
 	 * Now move the saved PC down over the original (the 20-byte offset
 	 * takes care of skipping over the top 5 items on the stack, and then
@@ -165,7 +165,7 @@ ret_from_syscall:
 	 * get to usermode originally as we make up a new PSL
 	 * in start_thread and we need the CPU to believe it
 	 */
-	movl 8(%sp), 24(%sp)[%r0] 
+	movl 8(%sp), 24(%sp)[%r0]
 
         /*
 	 * The stack now looks like:
@@ -271,7 +271,7 @@ machine_check_handler:
 	tstl probe_resume_addr		/* Are we executing an iospace_probeX() call? */
 	bneq probing			/* Branch if yes */
 
-	pushr $0x3f			/* push all registers in case we can restart */ 
+	pushr $0x3f			/* push all registers in case we can restart */
 	pushab 24(%sp)			/* address of stack slot which holds byte count */
 	calls $1, machine_check		/* in reboot.c */
 	popr $0x3f			/* spring them off */
