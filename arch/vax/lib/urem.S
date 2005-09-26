@@ -49,10 +49,10 @@
 #define	DIVISOR		8(%ap)
 
 ENTRY(__urem)
-	.word	0x04		# save R2
-	movl	8(%ap),%r2
+	.word	0x0004		# save R2
+	movl	DIVISOR,%r2
 	jlss	Leasy		# big divisor: settle by comparison
-	movl	4(%ap),%r0
+	movl	DIVIDEND,%r0
 	jlss	Lhard		# big dividend: need extended division
 	divl3	%r2,%r0,%r1	# small divisor and dividend: signed modulus
 	mull2	%r2,%r1
