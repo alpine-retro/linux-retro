@@ -50,6 +50,9 @@ diag_led_get_base (void)
 	} else if (is_ka49 ()) {
 		inverted = 1;
 		return DIAG_LED_KA49_BASE;
+	} else if (is_ka52 ()) {
+		inverted = 1;
+		return DIAG_LED_KA52_BASE;
 	} else if (is_vxt ()) {
 		inverted = 1;
 		return DIAG_LED_VXT_BASE;
