@@ -48,10 +48,14 @@ unsigned long get_cmos_time(void);
 
 void __init time_init(void)
 {
-	/* initialise the hardware clock */
-	mv->clock_init();
+	/* Initialise the hardware clock */
+	if (mv->clock_init) {
+		printk (KERN_DEBUG "Calling mv->clock_init()\n");
+		mv->clock_init();
+	} else
+		printk (KERN_DEBUG "No mv->clock_init(), so not calling it...\n");
 
-	/* read cmos time */
+	/* Read CMOS time */
 	xtime.tv_nsec = 0;
 	xtime.tv_sec = get_cmos_time();
 	wall_to_monotonic.tv_sec = -xtime.tv_sec;
