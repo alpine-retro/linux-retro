@@ -273,8 +273,9 @@ void syscall_handler(struct pt_regs *regs, void *excep_info)
 	 */
 	if (unlikely (sc_number > __NR_last_syscall ||
 				syscall_num_args[sc_number] == -1)) {
-		printk (KERN_DEBUG "Syscall %d out of range or not "
-				"implemented.\n", sc_number);
+		printk (KERN_DEBUG "%s(%d): syscall %d out of range or not "
+				"implemented.\n", current->comm, current->pid,
+				sc_number);
 		printk (KERN_DEBUG "Please report to "
 				"<linux-vax@pergamentum.com>.\n");
 		regs->r0 = -ENOSYS;
