@@ -58,11 +58,13 @@ struct vax_mv {
 #ifndef __ASSEMBLY__
 extern struct vax_mv *mv;		/* Points to the applicable MV */
 
-extern struct vax_mv mv_ka42;		/* All others may be available, or not */
+extern struct vax_mv mv_ka41;		/* All others may be available, or not */
+extern struct vax_mv mv_ka42;
 extern struct vax_mv mv_ka43;
 extern struct vax_mv mv_ka46;
 extern struct vax_mv mv_ka48;
 extern struct vax_mv mv_ka49;
+extern struct vax_mv mv_ka52;
 extern struct vax_mv mv_ka55;
 extern struct vax_mv mv_ka410;
 extern struct vax_mv mv_ka630;
@@ -114,6 +116,14 @@ extern void init_vxt2694_console (unsigned long phys_addr);
  * FIXME: These should be removed eventually after there's no more code
  * which needs to know exact CPU type.
  */
+static inline int is_ka41(void) {
+#ifdef CONFIG_CPU_KA41
+	return mv == &mv_ka41;
+#else
+	return 0;
+#endif
+}
+
 static inline int is_ka42(void) {
 #ifdef CONFIG_CPU_KA42
 	return mv == &mv_ka42;
@@ -133,6 +143,14 @@ static inline int is_ka43(void) {
 static inline int is_ka46(void) {
 #ifdef CONFIG_CPU_KA46
 	return mv == &mv_ka46;
+#else
+	return 0;
+#endif
+}
+
+static inline int is_ka52(void) {
+#ifdef CONFIG_CPU_KA52
+	return mv == &mv_ka52;
 #else
 	return 0;
 #endif
