@@ -11,12 +11,16 @@ obj-y   := ptrace.o process.o setup.o regdump.o interrupt.o entry.o time.o \
 		ioprobe.o syscall.o signal.o semaphore.o vax_dev_init.o \
 		init_task.o reboot.o cpu_generic.o clock.o \
 
+obj-y	+= bootcons/
+
 obj-$(CONFIG_CPU_KA42)	+= cpu_ka42.o
 obj-$(CONFIG_CPU_KA43)	+= cpu_ka43.o
 obj-$(CONFIG_CPU_KA46)	+= cpu_ka46.o
 obj-$(CONFIG_CPU_KA48)	+= cpu_ka48.o
 obj-$(CONFIG_CPU_KA49)	+= cpu_ka49.o
+obj-$(CONFIG_CPU_KA52)	+= cpu_ka52.o
 obj-$(CONFIG_CPU_KA55)	+= cpu_ka55.o
+obj-$(CONFIG_CPU_KA62)	+= cpu_ka62.o
 obj-$(CONFIG_CPU_KA410)	+= cpu_ka410.o
 obj-$(CONFIG_CPU_KA630)	+= cpu_ka630.o
 obj-$(CONFIG_CPU_KA640)	+= cpu_ka640.o
