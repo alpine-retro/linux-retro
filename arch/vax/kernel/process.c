@@ -269,8 +269,8 @@ void start_thread(struct pt_regs *regs, unsigned long new_pc,
 		unsigned long new_sp)
 {
 #ifdef VAX_PROCESS_DEBUG
-	printk("PID %d: starting thread %8lX %8lX %8lX\n", current->pid, new_pc,
-			new_sp, regs->sp);
+	printk("PID %d: starting thread pc=0x%08lx new_sp=0x%08lx regs->sp="
+			"0x%08lx\n", current->pid, new_pc, new_sp, regs->sp);
 #endif
 	set_fs(USER_DS);
 	regs->pc = new_pc + 2;
