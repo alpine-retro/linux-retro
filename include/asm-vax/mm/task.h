@@ -41,7 +41,7 @@
 #define TASK_MMAPMAX	(58*1024*1024) 
 
 /* TASK_STKMAX is the max space for the stack in P1 */
-#define TASK_STKMAX	(4*1024*1024)
+#define TASK_STKMAX	(8*1024*1024)
 
 #define TASK_WSMAX  (TASK_TXTMAX+TASK_MMAPMAX)
 
