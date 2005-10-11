@@ -49,6 +49,7 @@
 #define	DIVISOR		8(%ap)
 
 ENTRY(__urem)
+ENTRY(__umodsi3)
 	.word	0x0004		# save R2
 	movl	DIVISOR,%r2
 	jlss	Leasy		# big divisor: settle by comparison
