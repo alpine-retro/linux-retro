@@ -26,7 +26,7 @@ CFLAGS := $(subst -O2,-O1,$(CFLAGS))
 
 # These flags are used by the top-level makefile when linking
 # the kernel
-LDFLAGS_vmlinux=-N -nostartfiles -nostdlib -noinhibit-exec -warn-once \
+LDFLAGS_vmlinux=-N -nostartfiles -nostdlib -warn-once \
 		-Map vmlinux.map -cref
 
 # Tell the top-level makefile about the addition arch-specific
