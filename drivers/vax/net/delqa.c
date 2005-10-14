@@ -956,9 +956,7 @@ cleanup:
 	if (priv->qbus_vector) {
 		qbus_free_vector(qbus_dev->dev.parent, priv->qbus_vector);
 	}
-	if (priv->descs) {
-		kfree(priv->descs);
-	}
+	kfree(priv->descs);
 	if (priv->base) {
 		qbus_iounmap(priv->base);
 	}
