@@ -88,6 +88,10 @@ config CPU_KA410
 	bool "Support for KA410"
 	default n
 
+config CPU_KA41
+	bool "Support for KA41 (MicroVAX 3100 Model 10)"
+	default n
+
 config CPU_KA42
 	bool "Support for KA42 (VAXstation 3100 Model 38)"
 	default n
@@ -104,18 +108,31 @@ config CPU_KA48
 	bool "Support for KA48 (VAXstation 4000 VLC)"
 	default n
 
-config CPU_KA49
-	bool "Support for KA49 (VAXstation 4000/90)"
+config CPU_KA52
+	bool "Support for KA52 (VAXstation 4000 Model 100A)"
+	select CONS_PREVM_KA52
 	default n
 
 config CPU_KA55
 	bool "Support for KA55"
 	default n
 
+config CPU_KA49
+	bool "Support for KA49 (VAXstation 4000/90)"
+	default n
+
+config CPU_KA62
+	bool "Support for KA62 (VAXstation 6000/3x0)"
+	select SERIAL_IPR
+	default n
+
 config CPU_VXT
 	bool "Support for VXT"
 	default n
 
+config CONS_PREVM_KA52
+	bool
+	default n
 endmenu
 
 source "init/Kconfig"
@@ -152,15 +169,18 @@ menu "VAX Network device support"
 
 config VAX_LANCE
 	bool "LANCE ethernet controller support"
+	select VSBUS
 	default n
 
 config VAX_SGEC
 	bool "SGEC ethernet controller support (EXPERIMENTAL)"
+	select VSBUS
+	select VAX_LANCE
 	default n
 
 config DELQA
 	bool "DELQA/DEQNA Q-bus ethernet controller support"
-	depends QBUS
+	select QBUS
 	default n
 
 endmenu
