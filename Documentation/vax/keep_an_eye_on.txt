@@ -24,3 +24,6 @@ revised later on.
   -	schedule_timeout(30*HZ/100);
   +	msleep(300);
 
+- Oct 18, 2005: Debundle SGEC and vaxlance.
+  They share a struct net_dev last_dev (defined in lance). This seems to be
+  a relict from stoneage and needs to be removed.
