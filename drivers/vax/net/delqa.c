@@ -231,24 +231,26 @@ static void delqa_tx_interrupt(struct net_device *dev, struct delqa_private *pri
 			priv->stats.tx_errors++;
 
 			if (desc->status1 & DELQA_TXSTS1_LOSS) {
-				printk("%s: carrier lost on transmit - "
-					"ethernet cable problem?",
-						dev->name);
+				printk(KERN_WARNING "%s: carrier lost on "
+						"transmit - ethernet cable "
+						"problem?\n", dev->name);
 			}
 			if (desc->status1 & DELQA_TXSTS1_NOCARRIER) {
-				printk("%s: no carrier on transmit - "
-					"transceiver or transceiver cable problem?",
-					dev->name);
+				printk(KERN_WARNING "%s: no carrier on transmit"
+						" - transceiver or transceiver "
+						"cable problem?\n", dev->name);
 			}
 			if (desc->status1 & DELQA_TXSTS1_ABORT) {
-
 				if (tdr == priv->last_tdr) {
-					printk("%s: excessive collisions on transmit",
-						dev->name);
+					printk(KERN_WARNING "%s: excessive "
+							"collisions on transmit\n",
+							dev->name);
 				} else {
-					printk("%s: excessive collisions on transmit - "
-						"cable fault at TDR=%d\n",
-						dev->name, tdr);
+					printk(KERN_WARNING"%s: excessive "
+							"collisions on transmit"
+							" - cable fault at "
+							"TDR=%d\n", dev->name,
+							tdr);
 				}
 				if (collisions == 0) {
 					/* Collision counter overflowed */
