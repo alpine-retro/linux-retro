@@ -12,6 +12,9 @@
 
 #include <linux/types.h>	/* For NULL */
 #include <linux/kernel.h>	/* For printk */
+#include <linux/init.h>
+#include <linux/device.h>
+
 #include <asm/mtpr.h>
 #include <asm/mv.h>
 #include <asm/vaxcpu.h>
@@ -42,4 +45,25 @@ static struct cpu_match __CPU_MATCH cpumatch_ka660 = {
         .sidex_match = (SOC_SIDEX_TYPE_Q22 << SOC_SIDEX_TYPE_SHIFT) |
                         (SOC_Q22_SUBTYPE_KA660 << SOC_Q22_SUBTYPE_SHIFT),
 };
+
+static struct platform_device ka660_cqbic_device = {
+	.name = "cqbic"
+};
+
+static struct platform_device ka660_iprcons_device = {
+	.name = "iprcons"
+};
+
+static int __init ka660_platform_device_init(void)
+{
+	if (!is_ka660())
+		return -ENODEV;
+
+	platform_device_register(&ka660_cqbic_device);
+/*	platform_device_register(&ka660_iprcons_device);	*/
+
+	return 0;
+}
+
+arch_initcall(ka660_platform_device_init);
 
