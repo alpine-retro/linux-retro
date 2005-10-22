@@ -60,7 +60,7 @@ static int __init ka660_platform_device_init(void)
 		return -ENODEV;
 
 	platform_device_register(&ka660_cqbic_device);
-/*	platform_device_register(&ka660_iprcons_device);	*/
+	platform_device_register(&ka660_iprcons_device);
 
 	return 0;
 }
