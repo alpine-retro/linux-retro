@@ -323,8 +323,11 @@ void syscall_handler(struct pt_regs *regs, void *excep_info)
 	 * Check number of syscall arguments
 	 */
 	if (unlikely (syscall_num_args[sc_number] != nr_args)) {
-		printk (KERN_DEBUG "Stack mismatch (should=%d, caller=%d) on syscall %d\n",
+		printk (KERN_DEBUG "%s(%d): stack mismatch (should=%d, caller=%d) on syscall %d\n",
+				current->comm, current->pid,
 				syscall_num_args[sc_number], nr_args, sc_number);
+		printk (KERN_DEBUG "Please report to "
+				"<linux-vax@pergamentum.com>.\n");
 #ifdef CONFIG_DEBUG_VAX_CHECK_CHMx_ARGS_ABORT
 		regs->r0 = -EFAULT;
 		return;
