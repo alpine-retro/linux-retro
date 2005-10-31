@@ -42,7 +42,7 @@ extern int sys_execve(char *filename, char **argv, char **envp,
 extern int sys_clone(unsigned long clone_flags, unsigned long newsp,
 		struct pt_regs *regs);
 /* ./arch/vax/kernel/ptrace.c */
-extern asmlinkage int sys_ptrace(long request, long pid, long addr, long data);
+extern asmlinkage long sys_ptrace(long request, long pid, long addr, long data);
 /* ./arch/vax/kernel/signal.c */
 extern int sys_sigaction(int sig, const struct old_sigaction *act,
 		struct old_sigaction *oact);
