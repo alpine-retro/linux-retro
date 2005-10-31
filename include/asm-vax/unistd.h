@@ -97,7 +97,7 @@
 #define __NR_sigpending			73
 #define __NR_sethostname		74
 #define __NR_setrlimit			75
-//#define __NR_old_getrlimit		76	/* 2GB constrained rlimit */
+#define __NR_old_getrlimit		76	/* 2GB constrained rlimit */
 #define __NR_getrusage			77
 #define __NR_gettimeofday		78
 #define __NR_settimeofday		79
