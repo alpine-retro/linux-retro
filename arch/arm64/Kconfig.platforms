@@ -262,6 +262,12 @@ config ARCH_PENSANDO
 	  cores for a minimal latency/jitter datapath, and network
 	  interfaces up to 200 Gb/s.
 
+config ARCH_PHYTIUM
+	bool "Phytium FT SoC Family"
+	help
+	  This enables support for the Phytium FT SoC family.
+	  Only the FT-1500A/4 has been tested.
+
 config ARCH_QCOM
 	bool "Qualcomm Platforms"
 	select GPIOLIB
