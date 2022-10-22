@@ -171,7 +171,10 @@ libs-$(CONFIG_EFI_STUB) += $(objtree)/drivers/firmware/efi/libstub/lib.a
 # Default target when executing plain make
 boot		:= arch/arm64/boot
 
-BOOT_TARGETS	:= Image vmlinuz.efi image.fit
+boottargets-y	:= vmlinuz.efi
+boottargets-$(CONFIG_ARCH_PHYTIUM) += uImage
+
+BOOT_TARGETS	:= Image image.fit $(boottargets-y)
 
 PHONY += $(BOOT_TARGETS)
 
@@ -185,7 +188,7 @@ all:	$(notdir $(KBUILD_IMAGE))
 
 image.fit: dtbs
 
-vmlinuz.efi image.fit: Image
+vmlinuz.efi image.fit uImage: Image
 $(BOOT_TARGETS): vmlinux
 	$(Q)$(MAKE) $(build)=$(boot) $(boot)/$@
 
@@ -245,6 +248,7 @@ define archhelp
   echo  '* Image.gz      - Compressed kernel image (arch/$(ARCH)/boot/Image.gz)'
   echo  '  Image         - Uncompressed kernel image (arch/$(ARCH)/boot/Image)'
   echo  '  image.fit     - Flat Image Tree (arch/$(ARCH)/boot/image.fit)'
+  echo  '  uImage        - U-Boot image for the Phytium FT-1500A/4'
   echo  '  install       - Install kernel (compressed if COMPRESSED_INSTALL set)'
   echo  '  zinstall      - Install compressed kernel'
   echo  '                  Install using (your) ~/bin/installkernel or'

@@ -46,6 +46,15 @@ $(obj)/Image.xz: $(obj)/Image FORCE
 $(obj)/image.fit: $(obj)/Image $(obj)/dts/dtbs-list FORCE
 	$(call if_changed,fit)
 
+# The FT-1500A/4 loader takes a U-Boot image at 0x80080000.
+ifeq ($(CONFIG_ARCH_PHYTIUM),y)
+UIMAGE_LOADADDR := 0x80080000
+targets += uImage
+
+$(obj)/uImage: $(obj)/Image FORCE
+	$(call if_changed,uimage)
+endif
+
 EFI_ZBOOT_PAYLOAD	:= Image
 EFI_ZBOOT_BFD_TARGET	:= elf64-littleaarch64
 EFI_ZBOOT_MACH_TYPE	:= ARM64
