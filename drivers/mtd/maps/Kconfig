@@ -353,8 +353,13 @@ config MTD_PLATRAM
 config MTD_VMU
 	tristate "Map driver for Dreamcast VMU"
 	depends on MAPLE
+	# vmu-flash also registers the VMU's LCD via the vmu-lcd module, so it
+	# must not be built-in while VMU_LCD is a module.
+	depends on VMU_LCD || VMU_LCD=n
 	help
 	  This driver enables access to the Dreamcast Visual Memory Unit (VMU).
+	  The same device also drives the VMU's LCD screen; enable VMU_LCD
+	  (under Auxiliary Display support) to expose it as /dev/vmu_lcdN.
 
 	  Most Dreamcast users will want to say Y here.
 

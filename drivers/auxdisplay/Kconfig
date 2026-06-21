@@ -539,6 +539,24 @@ config ARM_CHARLCD
 	  line and the Linux version on the second line, but that's
 	  still useful.
 
+config VMU_LCD
+	tristate "SEGA Dreamcast VMU LCD display support"
+	depends on MAPLE
+	help
+	  This driver supports the 48x32 monochrome LCD found on the SEGA
+	  Dreamcast Visual Memory Unit (VMU), which connects to a Dreamcast
+	  controller's expansion slot over the maple bus.
+
+	  The VMU is a single maple device shared with its memory card, so
+	  the LCD is driven through the vmu-flash storage driver (MTD_VMU):
+	  enable that as well to actually attach to a display.  Each connected
+	  display is exposed as a character device (/dev/vmu_lcdN); userspace
+	  draws to it by writing the 192 byte framebuffer (48 * 32 pixels, one
+	  bit per pixel) to the device node.
+
+	  To compile this driver as a module, choose M here: the module
+	  will be called vmu-lcd.
+
 endif # AUXDISPLAY
 
 #

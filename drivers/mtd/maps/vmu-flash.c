@@ -12,6 +12,7 @@
 #include <linux/maple.h>
 #include <linux/mtd/mtd.h>
 #include <linux/mtd/map.h>
+#include <linux/vmu-lcd.h>
 
 struct vmu_cache {
 	unsigned char *buffer;		/* Cache */
@@ -773,18 +774,32 @@ static int probe_maple_vmu(struct device *dev)
 {
 	struct maple_device *mdev = to_maple_dev(dev);
 	struct maple_driver *mdrv = to_maple_driver(dev->driver);
+	int error;
 
 	mdev->can_unload = vmu_can_unload;
 	mdev->fileerr_handler = vmu_file_error;
 	mdev->driver = mdrv;
 
-	return vmu_connect(mdev);
+	error = vmu_connect(mdev);
+	if (error)
+		return error;
+
+	/*
+	 * The same maple device also drives the VMU's LCD.  Expose it as a
+	 * character device; failure here is not fatal to flash operation.
+	 */
+	error = vmu_lcd_register(mdev);
+	if (error)
+		dev_warn(&mdev->dev, "could not register VMU LCD: %d\n", error);
+
+	return 0;
 }
 
 static int remove_maple_vmu(struct device *dev)
 {
 	struct maple_device *mdev = to_maple_dev(dev);
 
+	vmu_lcd_unregister(mdev);
 	vmu_disconnect(mdev);
 	return 0;
 }
