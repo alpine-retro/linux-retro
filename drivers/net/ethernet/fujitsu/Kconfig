@@ -6,7 +6,7 @@
 config NET_VENDOR_FUJITSU
 	bool "Fujitsu devices"
 	default y
-	depends on PCMCIA
+	depends on PCMCIA || SH_DREAMCAST
 	help
 	  If you have a network (Ethernet) card belonging to this class, say Y.
 
@@ -26,6 +26,18 @@ config PCMCIA_FMVJ18X
 
 	  To compile this driver as a module, choose M here: the module will be
 	  called fmvj18x_cs.  If unsure, say N.
+
+config LAN_ADAPTER
+	tristate "SEGA Dreamcast HIT-0300 LAN adapter support"
+	depends on SH_DREAMCAST
+	select CRC32
+	help
+	  Driver for the SEGA HIT-0300 LAN adapter, a 10baseT Ethernet
+	  adapter for the Dreamcast expansion (G2) bus built around the
+	  Fujitsu MB86967 controller.
+
+	  To compile this driver as a module, choose M here: the module
+	  will be called lan_adapter.
 
 endif # NET_VENDOR_FUJITSU
 
