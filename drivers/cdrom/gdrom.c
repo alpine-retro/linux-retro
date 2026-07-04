@@ -240,7 +240,7 @@ static int gdrom_test_unit_cmd(void)
 	gd.pending = 1;
 	gdrom_packetcommand(gd.cd_info, test_command);
 	wait_event_timeout(command_queue, gd.pending == 0,
-					 GDROM_DEFAULT_TIMEOUT);
+			   GDROM_DEFAULT_TIMEOUT);
 	gd.pending = 0;
 	kfree(test_command);
 
@@ -705,6 +705,14 @@ static blk_status_t gdrom_readdisk_dma(struct request *req)
 	}
 	gd.transfer = 0;
 	gd.pending = 0;
+	/* the drive may terminate the command with the error bit set, e.g. on
+	 * an unreadable sector - do not report such a request as successful */
+	if (gd.status & 0x01) {
+		pr_err("read error, sense key 0x%x, block %d\n",
+			__raw_readb(GDROM_ERROR_REG) >> 4, block);
+		err = BLK_STS_IOERR;
+		goto out_abort;
+	}
 
 	blk_mq_end_request(req, BLK_STS_OK);
 	kfree(read_command);
