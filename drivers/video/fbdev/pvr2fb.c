@@ -171,8 +171,8 @@ static const struct fb_var_screeninfo pvr2_var = {
 	.vmode =	FB_VMODE_NONINTERLACED,
 };
 
-static int cable_type = CT_VGA;
-static int video_output = VO_VGA;
+static int cable_type = -1;
+static int video_output = -1;
 
 static int nopan = 0;
 static int nowrap = 1;
