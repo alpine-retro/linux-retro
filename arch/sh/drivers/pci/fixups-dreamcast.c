@@ -48,6 +48,15 @@ static void gapspci_fixup_resources(struct pci_dev *dev)
 		dev->resource[1].flags |= IORESOURCE_PCI_FIXED;
 
 		/*
+		 * Pin BAR0 (PIO) to the same fixed regs as BAR1.  Regs aren't
+		 * 0x400-aligned, so an unpinned BAR0 would be relocated and PIO
+		 * would hit the wrong address.
+		 */
+		dev->resource[0].start	= p->resources[0].start  + 0x100;
+		dev->resource[0].end	= dev->resource[0].start + 0x200 - 1;
+		dev->resource[0].flags	= IORESOURCE_IO | IORESOURCE_PCI_FIXED;
+
+		/*
 		 * Redirect dma memory allocations to special memory window.
 		 *
 		 * If this GAPSPCI region were mapped by a BAR, the CPU

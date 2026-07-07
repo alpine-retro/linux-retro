@@ -22,12 +22,22 @@
 #include <asm/irq.h>
 #include <mach/pci.h>
 
+/*
+ * RTL8139 registers are reachable via both BAR0 (I/O) and BAR1 (MMIO).
+ * Overlapping IO + MEM windows so either BAR gets a matching-type parent.
+ * IO window must stay at index 0 (pcibios_align_resource() uses resources[0]).
+ */
 static struct resource gapspci_resources[] = {
 	{
 		.name	= "GAPSPCI IO",
 		.start	= GAPSPCI_BBA_CONFIG,
 		.end	= GAPSPCI_BBA_CONFIG + GAPSPCI_BBA_CONFIG_SIZE - 1,
 		.flags	= IORESOURCE_IO,
+	},  {
+		.name	= "GAPSPCI regs",
+		.start	= GAPSPCI_BBA_CONFIG,
+		.end	= GAPSPCI_BBA_CONFIG + GAPSPCI_BBA_CONFIG_SIZE - 1,
+		.flags	= IORESOURCE_MEM,
 	},  {
 		.name	= "GAPSPCI mem",
 		.start	= GAPSPCI_DMA_BASE,
@@ -42,6 +52,9 @@ static struct pci_channel dreamcast_pci_controller = {
 	.nr_resources	= ARRAY_SIZE(gapspci_resources),
 	.io_offset	= 0x00000000,
 	.mem_offset	= 0x00000000,
+	/* PIO ports go through P2 (matches __set_io_port_base(P2SEG)); also
+	 * required or ioport_map() panics under CONFIG_PCI_DOMAINS. */
+	.io_map_base	= P2SEG,
 };
 
 /*
