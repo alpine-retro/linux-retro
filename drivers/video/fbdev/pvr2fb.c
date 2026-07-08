@@ -67,6 +67,7 @@
 #include <linux/pagemap.h>
 #include <mach/dma.h>
 #include <asm/dma.h>
+#include <asm/cacheflush.h>
 #endif
 
 #ifdef CONFIG_SH_STORE_QUEUES
@@ -642,7 +643,8 @@ static irqreturn_t __maybe_unused pvr2fb_interrupt(int irq, void *dev_id)
 static ssize_t pvr2fb_write(struct fb_info *info, const char __user *buf,
 			    size_t count, loff_t *ppos)
 {
-	unsigned long dst, start, end, len;
+	unsigned long offset = (unsigned long)buf & ~PAGE_MASK;
+	unsigned long dst, start, end, len, left;
 	unsigned int nr_pages;
 	struct page **pages;
 	int ret, i;
@@ -650,7 +652,11 @@ static ssize_t pvr2fb_write(struct fb_info *info, const char __user *buf,
 	if (!info->screen_base)
 		return -ENODEV;
 
-	nr_pages = (count + PAGE_SIZE - 1) >> PAGE_SHIFT;
+	/* The DMA moves 32-byte blocks, let the CPU copy anything else */
+	if ((offset | *ppos | count) & 31)
+		return fb_io_write(info, buf, count, ppos);
+
+	nr_pages = DIV_ROUND_UP(offset + count, PAGE_SIZE);
 
 	pages = kmalloc_array(nr_pages, sizeof(struct page *), GFP_KERNEL);
 	if (!pages)
@@ -679,36 +685,44 @@ static ssize_t pvr2fb_write(struct fb_info *info, const char __user *buf,
 
 	dma_configure_channel(shdma, 0x12c1);
 
+	/*
+	 * The DMA engine reads the pinned pages straight from memory, but
+	 * the data was just written through the user's cacheable mapping.
+	 * Write back the (write-back) dcache or the transfer sees stale
+	 * lines -- on hardware this shows as 32-byte holes in the image.
+	 * A full dcache writeback is alias-safe and, at 16 KiB, cheap
+	 * compared to the transfer itself.
+	 */
+	flush_cache_all();
+
+	/* As we do this in one shot, it's either all or nothing.. */
+	if ((*ppos + count) > fb_info->fix.smem_len) {
+		ret = -ENOSPC;
+		goto out_unmap;
+	}
+
+	/* The user buffer need not start on a page boundary */
 	dst   = (unsigned long)fb_info->screen_base + *ppos;
-	start = (unsigned long)page_address(pages[0]);
-	end   = (unsigned long)page_address(pages[nr_pages]);
-	len   = nr_pages << PAGE_SHIFT;
+	start = (unsigned long)page_address(pages[0]) + offset;
+	end   = (unsigned long)page_address(pages[nr_pages - 1]) + PAGE_SIZE;
 
 	/* Half-assed contig check */
-	if (start + len == end) {
-		/* As we do this in one shot, it's either all or nothing.. */
-		if ((*ppos + len) > fb_info->fix.smem_len) {
-			ret = -ENOSPC;
-			goto out_unmap;
-		}
-
-		dma_write(shdma, start, 0, len);
-		dma_write(pvr2dma, 0, dst, len);
+	if (start - offset + (nr_pages << PAGE_SHIFT) == end) {
+		dma_write(shdma, start, 0, count);
+		dma_write(pvr2dma, 0, dst, count);
 		dma_wait_for_completion(pvr2dma);
-
 		goto out;
 	}
 
 	/* Not contiguous, writeout per-page instead.. */
-	for (i = 0; i < nr_pages; i++, dst += PAGE_SIZE) {
-		if ((*ppos + (i << PAGE_SHIFT)) > fb_info->fix.smem_len) {
-			ret = -ENOSPC;
-			goto out_unmap;
-		}
-
-		dma_write_page(shdma, (unsigned long)page_address(pages[i]), 0);
-		dma_write_page(pvr2dma, 0, dst);
+	for (i = 0, left = count; left; i++, offset = 0) {
+		len = min(left, PAGE_SIZE - offset);
+		dma_write(shdma, (unsigned long)page_address(pages[i]) + offset,
+			  0, len);
+		dma_write(pvr2dma, 0, dst, len);
 		dma_wait_for_completion(pvr2dma);
+		dst += len;
+		left -= len;
 	}
 
 out:

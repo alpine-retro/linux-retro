@@ -20,6 +20,8 @@ static int count;
 
 static irqreturn_t pvr2_dma_interrupt(int irq, void *dev_id)
 {
+	struct dma_channel *chan = dev_id;
+
 	if (get_dma_residue(PVR2_CASCADE_CHAN)) {
 		printk(KERN_WARNING "DMA: SH DMAC did not complete transfer "
 		       "on channel %d, waiting..\n", PVR2_CASCADE_CHAN);
@@ -32,6 +34,14 @@ static irqreturn_t pvr2_dma_interrupt(int irq, void *dev_id)
 
 	xfer_complete = 1;
 
+	/*
+	 * The channel is TEI capable, so dma_wait_for_completion() sleeps on
+	 * the channel's wait queue; wake it now that the transfer is done
+	 * (mirroring dma_tei() in dma-sh.c).  Without this the first waiter
+	 * sleeps forever in D state.
+	 */
+	wake_up(&chan->wait_queue);
+
 	return IRQ_HANDLED;
 }
 
@@ -40,7 +50,16 @@ static int pvr2_request_dma(struct dma_channel *chan)
 	if (__raw_readl(PVR2_DMA_MODE) != 0)
 		return -EBUSY;
 
-	__raw_writel(0, PVR2_DMA_LMMODE0);
+	/*
+	 * Select 32-bit (linear) texture-memory access for the CH2 DMA
+	 * destination.  With the 64-bit setting (0) the two 4 MB VRAM banks
+	 * are interleaved per 32-bit word, so a linear framebuffer transfer
+	 * lands at half the stride with every other word in the invisible
+	 * bank -- the picture shows up as two squeezed side-by-side copies.
+	 * Verified on hardware: writes through this path are 1:1 with the
+	 * 32-bit area (0xa5000000) only when LMMODE0 = 1.
+	 */
+	__raw_writel(1, PVR2_DMA_LMMODE0);
 
 	return 0;
 }
@@ -79,18 +98,25 @@ static struct dma_info pvr2_dma_info = {
 
 static int __init pvr2_dma_init(void)
 {
+	int ret;
+
+	/* Register first so the channel exists for the IRQ handler's wakeup. */
+	ret = register_dmac(&pvr2_dma_info);
+	if (unlikely(ret != 0))
+		return ret;
+
 	if (request_irq(HW_EVENT_PVR2_DMA, pvr2_dma_interrupt, 0,
-			"pvr2 DMA handler", NULL))
+			"pvr2 DMA handler", &pvr2_dma_info.channels[0]))
 		pr_err("Failed to register pvr2 DMA handler interrupt\n");
 	request_dma(PVR2_CASCADE_CHAN, "pvr2 cascade");
 
-	return register_dmac(&pvr2_dma_info);
+	return 0;
 }
 
 static void __exit pvr2_dma_exit(void)
 {
 	free_dma(PVR2_CASCADE_CHAN);
-	free_irq(HW_EVENT_PVR2_DMA, 0);
+	free_irq(HW_EVENT_PVR2_DMA, &pvr2_dma_info.channels[0]);
 	unregister_dmac(&pvr2_dma_info);
 }
 
