@@ -25,6 +25,7 @@
 #define HW_EVENT_IRQ_BASE  (48 + 16)
 
 /* IRQ 13 */
+#define HW_EVENT_PVR_RENDER (HW_EVENT_IRQ_BASE + 2) /* PVR end of render (TSP) */
 #define HW_EVENT_VSYNC     (HW_EVENT_IRQ_BASE +  5) /* VSync */
 #define HW_EVENT_MAPLE_DMA (HW_EVENT_IRQ_BASE + 12) /* Maple DMA complete */
 #define HW_EVENT_GDROM_DMA (HW_EVENT_IRQ_BASE + 14) /* GD-ROM DMA complete */
