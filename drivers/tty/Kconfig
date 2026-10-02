@@ -380,6 +380,18 @@ config MIPS_EJTAG_FDC_KGDB_CHAN
 	help
 	  FDC channel number to use for KGDB.
 
+config DREAMCAST_MODEM
+	tristate "SEGA Dreamcast modem support"
+	depends on SH_DREAMCAST
+	help
+	  Say Y here to support the modem of the SEGA Dreamcast.  The modem
+	  is a controllerless data pump, so the driver dials and handshakes
+	  itself and offers a Hayes AT command set on /dev/ttyDCM0 for pppd
+	  and terminal programs.  Only outgoing calls are supported.
+
+	  To compile this driver as a module, choose M here: the module
+	  will be called dcmodem.
+
 config NULL_TTY
 	tristate "NULL TTY driver"
 	help

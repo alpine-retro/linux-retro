@@ -104,7 +104,7 @@
  * means our receive interrupt never fires.  (Per Christian Groessler's
  * NetBSD if_mbe_g2 work, as noted in the original 2003 driver.)
  */
-#define HIT_HW_EVENT		(HW_EVENT_IRQ_BASE + 34)
+#define HIT_HW_EVENT		HW_EVENT_G2_8BIT
 
 #define HIT_TX_TIMEOUT		(HZ / 4)
 
@@ -482,11 +482,9 @@ static int lan_adapter_probe(struct platform_device *pdev)
 	if (irq < 0)
 		return irq;
 
-	if (!request_region(io->start, resource_size(io), DRV_NAME)) {
-		dev_err(&pdev->dev, "I/O region 0x%llx busy\n",
-			(unsigned long long)io->start);
-		return -EBUSY;
-	}
+	/* The modem driver claims the same slot if it finds a modem there. */
+	if (!request_region(io->start, resource_size(io), DRV_NAME))
+		return -ENODEV;
 
 	dev = alloc_etherdev(sizeof(struct hit_private));
 	if (!dev) {
