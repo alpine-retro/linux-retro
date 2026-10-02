@@ -169,13 +169,22 @@ int maple_add_packet(struct maple_device *mdev, u32 function, u32 command,
 		((__be32 *)sendbuf)[0] = cpu_to_be32(function);
 	}
 
+	mutex_lock(&maple_wlist_lock);
+
+	/* One packet per device: re-queueing it while it is still on
+	*  maple_sentq would link it into both queues and corrupt them. */
+	if (!list_empty(&mdev->mq->list)) {
+		mutex_unlock(&maple_wlist_lock);
+		kfree(sendbuf);
+		return -EBUSY;
+	}
+
 	mdev->mq->command = command;
 	mdev->mq->length = length;
 	if (length > 1)
 		memcpy(sendbuf + 4, data, (length - 1) * 4);
 	mdev->mq->sendbuf = sendbuf;
 
-	mutex_lock(&maple_wlist_lock);
 	list_add_tail(&mdev->mq->list, &maple_waitq);
 	mutex_unlock(&maple_wlist_lock);
 out:
