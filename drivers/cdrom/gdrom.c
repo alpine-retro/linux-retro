@@ -94,6 +94,7 @@ struct gdromtoc {
 
 static struct gdrom_unit {
 	struct gendisk *disk;
+	struct device *dev;
 	struct cdrom_device_info *cd_info;
 	int status;
 	int pending;
@@ -645,6 +646,8 @@ static blk_status_t gdrom_readdisk_dma(struct request *req)
 	blk_status_t err;
 	struct packet_command *read_command;
 	unsigned long timeout;
+	dma_addr_t dma_addr;
+	size_t dma_len;
 
 	read_command = kzalloc(sizeof(struct packet_command), GFP_KERNEL);
 	if (!read_command)
@@ -654,9 +657,19 @@ static blk_status_t gdrom_readdisk_dma(struct request *req)
 	read_command->cmd[1] = 0x20;
 	block = blk_rq_pos(req)/GD_TO_BLK + GD_SESSION_OFFSET;
 	block_cnt = blk_rq_sectors(req)/GD_TO_BLK;
-	__raw_writel(page_to_phys(bio_page(req->bio)) + bio_offset(req->bio),
-			GDROM_DMA_STARTADDR_REG);
-	__raw_writel(block_cnt * GDROM_HARD_SECTOR, GDROM_DMA_LENGTH_REG);
+	dma_len = block_cnt * GDROM_HARD_SECTOR;
+	/* The G1 DMA engine writes to RAM behind the CPU's back and the SH4
+	 * data cache is not coherent with it. Map the buffer so stale or
+	 * dirty cache lines of the target are invalidated before the
+	 * transfer, else they can be written back over the data just read. */
+	dma_addr = dma_map_page(gd.dev, bio_page(req->bio),
+				bio_offset(req->bio), dma_len, DMA_FROM_DEVICE);
+	if (dma_mapping_error(gd.dev, dma_addr)) {
+		kfree(read_command);
+		return BLK_STS_RESOURCE;
+	}
+	__raw_writel(dma_addr, GDROM_DMA_STARTADDR_REG);
+	__raw_writel(dma_len, GDROM_DMA_LENGTH_REG);
 	__raw_writel(1, GDROM_DMA_DIRECTION_REG);
 	__raw_writel(1, GDROM_DMA_ENABLE_REG);
 	read_command->cmd[2] = (block >> 16) & 0xFF;
@@ -714,6 +727,7 @@ static blk_status_t gdrom_readdisk_dma(struct request *req)
 		goto out_abort;
 	}
 
+	dma_unmap_page(gd.dev, dma_addr, dma_len, DMA_FROM_DEVICE);
 	blk_mq_end_request(req, BLK_STS_OK);
 	kfree(read_command);
 	return BLK_STS_OK;
@@ -722,6 +736,7 @@ out_abort:
 	gd.transfer = 0;
 	gd.pending = 0;
 	gdrom_dma_abort();
+	dma_unmap_page(gd.dev, dma_addr, dma_len, DMA_FROM_DEVICE);
 	blk_mq_end_request(req, err);
 	kfree(read_command);
 	return BLK_STS_OK;
@@ -849,6 +864,7 @@ static int probe_gdrom(struct platform_device *devptr)
 	 * usages of it
 	 */
 	memset(&gd, 0, sizeof(gd));
+	gd.dev = &devptr->dev;
 
 	/* Start the device */
 	if (gdrom_execute_diagnostic() != 1) {
