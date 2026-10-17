@@ -800,7 +800,7 @@ static char *pvr2_get_param_name(const struct pvr2_params *p, int val,
 static int __maybe_unused pvr2fb_common_init(void)
 {
 	struct pvr2fb_par *par = currentpar;
-	unsigned long modememused, rev;
+	unsigned long modememused, rev, i;
 
 	fb_info->screen_base = ioremap(pvr2_fix.smem_start,
 					       pvr2_fix.smem_len);
@@ -817,7 +817,17 @@ static int __maybe_unused pvr2fb_common_init(void)
 		goto out_err;
 	}
 
-	fb_memset_io(fb_info->screen_base, 0, pvr2_fix.smem_len);
+	/*
+	 * The display still scans out whatever the bootloader left set up.
+	 * Blank it with a black border until pvr2_init_display() takes over,
+	 * so the VRAM clear below is not visible.
+	 */
+	fb_writel(0, DISP_BRDRCOLR);
+	fb_writel(fb_readl(DISP_DIWCONF) | BLANK_BIT, DISP_DIWCONF);
+
+	/* VRAM does not take byte writes, so clear it a word at a time */
+	for (i = 0; i < pvr2_fix.smem_len; i += 4)
+		fb_writel(0, fb_info->screen_base + i);
 
 	pvr2_fix.ypanstep	= nopan  ? 0 : 1;
 	pvr2_fix.ywrapstep	= nowrap ? 0 : 1;
@@ -840,10 +850,15 @@ static int __maybe_unused pvr2fb_common_init(void)
 
 	fb_alloc_cmap(&fb_info->cmap, 256, 0);
 
+	/*
+	 * Must write PIXDEPTH to register before anything is displayed, so
+	 * program the mode before fbcon attaches and starts drawing.
+	 */
+	pvr2fb_set_par(fb_info);
+	pvr2_init_display(fb_info);
+
 	if (register_framebuffer(fb_info) < 0)
 		goto out_err;
-	/*Must write PIXDEPTH to register before anything is displayed - so force init */
-	pvr2_init_display(fb_info);
 
 	modememused = get_line_length(fb_info->var.xres_virtual,
 				      fb_info->var.bits_per_pixel);
