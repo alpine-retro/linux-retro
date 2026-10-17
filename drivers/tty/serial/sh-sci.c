@@ -2475,6 +2475,16 @@ static void sci_reset(struct uart_port *port)
 	unsigned int status;
 	struct sci_port *s = to_sci_port(port);
 
+	/*
+	 * With TE=0 the TxD pin is only driven if SPB2IO is set, otherwise
+	 * it floats and the receiver on the other end sees a garbage byte
+	 * on every termios change.  Hold it at mark (idle) level instead.
+	 */
+	if (sci_getreg(port, SCSPTR)->size && s->cfg->regtype != SCIx_RZV2H_SCIF_REGTYPE) {
+		status = sci_serial_in(port, SCSPTR);
+		sci_serial_out(port, SCSPTR, status | SCSPTR_SPB2IO | SCSPTR_SPB2DT);
+	}
+
 	sci_serial_out(port, SCSCR, s->hscif_tot);	/* TE=0, RE=0, CKE1=0 */
 
 	reg = sci_getreg(port, SCFCR);
