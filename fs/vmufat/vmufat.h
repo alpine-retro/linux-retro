@@ -67,16 +67,7 @@ enum vmufat_date {
 };
 
 /* constants for BCD conversion */
-#define SECONDS_PER_DAY			86400
-#define DAYS_PER_YEAR			365
-#define SECONDS_PER_HOUR		3600
-#define HOURS_PER_DAY			24
-#define SIXTY_MINS_OR_SECS		60
-#define FEB28				59
 #define DAYS_PER_WEEK			7
-#define START_OF_EPOCH			70
-#define CENTURY21			30
-#define CENTURY22			130
 
 struct memcard {
 	unsigned int sb_bnum;
