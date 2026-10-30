@@ -581,6 +581,7 @@ static void maple_response_none(struct maple_device *mdev)
 	}
 	/* Some hardware devices generate false detach messages on unit 0 */
 	atomic_set(&mdev->busy, 0);
+	wake_up(&mdev->maple_wait);
 }
 
 /* preprocess hotplugs or scans */
@@ -676,6 +677,14 @@ static void maple_dma_handler(struct work_struct *work)
 			case MAPLE_RESPONSE_DEVINFO:
 				maple_response_devinfo(mdev, recvbuf);
 				atomic_set(&mdev->busy, 0);
+				/*
+				* The periodic DEVINFO poll marks the device
+				* busy too; wake drivers that wait to queue
+				* their own packet, or they sleep until their
+				* timeout and, as the poll repeats every
+				* MAPLE_PNP_INTERVAL, find it busy again.
+				*/
+				wake_up(&mdev->maple_wait);
 				break;
 
 			case MAPLE_RESPONSE_DATATRF:
@@ -698,6 +707,7 @@ static void maple_dma_handler(struct work_struct *work)
 					" 0x%X at (%d, %d)\n", code,
 					mdev->port, mdev->unit);
 				atomic_set(&mdev->busy, 0);
+				wake_up(&mdev->maple_wait);
 				break;
 
 			case MAPLE_RESPONSE_ALLINFO:
@@ -706,6 +716,7 @@ static void maple_dma_handler(struct work_struct *work)
 				" but call is not supported\n", mdev->port,
 				mdev->unit);
 				atomic_set(&mdev->busy, 0);
+				wake_up(&mdev->maple_wait);
 				break;
 
 			case MAPLE_RESPONSE_OK:
