@@ -35,6 +35,9 @@ static void maple_dma_handler(struct work_struct *work);
 static void maple_vblank_handler(struct work_struct *work);
 
 static DECLARE_WORK(maple_dma_process, maple_dma_handler);
+/* DMA end interrupts seen, and their count when the sent queue was built */
+static atomic_t maple_dma_irqs = ATOMIC_INIT(0);
+static int maple_dma_armed;
 static DECLARE_WORK(maple_vblank_process, maple_vblank_handler);
 
 static LIST_HEAD(maple_waitq);
@@ -308,6 +311,7 @@ static void maple_send(void)
 	}
 	mutex_unlock(&maple_wlist_lock);
 	if (maple_packets > 0) {
+		maple_dma_armed = atomic_read(&maple_dma_irqs);
 		for (i = 0; i < (1 << MAPLE_DMA_PAGES); i++)
 			__flush_purge_region(maple_sendbuf + i * PAGE_SIZE,
 					PAGE_SIZE);
@@ -644,6 +648,16 @@ static void maple_dma_handler(struct work_struct *work)
 
 	if (!maple_dma_done())
 		return;
+	/*
+	* An idle DMA engine doesn't mean the sent queue was transferred: it
+	* may still wait for its VBLANK trigger, when this work was queued
+	* again by the interrupt of the previous transfer. Its receive
+	* buffers then still hold the previous responses, so leave it armed
+	* until the next DMA end interrupt.
+	*/
+	if (!list_empty(&maple_sentq) &&
+		atomic_read(&maple_dma_irqs) == maple_dma_armed)
+		return;
 	__raw_writel(0, MAPLE_ENABLE);
 	if (!list_empty(&maple_sentq)) {
 		list_for_each_entry_safe(mq, nmq, &maple_sentq, list) {
@@ -721,6 +735,7 @@ static void maple_dma_handler(struct work_struct *work)
 static irqreturn_t maple_dma_interrupt(int irq, void *dev_id)
 {
 	/* Load everything into the bottom half */
+	atomic_inc(&maple_dma_irqs);
 	schedule_work(&maple_dma_process);
 	return IRQ_HANDLED;
 }
