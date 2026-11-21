@@ -21,7 +21,7 @@
 
 #define MAPLE_MAGIC    0x6155404f
 #define MAPLE_2MBPS    0
-#define MAPLE_TIMEOUT(n) ((n)<<15)
+#define MAPLE_TIMEOUT(n) ((n)<<16)
 
 /* Function codes */
 #define MAPLE_FUNC_CONTROLLER 0x001

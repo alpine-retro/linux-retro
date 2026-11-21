@@ -103,13 +103,16 @@ static void maple_dma_reset(void)
 	__raw_writel(1, MAPLE_TRIGTYPE);
 	/*
 	* Maple system register
-	* bits 31 - 16	timeout in units of 20nsec
+	* bits 31 - 16	timeout in units of 20nsec; use the 50000 (1 ms) of
+	*		KallistiOS: with 0xFFFF the DMA never times out on
+	*		real hardware and the bus hangs once a device does
+	*		not answer (unplugged VMU, port plugged mid-transfer)
 	* bit 12	hard trigger - set 0 to keep responding to VBLANK
 	* bits 9 - 8	set 00 for 2 Mbps, 01 for 1 Mbps
 	* bits 3 - 0	delay (in 1.3ms) between VBLANK and start of DMA
 	* max delay is 11
 	*/
-	__raw_writel(MAPLE_2MBPS | MAPLE_TIMEOUT(0xFFFF), MAPLE_SPEED);
+	__raw_writel(MAPLE_2MBPS | MAPLE_TIMEOUT(50000), MAPLE_SPEED);
 	__raw_writel(virt_to_phys(maple_sendbuf), MAPLE_DMAADDR);
 	__raw_writel(1, MAPLE_ENABLE);
 }
