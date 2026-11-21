@@ -331,6 +331,22 @@ config CDROM_PKTCDVD_WCACHE
 	  this option is dangerous unless the CD-RW media is known good, as we
 	  don't do deferred write error handling yet.
 
+config BLK_DEV_DC_VRAM
+	tristate "Dreamcast PowerVR2 VRAM block device"
+	depends on SH_DREAMCAST && 29BIT
+	help
+	  Expose the PowerVR2 video RAM that the console framebuffer does
+	  not use as a block device (/dev/vramblk0), mainly to swap to it.
+	  By default the device covers the 6 MiB above the first 2 MiB of
+	  VRAM; the window is set with the vramblk.offset and vramblk.size
+	  parameters.
+
+	  Nothing else may use that part of VRAM while the device is in
+	  use, e.g. 3D applications or a framebuffer mode larger than 2 MiB.
+
+	  To compile this driver as a module, choose M here: the
+	  module will be called vramblk.
+
 config ATA_OVER_ETH
 	tristate "ATA over Ethernet support"
 	depends on NET && !X86_TOWNS
