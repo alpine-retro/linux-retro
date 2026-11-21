@@ -972,10 +972,13 @@ static int vmufat_getattr(struct mnt_idmap *idmap, const struct path *path,
 
 const struct address_space_operations
 		vmufat_address_space_operations = {
+	.dirty_folio =	block_dirty_folio,
+	.invalidate_folio = block_invalidate_folio,
 	.read_folio =	vmufat_read_folio,
 	.writepages =	vmufat_writepages,
 	.write_begin =	vmufat_write_begin,
 	.write_end =	generic_write_end,
+	.migrate_folio = buffer_migrate_folio,
 };
 
 const struct inode_operations vmufat_inode_operations = {
