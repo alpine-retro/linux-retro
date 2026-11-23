@@ -102,6 +102,9 @@
 /* Wait for carrier timeout default in seconds */
 static unsigned int carrier_timeout = 120;
 
+/* Did any device report a carrier before carrier_timeout ran out? */
+static bool ic_have_carrier __initdata;
+
 /*
  * Public IP configuration
  */
@@ -273,6 +276,7 @@ static int __init ic_open_devs(void)
 		goto have_carrier;
 
 	/* wait for a carrier on at least one device */
+	ic_have_carrier = false;
 	start = jiffies;
 	next_msg = start + msecs_to_jiffies(20000);
 	while (time_before(jiffies, start +
@@ -283,6 +287,7 @@ static int __init ic_open_devs(void)
 		for_each_netdev(&init_net, dev)
 			if (ic_is_init_dev(dev) && netif_carrier_ok(dev)) {
 				rtnl_unlock();
+				ic_have_carrier = true;
 				goto have_carrier;
 			}
 		rtnl_unlock();
@@ -1475,6 +1480,21 @@ static int __init wait_for_devices(void)
  *	IP Autoconfig dispatcher.
  */
 
+#ifdef IPCONFIG_DYNAMIC
+static bool __init ic_root_on_net(void)
+{
+#ifdef CONFIG_ROOT_NFS
+	if (ROOT_DEV == Root_NFS)
+		return true;
+#endif
+#ifdef CONFIG_CIFS_ROOT
+	if (ROOT_DEV == Root_CIFS)
+		return true;
+#endif
+	return false;
+}
+#endif
+
 static int __init ip_auto_config(void)
 {
 	__be32 addr;
@@ -1534,6 +1554,17 @@ static int __init ip_auto_config(void)
 #endif
 	    ic_first_dev->next) {
 #ifdef IPCONFIG_DYNAMIC
+		/*
+		 * Without a carrier no DHCP/BOOTP/RARP answer can arrive,
+		 * so don't spend minutes on retries and reopens. A
+		 * network root still has to wait for the link.
+		 */
+		if (!ic_have_carrier && carrier_timeout && !ic_root_on_net()) {
+			pr_info("IP-Config: No carrier, skipping autoconfiguration\n");
+			ic_close_devs();
+			return -1;
+		}
+
 		if (ic_dynamic() < 0) {
 			ic_close_devs();
 
