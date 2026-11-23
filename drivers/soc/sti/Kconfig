@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: GPL-2.0-only
+
+config STI7105_SYSCONF
+	bool "STi7105 system configuration registers"
+	depends on CPU_SUBTYPE_ST40 || COMPILE_TEST
+	default y if CPU_SUBTYPE_ST40
+	help
+	  SYS_CFG and SYS_STA of the STi7105. The PIO alternate-function
+	  bits and the USB power requests live in this block.
