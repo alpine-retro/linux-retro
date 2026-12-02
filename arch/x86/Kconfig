@@ -679,6 +679,7 @@ config X86_TOWNS
 	bool "FM-TOWNS"
 	depends on X86_32
 	depends on X86_EXTENDED_PLATFORM
+	depends on !X86_PC9800
 	help
 	  Choose this option if your computer is one of the FM-TOWNS series,
 	  and browse the material available in Documentation/TOWNS.
