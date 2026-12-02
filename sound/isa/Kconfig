@@ -171,6 +171,18 @@ config SND_CS4236
 	  To compile this driver as a module, choose M here: the module
 	  will be called snd-cs4236.
 
+config SND_PC98_WSS
+	tristate "NEC PC-9800 built-in WSS (Mate-X PCM)"
+	depends on X86_PC9800
+	select SND_WSS_LIB
+	help
+	  Say Y to include support for the Windows Sound System compatible
+	  PCM sound chip (Mate-X PCM, CS4231A) built into later PC-9800
+	  series machines.
+
+	  To compile this driver as a module, choose M here: the module
+	  will be called snd-pc98-wss.
+
 config SND_ES1688
 	tristate "Generic ESS ES688/ES1688 and ES968 PnP driver"
 	select SND_OPL3_LIB
