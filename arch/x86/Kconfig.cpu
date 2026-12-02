@@ -51,7 +51,7 @@ choice
 
 config M386
 	bool "386"
-	depends on X86_32 && !UML
+	depends on X86_32 && !UML && !SMP
 	help
 	  This is the processor type of your CPU. This information is used for
 	  optimizing purposes. In order to compile a kernel that can run on
@@ -66,7 +66,9 @@ config M386
 	  - "386" for the AMD/Cyrix/Intel 386DX/DXL/SL/SLC/SX, Cyrix/TI
 	  486DLC/DLC2, UMC 486SX-S and the NexGen Nx586.  Only "386" kernels
 	  will run on a 386 class machine.  This experimental target is also
-	  used by the PC-98 port.
+	  used by the PC-98 port, which supports only uniprocessor systems
+	  and disables facilities that require instructions introduced with
+	  the 80486 or later.
 
 	  If you don't know what to do, choose "386".
 
@@ -83,37 +85,6 @@ config M486
 	help
 	  Select this for an 486-class CPU such as AMD/Cyrix/IBM/Intel
 	  486DX/DX2/DX4 and UMC U5D.
-
-config M386
-	bool "386 (experimental, UP only)"
-	depends on X86_32 && !UML && !SMP
-	help
-	  Select this for an Intel 80386-class processor.  The initial Linux
-	  7.1 port supports only uniprocessor PC-98 systems and deliberately
-	  disables facilities which require instructions introduced with the
-	  80486 or later.
-
-config M486SX
-	bool "486SX"
-	depends on X86_32
-	help
-	  Select this for an 486-class CPU without an FPU such as
-	  AMD/Cyrix/IBM/Intel SL/SLC/SLC2/SLC3/SX/SX2 and UMC U5S.
-
-config M486
-	bool "486DX"
-	depends on X86_32
-	help
-	  Select this for an 486-class CPU such as AMD/Cyrix/IBM/Intel
-	  486DX/DX2/DX4 and UMC U5D.
-
-config M586
-	bool "586/K5/5x86/6x86/6x86MX"
-	depends on X86_32
-	help
-	  Select this for an 586 or 686 series processor such as the AMD K5,
-	  the Cyrix 5x86, 6x86 and 6x86MX.  This choice does not
-	  assume the RDTSC (Read Time Stamp Counter) instruction.
 
 config M586
 	bool "586/K5/5x86/6x86/6x86MX"
@@ -261,14 +232,6 @@ config MWINCHIP3D
 	  and alignment requirements.  Also enable out of order memory
 	  stores for this CPU, which can increase performance of some
 	  operations.
-
-config MELAN
-	bool "AMD Elan"
-	depends on X86_32
-	help
-	  Select this for an AMD Elan processor.
-
-	  Do not use this option for K6/Athlon/Opteron processors!
 
 config MELAN
 	bool "AMD Elan"
