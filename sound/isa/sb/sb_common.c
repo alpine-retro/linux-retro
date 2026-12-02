@@ -176,6 +176,7 @@ int snd_sbdsp_create(struct snd_card *card,
 		     int dma8,
 		     int dma16,
 		     unsigned short hardware,
+		     unsigned int reg_shift,
 		     struct snd_sb **r_chip)
 {
 	struct snd_sb *chip;
@@ -195,6 +196,7 @@ int snd_sbdsp_create(struct snd_card *card,
 	chip->dma8 = -1;
 	chip->dma16 = -1;
 	chip->port = port;
+	chip->reg_shift = reg_shift;
 	
 	if (devm_request_irq(card->dev, irq, irq_handler,
 			     (hardware == SB_HW_ALS4000 ||
@@ -209,12 +211,15 @@ int snd_sbdsp_create(struct snd_card *card,
 
 	if (hardware == SB_HW_ALS4000)
 		goto __skip_allocation;
-	
-	chip->res_port = devm_request_region(card->dev, port, 16,
-					     "SoundBlaster");
-	if (!chip->res_port) {
-		dev_err(card->dev, "sb: can't grab port 0x%lx\n", port);
-		return -EBUSY;
+
+	if (!reg_shift) {
+		/* standard 16-byte register window */
+		chip->res_port = devm_request_region(card->dev, port, 16,
+						     "SoundBlaster");
+		if (!chip->res_port) {
+			dev_err(card->dev, "sb: can't grab port 0x%lx\n", port);
+			return -EBUSY;
+		}
 	}
 
 #ifdef CONFIG_ISA

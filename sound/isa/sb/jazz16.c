@@ -271,6 +271,7 @@ static int snd_jazz16_probe(struct device *devptr, unsigned int dev)
 			       jazz16_interrupt,
 			       dma8[dev], dma16[dev],
 			       SB_HW_JAZZ16,
+			       0,
 			       &chip);
 	if (err < 0)
 		return err;

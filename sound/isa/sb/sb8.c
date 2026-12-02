@@ -94,7 +94,7 @@ static int snd_sb8_probe(struct device *pdev, unsigned int dev)
 	if (port[dev] != SNDRV_AUTO_PORT) {
 		err = snd_sbdsp_create(card, port[dev], irq[dev],
 				       snd_sb8_interrupt, dma8[dev],
-				       -1, SB_HW_AUTO, &chip);
+				       -1, SB_HW_AUTO, 0, &chip);
 		if (err < 0)
 			return err;
 	} else {
@@ -110,6 +110,7 @@ static int snd_sb8_probe(struct device *pdev, unsigned int dev)
 					       dma8[dev],
 					       -1,
 					       SB_HW_AUTO,
+					       0,
 					       &chip);
 			if (err >= 0) {
 				port[dev] = possible_ports[i];

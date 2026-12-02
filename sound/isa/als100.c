@@ -186,6 +186,7 @@ static int snd_card_als100_probe(int dev,
 				  snd_sb16dsp_interrupt,
 				  dma8[dev], dma16[dev],
 				  pid->driver_data,
+				  0,
 				  &chip);
 	if (error < 0)
 		return error;

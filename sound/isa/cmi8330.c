@@ -542,7 +542,7 @@ static int snd_cmi8330_probe(struct snd_card *card, int dev)
 			       snd_sb16dsp_interrupt,
 			       sbdma8[dev],
 			       sbdma16[dev],
-			       SB_HW_AUTO, &acard->sb);
+			       SB_HW_AUTO, 0, &acard->sb);
 	if (err < 0) {
 		dev_err(card->dev, "SB16 device busy??\n");
 		return err;

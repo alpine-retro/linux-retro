@@ -183,6 +183,19 @@ config SND_PC98_WSS
 	  To compile this driver as a module, choose M here: the module
 	  will be called snd-pc98-wss.
 
+config SND_SB16_PC98
+	tristate "Sound Blaster 16 (PC-9800)"
+	depends on X86_PC9800
+	select SND_SB16_DSP
+	select SND_OPL3_LIB
+	help
+	  Say Y to include support for the Sound Blaster 16 compatible
+	  sound cards of the NEC PC-9800 series (PC-9801-118 and
+	  compatibles).
+
+	  To compile this driver as a module, choose M here: the module
+	  will be called snd-sb16-pc98.
+
 config SND_ES1688
 	tristate "Generic ESS ES688/ES1688 and ES968 PnP driver"
 	select SND_OPL3_LIB

@@ -49,6 +49,7 @@ enum sb_hw_type {
 
 struct snd_sb {
 	unsigned long port;		/* base port of DSP chip */
+	unsigned int reg_shift;		/* shift of the register offsets */
 	struct resource *res_port;
 	unsigned long mpu_port;		/* MPU port for SB DSP 4.0+ */
 	int irq;			/* IRQ number of DSP chip */
@@ -102,7 +103,7 @@ struct snd_sb {
 
 /* I/O ports */
 
-#define SBP(chip, x)		((chip)->port + s_b_SB_##x)
+#define SBP(chip, x)		((chip)->port + ((s_b_SB_##x) << (chip)->reg_shift))
 #define SBP1(port, x)		((port) + s_b_SB_##x)
 
 #define s_b_SB_RESET		0x6
@@ -282,6 +283,7 @@ int snd_sbdsp_create(struct snd_card *card,
 		     irq_handler_t irq_handler,
 		     int dma8, int dma16,
 		     unsigned short hardware,
+		     unsigned int reg_shift,
 		     struct snd_sb **r_chip);
 /* sb_mixer.c */
 void snd_sbmixer_write(struct snd_sb *chip, unsigned char reg, unsigned char data);

@@ -40,7 +40,7 @@ static void snd_opl2_command(struct snd_opl3 * opl3, unsigned short cmd, unsigne
 	outb((unsigned char) cmd, port);
 	udelay(10);
 
-	outb((unsigned char) val, port + 1);
+	outb((unsigned char) val, port + (1 << opl3->reg_shift));
 	udelay(30);
 
 	spin_unlock_irqrestore(&opl3->reg_lock, flags);
@@ -64,7 +64,7 @@ static void snd_opl3_command(struct snd_opl3 * opl3, unsigned short cmd, unsigne
 	inb(opl3->l_port);
 	inb(opl3->l_port);
 
-	outb((unsigned char) val, port + 1);
+	outb((unsigned char) val, port + (1 << opl3->reg_shift));
 	inb(opl3->l_port);
 	inb(opl3->l_port);
 
@@ -393,6 +393,20 @@ int snd_opl3_create(struct snd_card *card,
 		    int integrated,
 		    struct snd_opl3 ** ropl3)
 {
+	return snd_opl3_create_shifted(card, l_port, r_port, hardware,
+				       integrated, 0, ropl3);
+}
+
+EXPORT_SYMBOL(snd_opl3_create);
+
+int snd_opl3_create_shifted(struct snd_card *card,
+			    unsigned long l_port,
+			    unsigned long r_port,
+			    unsigned short hardware,
+			    int integrated,
+			    unsigned int reg_shift,
+			    struct snd_opl3 ** ropl3)
+{
 	struct snd_opl3 *opl3;
 	int err;
 
@@ -400,6 +414,7 @@ int snd_opl3_create(struct snd_card *card,
 	err = snd_opl3_new(card, hardware, &opl3);
 	if (err < 0)
 		return err;
+	opl3->reg_shift = reg_shift;
 	if (! integrated) {
 		opl3->res_l_port = request_region(l_port, 2, "OPL2/3 (left)");
 		if (!opl3->res_l_port) {
@@ -449,7 +464,7 @@ int snd_opl3_create(struct snd_card *card,
 	return 0;
 }
 
-EXPORT_SYMBOL(snd_opl3_create);
+EXPORT_SYMBOL(snd_opl3_create_shifted);
 
 int snd_opl3_timer_new(struct snd_opl3 * opl3, int timer1_dev, int timer2_dev)
 {

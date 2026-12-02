@@ -317,7 +317,7 @@ static int snd_sb16_probe(struct snd_card *card, int dev)
 	xdma16 = dma16[dev];
 
 	err = snd_sbdsp_create(card, port[dev], xirq, snd_sb16dsp_interrupt,
-			       xdma8, xdma16, SB_HW_AUTO, &chip);
+			       xdma8, xdma16, SB_HW_AUTO, 0, &chip);
 	if (err < 0)
 		return err;
 

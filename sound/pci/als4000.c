@@ -867,6 +867,7 @@ static int __snd_card_als4000_probe(struct pci_dev *pci,
 			       -1,
 			       -1,
 			       SB_HW_ALS4000,
+			       0,
 			       &chip);
 	if (err < 0)
 		return err;

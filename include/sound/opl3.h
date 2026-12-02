@@ -283,6 +283,7 @@ struct snd_opl3_voice {
 struct snd_opl3 {
 	unsigned long l_port;
 	unsigned long r_port;
+	unsigned int reg_shift;		/* data port at (1 << reg_shift) */
 	struct resource *res_l_port;
 	struct resource *res_r_port;
 	unsigned short hardware;
@@ -344,6 +345,12 @@ int snd_opl3_create(struct snd_card *card,
 		    unsigned short hardware,
 		    int integrated,
 		    struct snd_opl3 ** opl3);
+int snd_opl3_create_shifted(struct snd_card *card,
+			    unsigned long l_port, unsigned long r_port,
+			    unsigned short hardware,
+			    int integrated,
+			    unsigned int reg_shift,
+			    struct snd_opl3 ** opl3);
 int snd_opl3_timer_new(struct snd_opl3 * opl3, int timer1_dev, int timer2_dev);
 int snd_opl3_hwdep_new(struct snd_opl3 * opl3, int device, int seq_device,
 		       struct snd_hwdep ** rhwdep);

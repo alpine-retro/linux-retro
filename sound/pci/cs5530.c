@@ -162,7 +162,7 @@ static int snd_cs5530_create(struct snd_card *card,
 	dev_info(card->dev, "IRQ: %d DMA8: %d DMA16: %d\n", irq, dma8, dma16);
 
 	err = snd_sbdsp_create(card, sb_base, irq, snd_sb16dsp_interrupt, dma8,
-						dma16, SB_HW_CS5530, &chip->sb);
+						dma16, SB_HW_CS5530, 0, &chip->sb);
 	if (err < 0) {
 		dev_err(card->dev, "Could not create SoundBlaster\n");
 		return err;
