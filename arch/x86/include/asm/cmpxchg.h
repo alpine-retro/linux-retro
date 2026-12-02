@@ -178,14 +178,31 @@ static __always_inline unsigned long cmpxchg_386(volatile void *ptr,
 	__ret;								\
 })
 
+/*
+ * Do not funnel the native path through __cmpxchg_386(): the temporary it
+ * introduces for the expected value can be miscompiled (the asm input is
+ * read from an uninitialised slot while the success test uses the real
+ * value, turning a failed exchange into a silent success).  Use the
+ * regular x86 try-cmpxchg implementation for 486+, which binds the
+ * expected value to %eax directly, and only fall back to the C helper on
+ * a real 386.
+ */
 #define __try_cmpxchg_386(ptr, pold, new, size)				\
 ({									\
-	__typeof__(*(ptr)) __old = *(pold);				\
-	__typeof__(*(ptr)) __prev = __cmpxchg_386((ptr), __old,	\
-						(new), size);		\
-	bool __success = (__prev == __old);				\
-	if (unlikely(!__success))					\
-		*(pold) = __prev;					\
+	bool __success;							\
+	if (likely(boot_cpu_data.x86 > 3))				\
+		__success = __raw_try_cmpxchg((ptr), (pold), (new),	\
+					      (size), LOCK_PREFIX);	\
+	else {								\
+		__typeof__(*(ptr)) __old = *(pold);			\
+		__typeof__(*(ptr)) __prev =				\
+			(__typeof__(*(ptr)))cmpxchg_386((ptr),		\
+				(unsigned long)__old,			\
+				(unsigned long)(new), size);		\
+		__success = (__prev == __old);				\
+		if (unlikely(!__success))				\
+			*(pold) = __prev;				\
+	}								\
 	likely(__success);						\
 })
 #endif /* CONFIG_X86_32 && !CONFIG_X86_CMPXCHG */
