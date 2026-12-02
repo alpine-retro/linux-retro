@@ -410,7 +410,7 @@ static int pc980155_bus_reset(struct scsi_cmnd *cmd)
 }
 
 static int pc980155_bios_param(struct scsi_device *sdev,
-			       struct gendisk *disk, sector_t capacity,
+			       struct block_device *bdev, sector_t capacity,
 			       int geometry[])
 {
 	unsigned int heads;
