@@ -18,8 +18,11 @@
 #define IO_DELAY_TYPE_UDELAY	2
 #define IO_DELAY_TYPE_NONE	3
 #define IO_DELAY_TYPE_TOWNS	4
+#define IO_DELAY_TYPE_PC9800	5
 
-#if defined(CONFIG_IO_DELAY_0X80)
+#if defined(CONFIG_IO_DELAY_PC9800)
+#define DEFAULT_IO_DELAY_TYPE	IO_DELAY_TYPE_PC9800
+#elif defined(CONFIG_IO_DELAY_0X80)
 #define DEFAULT_IO_DELAY_TYPE	IO_DELAY_TYPE_0X80
 #elif defined(CONFIG_IO_DELAY_0XED)
 #define DEFAULT_IO_DELAY_TYPE	IO_DELAY_TYPE_0XED
@@ -47,6 +50,9 @@ void native_io_delay(void)
 		break;
 	case IO_DELAY_TYPE_0XED:
 		asm volatile ("outb %al, $0xed");
+		break;
+	case IO_DELAY_TYPE_PC9800:
+		asm volatile ("outb %al, $0x5f");
 		break;
 #ifdef CONFIG_X86_TOWNS
 	case IO_DELAY_TYPE_TOWNS:
@@ -146,6 +152,8 @@ static int __init io_delay_param(char *s)
 		io_delay_type = IO_DELAY_TYPE_0X80;
 	else if (!strcmp(s, "0xed"))
 		io_delay_type = IO_DELAY_TYPE_0XED;
+	else if (!strcmp(s, "0x5f"))
+		io_delay_type = IO_DELAY_TYPE_PC9800;
 #ifdef CONFIG_X86_TOWNS
 	else if (!strcmp(s, "towns"))
 		io_delay_type = IO_DELAY_TYPE_TOWNS;

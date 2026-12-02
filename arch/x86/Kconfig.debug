@@ -122,19 +122,30 @@ config X86_DECODER_SELFTEST
 
 choice
 	prompt "IO delay type"
-	default IO_DELAY_0X80 if !X86_TOWNS
+	default IO_DELAY_PC9800 if X86_PC9800
+	default IO_DELAY_0X80 if !X86_TOWNS && !X86_PC9800
 	default IO_DELAY_TOWNS if X86_TOWNS
+
+config IO_DELAY_PC9800
+	bool "PC-9800 port 0x5f based port-IO delay"
+	depends on X86_PC9800
+	help
+	  PC-9800 machines do not implement the PC/AT port 0x80 I/O delay.
+	  Instead, the hardware documentation recommends writing to port
+	  0x5f as the I/O wait port.  Selecting this option makes inb_p()
+	  and outb_p() use that port, avoiding writes to an unrelated
+	  register on PC-9800 systems.
 
 config IO_DELAY_0X80
 	bool "port 0x80 based port-IO delay [recommended]"
-	depends on !X86_TOWNS
+	depends on !X86_TOWNS && !X86_PC9800
 	help
 	  This is the traditional Linux IO delay used for in/out_p.
 	  It is the most tested hence safest selection here.
 
 config IO_DELAY_0XED
 	bool "port 0xed based port-IO delay"
-	depends on !X86_TOWNS
+	depends on !X86_TOWNS && !X86_PC9800
 	help
 	  Use port 0xed as the IO delay. This frees up port 0x80 which is
 	  often used as a hardware-debug port.
