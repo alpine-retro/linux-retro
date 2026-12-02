@@ -47,6 +47,9 @@ ifeq ($(CONFIG_X86_32),y)
         lib-y += checksum_32.o
         lib-y += strstr_32.o
         lib-y += string_32.o
+ifneq ($(CONFIG_X86_CMPXCHG),y)
+        lib-y += cmpxchg.o
+endif
         lib-y += memmove_32.o
         lib-y += cmpxchg8b_emu.o
 ifneq ($(CONFIG_X86_CMPXCHG64),y)

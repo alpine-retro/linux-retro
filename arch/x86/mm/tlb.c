@@ -1188,6 +1188,12 @@ STATIC_NOPV void native_flush_tlb_one_user(unsigned long addr)
 	u32 loaded_mm_asid;
 	bool cpu_pcide;
 
+	/* 80386 has no invlpg: fall back to a full TLB flush. */
+	if (!cpu_has_invlpg) {
+		native_flush_tlb_local();
+		return;
+	}
+
 	/* Flush 'addr' from the kernel PCID: */
 	invlpg(addr);
 

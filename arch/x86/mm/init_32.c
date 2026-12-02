@@ -706,12 +706,16 @@ static void __init test_wp_bit(void)
 
 	if (copy_to_kernel_nofault((char *)fix_to_virt(FIX_WP_TEST), &z, 1)) {
 		clear_fixmap(FIX_WP_TEST);
+		boot_cpu_data.wp_works_ok = 1;
 		printk(KERN_CONT "Ok.\n");
 		return;
 	}
 
+	boot_cpu_data.wp_works_ok = 0;
 	printk(KERN_CONT "No.\n");
-	panic("Linux doesn't support CPUs with broken WP.");
+	/* A 386 kernel carries a software fallback for broken WP. */
+	if (!IS_ENABLED(CONFIG_M386))
+		panic("Linux doesn't support CPUs with broken WP.");
 }
 
 void __init mem_init(void)

@@ -8,6 +8,9 @@
  */
 #include <linux/export.h>
 #include <linux/uaccess.h>
+#include <linux/mm.h>
+#include <linux/highmem.h>
+#include <linux/sched.h>
 #include <asm/asm.h>
 
 #ifdef CONFIG_X86_INTEL_USERCOPY
@@ -312,6 +315,43 @@ do {									\
 
 unsigned long __copy_user_ll(void *to, const void *from, unsigned long n)
 {
+#ifdef CONFIG_M386
+	if (unlikely(!boot_cpu_data.wp_works_ok) &&
+			((unsigned long)to) < TASK_SIZE) {
+		/*
+		 * The CPU does not honor the WP bit in supervisor mode.
+		 * Copy through the page tables instead of writing to the
+		 * read-only mapping directly.
+		 */
+		if (in_atomic())
+			return n;
+
+		while (n) {
+			unsigned long offset = ((unsigned long)to) % PAGE_SIZE;
+			unsigned long len = PAGE_SIZE - offset;
+			struct page *pg;
+			void *maddr;
+
+			if (len > n)
+				len = n;
+
+			if (get_user_pages((unsigned long)to, 1, FOLL_WRITE,
+					   &pg) != 1)
+				break;
+
+			maddr = kmap_atomic(pg);
+			memcpy(maddr + offset, from, len);
+			kunmap_atomic(maddr);
+			set_page_dirty_lock(pg);
+			put_page(pg);
+
+			from += len;
+			to += len;
+			n -= len;
+		}
+		return n;
+	}
+#endif
 	__uaccess_begin_nospec();
 	if (movsl_is_ok(to, from, n))
 		__copy_user(to, from, n);

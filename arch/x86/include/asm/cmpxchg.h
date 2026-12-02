@@ -139,12 +139,73 @@ extern void __add_wrong_size(void)
 #define __cmpxchg_local(ptr, old, new, size)				\
 	__raw_cmpxchg((ptr), (old), (new), (size), "")
 
+#if defined(CONFIG_X86_32) && !defined(CONFIG_X86_CMPXCHG)
+/*
+ * Building a kernel capable of running on 80386.  It may be necessary
+ * to simulate cmpxchg on the 80386 CPU, so dispatch at runtime between
+ * the native instruction (486+) and the software fallback.
+ */
+#include <asm/processor.h>
+
+extern unsigned long cmpxchg_386_u8(volatile void *, u8, u8);
+extern unsigned long cmpxchg_386_u16(volatile void *, u16, u16);
+extern unsigned long cmpxchg_386_u32(volatile void *, u32, u32);
+
+static __always_inline unsigned long cmpxchg_386(volatile void *ptr,
+					unsigned long old, unsigned long new, int size)
+{
+	switch (size) {
+	case 1:
+		return cmpxchg_386_u8(ptr, old, new);
+	case 2:
+		return cmpxchg_386_u16(ptr, old, new);
+	case 4:
+		return cmpxchg_386_u32(ptr, old, new);
+	}
+	return old;
+}
+
+#define __cmpxchg_386(ptr, old, new, size)				\
+({									\
+	__typeof__(*(ptr)) __ret;					\
+	if (likely(boot_cpu_data.x86 > 3))				\
+		__ret = (__typeof__(*(ptr)))__cmpxchg((ptr),		\
+			(old), (new), size);				\
+	else								\
+		__ret = (__typeof__(*(ptr)))cmpxchg_386((ptr),		\
+			(unsigned long)(old), (unsigned long)(new),	\
+			size);							\
+	__ret;								\
+})
+
+#define __try_cmpxchg_386(ptr, pold, new, size)				\
+({									\
+	__typeof__(*(ptr)) __old = *(pold);				\
+	__typeof__(*(ptr)) __prev = __cmpxchg_386((ptr), __old,	\
+						(new), size);		\
+	bool __success = (__prev == __old);				\
+	if (unlikely(!__success))					\
+		*(pold) = __prev;					\
+	likely(__success);						\
+})
+#endif /* CONFIG_X86_32 && !CONFIG_X86_CMPXCHG */
+
 #ifdef CONFIG_X86_32
 # include <asm/cmpxchg_32.h>
 #else
 # include <asm/cmpxchg_64.h>
 #endif
 
+#if defined(CONFIG_X86_32) && !defined(CONFIG_X86_CMPXCHG)
+#define arch_cmpxchg(ptr, old, new)				\
+	__cmpxchg_386(ptr, old, new, sizeof(*(ptr)))
+
+#define arch_sync_cmpxchg(ptr, old, new)				\
+	__cmpxchg_386(ptr, old, new, sizeof(*(ptr)))
+
+#define arch_cmpxchg_local(ptr, old, new)				\
+	__cmpxchg_386(ptr, old, new, sizeof(*(ptr)))
+#else
 #define arch_cmpxchg(ptr, old, new)					\
 	__cmpxchg(ptr, old, new, sizeof(*(ptr)))
 
@@ -153,6 +214,7 @@ extern void __add_wrong_size(void)
 
 #define arch_cmpxchg_local(ptr, old, new)				\
 	__cmpxchg_local(ptr, old, new, sizeof(*(ptr)))
+#endif
 
 
 #define __raw_try_cmpxchg(_ptr, _pold, _new, size, lock)		\
@@ -227,6 +289,16 @@ extern void __add_wrong_size(void)
 #define __try_cmpxchg_local(ptr, pold, new, size)			\
 	__raw_try_cmpxchg((ptr), (pold), (new), (size), "")
 
+#if defined(CONFIG_X86_32) && !defined(CONFIG_X86_CMPXCHG)
+#define arch_try_cmpxchg(ptr, pold, new)				\
+	__try_cmpxchg_386((ptr), (pold), (new), sizeof(*(ptr)))
+
+#define arch_sync_try_cmpxchg(ptr, pold, new)				\
+	__try_cmpxchg_386((ptr), (pold), (new), sizeof(*(ptr)))
+
+#define arch_try_cmpxchg_local(ptr, pold, new)				\
+	__try_cmpxchg_386((ptr), (pold), (new), sizeof(*(ptr)))
+#else
 #define arch_try_cmpxchg(ptr, pold, new) 				\
 	__try_cmpxchg((ptr), (pold), (new), sizeof(*(ptr)))
 
@@ -235,6 +307,7 @@ extern void __add_wrong_size(void)
 
 #define arch_try_cmpxchg_local(ptr, pold, new)				\
 	__try_cmpxchg_local((ptr), (pold), (new), sizeof(*(ptr)))
+#endif
 
 /*
  * xadd() adds "inc" to "*ptr" and atomically returns the previous
