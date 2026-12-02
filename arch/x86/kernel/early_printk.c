@@ -19,6 +19,8 @@
 #include <linux/usb/ehci_def.h>
 #include <linux/usb/xhci-dbgp.h>
 #include <asm/pci_x86.h>
+#include <asm/pc9800_8251.h>
+#include <linux/timex.h>
 
 /* Simple VGA output */
 #define VGABASE		(__ISA_IO_base + 0xb8000)
@@ -145,6 +147,22 @@ static void early_pc9800_write(struct console *con, const char *str,
 static struct console early_pc9800_console = {
 	.name = "earlypc98",
 	.write = early_pc9800_write,
+	.flags = CON_PRINTBUFFER,
+	.index = -1,
+};
+
+static void early_pc98serial_write(struct console *con, const char *str,
+				   unsigned int count)
+{
+	while (count--) {
+		if (!pc9800_8251_putc_raw(*str++))
+			break;
+	}
+}
+
+static struct console early_pc98serial_console = {
+	.name = "earlypc98ser",
+	.write = early_pc98serial_write,
 	.flags = CON_PRINTBUFFER,
 	.index = -1,
 };
@@ -433,6 +451,12 @@ static int __init setup_early_printk(char *buf)
 			current_xpos = 0;
 			current_ypos = 0;
 			early_console_register(&early_pc9800_console, keep);
+		}
+		if (!strncmp(buf, "pc98serial", 10)) {
+			pc9800_8251_init_raw(pc9800_pit_tick_rate, 9600);
+			early_console_register(&early_pc98serial_console, keep);
+			buf += 10;
+			continue;
 		}
 #endif
 		if (!strncmp(buf, "serial", 6)) {

@@ -29,6 +29,7 @@
 #include <linux/tty_flip.h>
 
 #include <asm/pc9800.h>
+#include <asm/pc9800_8251.h>
 
 #define PC98_SERIAL_NAME	"ttyPC"
 #define PC98_SERIAL_PORTS	1
@@ -91,20 +92,13 @@ static inline struct pc9800_8251_port *to_pc9800_port(struct uart_port *port)
 
 static void pc9800_8251_command(struct uart_port *port, u8 command)
 {
-	int i;
-
-	outb(command, PC98_STATUS_COMMAND);
-	for (i = 0; i < 4; i++)
-		outb(0, PC98_IO_DELAY);
+	pc9800_8251_write_command(command);
 }
 
 static void pc9800_8251_set_mode(struct uart_port *port, u8 mode)
 {
-	pc9800_8251_command(port, 0);
-	pc9800_8251_command(port, 0);
-	pc9800_8251_command(port, 0);
-	pc9800_8251_command(port, PC98_COMMAND_RESET);
-	pc9800_8251_command(port, mode);
+	pc9800_8251_reset();
+	pc9800_8251_write_mode(mode);
 }
 
 static void pc9800_8251_stop_tx(struct uart_port *port)
