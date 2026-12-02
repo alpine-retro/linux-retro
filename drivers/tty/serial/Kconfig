@@ -14,6 +14,17 @@ config SERIAL_EARLYCON
 	  the console before standard serial driver is probed. The console is
 	  enabled when early_param is processed.
 
+config SERIAL_TOWNS
+	tristate "FM-TOWNS serial support"
+	depends on X86_TOWNS
+	select SERIAL_CORE
+	select SERIAL_CORE_CONSOLE
+	default y
+	help
+	  Select this to enable the built-in UART of the Fujitsu FM-TOWNS.
+	  Its register map differs from the PC/AT 8250, so it is handled by
+	  a dedicated driver rather than the generic 8250 driver.
+
 source "drivers/tty/serial/8250/Kconfig"
 
 comment "Non-8250 serial port support"
