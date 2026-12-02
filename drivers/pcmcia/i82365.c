@@ -161,7 +161,11 @@ static struct i82365_socket socket[8] = {
 };
 
 /* Default ISA interrupt mask */
+#if defined(CONFIG_X86_PC9800)
+#define I365_MASK	0xd668	/* irq 15,14,12,10,9,6,5,3 */
+#else
 #define I365_MASK	0xdeb8	/* irq 15,14,12,11,10,9,7,5,4,3 */
+#endif
 
 static int grab_irq;
 static DEFINE_SPINLOCK(isa_lock);
