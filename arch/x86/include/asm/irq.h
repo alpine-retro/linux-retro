@@ -18,12 +18,22 @@
  */
 #define __irq_entry __invalid_section
 
-#ifndef CONFIG_X86_TOWNS
+#if defined(CONFIG_X86_PC9800)
+/*
+ * The PC-9800 slaves its second 8259 into master IRQ 7, not IRQ 2, so
+ * drivers asking for the cascade line have to be redirected to the
+ * corresponding slave input.
+ */
+static inline int irq_canonicalize(int irq)
+{
+	return ((irq == 7) ? 11 : irq);
+}
+#elif !defined(CONFIG_X86_TOWNS)
 static inline int irq_canonicalize(int irq)
 {
 	return ((irq == 2) ? 9 : irq);
 }
-#endif /* CONFIG_X86_TOWNS */
+#endif /* CONFIG_X86_PC9800 / CONFIG_X86_TOWNS */
 
 extern int irq_init_percpu_irqstack(unsigned int cpu);
 
