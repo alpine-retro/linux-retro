@@ -126,6 +126,19 @@ config FB_PC98_TRIDENT
 	  module intentionally has no PCI hotplug alias; load pc98tridentfb
 	  explicitly when a framebuffer application or X server needs it.
 
+config FB_EGC
+	tristate "NEC PC-9800 EGC/GRCG 16-color framebuffer"
+	depends on FB && X86_PC9800
+	select FONT_8x16 if FRAMEBUFFER_CONSOLE
+	help
+	  Framebuffer support for the EGC/GRCG graphics hardware of NEC
+	  PC-9800 series machines. It drives the built-in display as a
+	  640x400 16-color framebuffer and lets the framebuffer console
+	  take over from the GDC text console.
+
+	  To compile this driver as a module, choose M here: the module
+	  will be called egcfb.
+
 config FB_PM2
 	tristate "Permedia2 support"
 	depends on FB && ((AMIGA && BROKEN) || PCI)
