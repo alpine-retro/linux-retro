@@ -67,6 +67,16 @@
 #define DMA_WRITE	0x48
 
 #else /* !CONFIG_X86_TOWNS */
+#ifdef CONFIG_X86_PC9800
+/* PC-98 FDC: status/data/control at base, base+2, base+4. */
+#define FD_STATUS	0
+#define FD_DATA		2
+#define FD_MODE		4
+
+/* Interface mode registers, at fixed ports, not relative to the base. */
+#define FD_MODE_CHANGE		0xbe
+#define FD_EMODE_CHANGE		0x4be
+#else /* !CONFIG_X86_PC9800 */
 /* Fd controller regs. S&C, about page 340 */
 #define FD_STATUS	4
 #define FD_DATA		5
@@ -76,6 +86,7 @@
 
 /* Diskette Control Register (write)*/
 #define FD_DCR		7
+#endif /* CONFIG_X86_PC9800 */
 
 /* Bits of main status register */
 #define STATUS_BUSYMASK	0x0F		/* drive busy mask */

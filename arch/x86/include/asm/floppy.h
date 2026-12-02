@@ -251,18 +251,30 @@ static struct fd_routine_l {
 };
 
 
-#ifdef CONFIG_X86_TOWNS
+#ifdef CONFIG_X86_PC9800
+static int FDC1 = 0x90;
+static int FDC2 = -1;
+#elif defined(CONFIG_X86_TOWNS)
 static int FDC1 = 0x200;
 #else
 static int FDC1 = 0x3f0;
 static int FDC2 = -1;
-#endif /* CONFIG_X86_TOWNS */
+#endif
+
+#ifdef CONFIG_X86_PC9800
+/* The single motor/control bit in FD_MODE. */
+#define FLOPPY_MOTOR_MASK 0x08
+#else
+/* The motor status lives in the four high bits of the DOR. */
+#define FLOPPY_MOTOR_MASK 0xf0
+#endif
 
 /*
  * Floppy types are stored in the rtc's CMOS RAM and so rtc_lock
  * is needed to prevent corrupted CMOS RAM in case "insmod floppy"
  * coincides with another rtc CMOS user.		Paul G.
  */
+#ifndef CONFIG_X86_PC9800
 #define FLOPPY0_TYPE					\
 ({							\
 	unsigned long flags;				\
@@ -282,6 +294,7 @@ static int FDC2 = -1;
 	spin_unlock_irqrestore(&rtc_lock, flags);	\
 	val;						\
 })
+#endif /* !CONFIG_X86_PC9800 */
 
 #ifdef CONFIG_X86_TOWNS
 #define N_FDC 1

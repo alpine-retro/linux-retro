@@ -210,13 +210,33 @@ static int slow_floppy;
 #include <asm/dma.h>
 #include <asm/irq.h>
 
-static int FLOPPY_IRQ = 6;
-#ifdef CONFIG_X86_TOWNS
-static int FLOPPY_DMA = 0;
+#ifdef CONFIG_X86_PC9800
+#define DEFAULT_FLOPPY_IRQ	11
 #else
-static int FLOPPY_DMA = 2;
-#endif /* CONFIG_X86_TOWNS */
+#define DEFAULT_FLOPPY_IRQ	6
+#endif
+
+#ifdef CONFIG_X86_TOWNS
+#define DEFAULT_FLOPPY_DMA	0
+#else
+#define DEFAULT_FLOPPY_DMA	2
+#endif
+
+static int FLOPPY_IRQ = DEFAULT_FLOPPY_IRQ;
+static int FLOPPY_DMA = DEFAULT_FLOPPY_DMA;
 static int can_use_virtual_dma = 2;
+
+#ifdef CONFIG_X86_PC9800
+static int auto_detect_mode;
+static int retry_auto_detect;
+#define FD_AFTER_RESET_DELAY 10000
+
+/* BIOS system common area */
+#define PC9800_DISK_EQUIP	0x55c	/* FDD equipment bits */
+#define PC9800_RDISK_EQUIP	0x488	/* drives taken by a RAM disk */
+#define PC9800_F144_SUP		0x5ae	/* drives supporting 1.44MB */
+#endif
+
 /* =======
  * can use virtual DMA:
  * 0 = use of virtual DMA disallowed by config
@@ -257,6 +277,8 @@ static int set_dor(int fdc, char mask, char data);
 
 #ifdef CONFIG_X86_TOWNS
 static int allowed_drive_mask = 0x3F;
+#elif defined(CONFIG_X86_PC9800)
+static int allowed_drive_mask = 0x0f;
 #else
 static int allowed_drive_mask = 0x33;
 #endif /* CONFIG_X86_TOWNS */
@@ -395,6 +417,21 @@ static struct {
 {{2,  500, 16, 16, 4000,    1*HZ, 3*HZ, 10, SEL_DLY, 6,  83, 3*HZ, 20, {3,1,2,0,2}, 0,
       0, {12, 6, 7, 0, 0, 0, 0, 0}, 3*HZ/2, 12}, "3' towns" }  /*3 1/2 TOWNS */
 
+#elif defined(CONFIG_X86_PC9800)
+/* The cmos type is used as the index, so the 360K entry keeps the
+ * PC-98 types below aligned even though PC-98 has no such drive. */
+{{1,  300, 16, 16, 8000,    1*HZ, 3*HZ,  0, SEL_DLY, 5,  40, 3*HZ, 17, {3,1,2,0,2}, 0,
+      0, { 1, 0, 0, 0, 0, 0, 0, 0}, 3*HZ/2, 1 }, "360K PC" }, /*5 1/4 360 KB PC*/
+
+{{2,  500, 16, 16, 6000, 4*HZ/10, 3*HZ, 14, SEL_DLY, 6,  83, 3*HZ, 17, {3,1,2,0,2}, 0,
+      0, { 2, 6, 4, 0, 0, 0, 0, 0}, 3*HZ/2, 2 }, "1.2M" }, /*5 1/4 HD AT*/
+
+{{3,  250, 16, 16, 3000,    1*HZ, 3*HZ,  0, SEL_DLY, 5,  83, 3*HZ, 20, {3,1,2,0,2}, 0,
+      0, { 4, 6, 0, 0, 0, 0, 0, 0}, 3*HZ/2, 4 }, "720k" }, /*3 1/2 DD*/
+
+{{4,  500, 16, 16, 4000, 4*HZ/10, 3*HZ, 10, SEL_DLY, 5,  83, 3*HZ, 20, {3,1,2,0,2}, 0,
+      0, { 7,10, 2, 4, 6, 0, 0, 0}, 3*HZ/2, 7 }, "1.44M" }, /*3 1/2 HD*/
+
 #else
 {{1,  300, 16, 16, 8000,    1*HZ, 3*HZ,  0, SEL_DLY, 5,  40, 3*HZ, 17, {3,1,2,0,2}, 0,
       0, { 1, 0, 0, 0, 0, 0, 0, 0}, 3*HZ/2, 1 }, "360K PC" }, /*5 1/4 360 KB PC*/
@@ -462,7 +499,11 @@ static struct floppy_raw_cmd *raw_cmd, default_raw_cmd;
 	     |  | |  | |    |    |    |    /fmt gap (gap2) */
 static struct floppy_struct floppy_type[32] = {
 	{    0, 0,0, 0,0,0x00,0x00,0x00,0x00,NULL    },	/*  0 no testing    */
+#ifdef CONFIG_X86_PC9800
+	{ 2464,16,2,77,0,0x35,0x48,0xDF,0x74,"h1232" },	/*  1 1.23MB PC-98  */
+#else
 	{  720, 9,2,40,0,0x2A,0x02,0xDF,0x50,"d360"  }, /*  1 360KB PC      */
+#endif
 	{ 2400,15,2,80,0,0x1B,0x00,0xDF,0x54,"h1200" },	/*  2 1.2MB AT      */
 	{  720, 9,1,80,0,0x2A,0x02,0xDF,0x50,"D360"  },	/*  3 360KB SS 3.5" */
 	{ 1440, 9,2,80,0,0x2A,0x02,0xDF,0x50,"D720"  },	/*  4 720KB 3.5"    */
@@ -770,6 +811,11 @@ static void reschedule_timeout(int drive, const char *message)
 
 static int disk_change(int drive)
 {
+#ifdef CONFIG_X86_PC9800
+	/* The PC-98 has no disk change line; media changes are tracked
+	 * through attention interrupts instead. */
+	return test_bit(FD_DISK_CHANGED_BIT, &drive_state[drive].flags);
+#else
 	int fdc = FDC(drive);
 
 	if (time_before(jiffies, drive_state[drive].select_date + drive_params[drive].select_delay))
@@ -826,6 +872,7 @@ static int disk_change(int drive)
 		clear_bit(FD_DISK_NEWCHANGE_BIT, &drive_state[drive].flags);
 	}
 	return 0;
+#endif /* CONFIG_X86_PC9800 */
 }
 
 static inline int is_selected(int dor, int unit)
@@ -895,6 +942,24 @@ static void towns_set_dor (unsigned char drive)
 }
 #endif /* CONFIG_X86_TOWNS */
 
+#ifdef CONFIG_X86_PC9800
+static int set_dor(int fdc, char mask, char data)
+{
+	unsigned char newdor;
+	unsigned char olddor;
+
+	if (fdc_state[fdc].address == -1)
+		return -1;
+
+	olddor = fdc_state[fdc].dor;
+	newdor = (olddor & mask) | data;
+	if (newdor != olddor) {
+		fdc_state[fdc].dor = newdor;
+		fdc_outb(newdor, fdc, FD_MODE);
+	}
+	return olddor;
+}
+#else
 static int set_dor(int fdc, char mask, char data)
 {
 	unsigned char unit;
@@ -930,12 +995,16 @@ static int set_dor(int fdc, char mask, char data)
 	}
 	return olddor;
 }
+#endif /* CONFIG_X86_PC9800 */
 
 static void twaddle(int fdc, int drive)
 {
 	if (drive_params[drive].select_delay)
 		return;
-#ifndef CONFIG_X86_TOWNS
+#ifdef CONFIG_X86_PC9800
+	fdc_outb(fdc_state[fdc].dor & 0xf7, fdc, FD_MODE);
+	fdc_outb(fdc_state[fdc].dor, fdc, FD_MODE);
+#elif !defined(CONFIG_X86_TOWNS)
 	fdc_outb(fdc_state[fdc].dor & ~(0x10 << UNIT(drive)),
 		 fdc, FD_DOR);
 	fdc_outb(fdc_state[fdc].dor, fdc, FD_DOR);
@@ -980,10 +1049,14 @@ static void set_fdc(int drive)
 		return;
 	}
 
+#ifdef CONFIG_X86_PC9800
+	set_dor(fdc, ~0, 0x10);
+#else
 	set_dor(fdc, ~0, 8);
 #if N_FDC > 1
 	set_dor(1 - fdc, ~8, 0);
 #endif
+#endif /* CONFIG_X86_PC9800 */
 	if (fdc_state[fdc].rawcmd == 2)
 		reset_fdc_info(fdc, 1);
 #ifdef CONFIG_X86_TOWNS
@@ -1036,19 +1109,36 @@ static void unlock_fdc(void)
 static void motor_off_callback(struct timer_list *t)
 {
 	unsigned long nr = t - motor_off_timer;
+#ifndef CONFIG_X86_PC9800
 	unsigned char mask = ~(0x10 << UNIT(nr));
+#endif
 
 	if (WARN_ON_ONCE(nr >= N_DRIVE))
 		return;
 
+#ifdef CONFIG_X86_PC9800
+	set_dor(FDC(nr), ~0, 0);
+#else
 	set_dor(FDC(nr), mask, 0);
+#endif
 }
 
 /* schedules motor off */
 static void floppy_off(unsigned int drive)
 {
-	unsigned long volatile delta;
 	int fdc = FDC(drive);
+
+#ifdef CONFIG_X86_PC9800
+	if (!(fdc_state[fdc].dor & FLOPPY_MOTOR_MASK))
+		return;
+
+	del_timer(motor_off_timer + drive);
+
+	if (drive_params[drive].rps)
+		motor_off_timer[drive].expires =
+		    jiffies + drive_params[drive].spindown;
+#else
+	unsigned long volatile delta;
 
 	if (!(fdc_state[fdc].dor & (0x10 << UNIT(drive))))
 		return;
@@ -1064,6 +1154,7 @@ static void floppy_off(unsigned int drive)
 		motor_off_timer[drive].expires =
 		    jiffies + drive_params[drive].spindown - delta;
 	}
+#endif /* CONFIG_X86_PC9800 */
 	add_timer(motor_off_timer + drive);
 }
 
@@ -1087,11 +1178,13 @@ static void scandrives(void)
 		if (drive_state[drive].fd_ref == 0 || drive_params[drive].select_delay != 0)
 			continue;	/* skip closed drives */
 		set_fdc(drive);
+#ifndef CONFIG_X86_PC9800
 		if (!(set_dor(current_fdc, ~3, UNIT(drive) | (0x10 << UNIT(drive))) &
 		      (0x10 << UNIT(drive))))
 			/* switch the motor off again, if it was off to
 			 * begin with */
 			set_dor(current_fdc, ~(0x10 << UNIT(drive)), 0);
+#endif /* CONFIG_X86_PC9800 */
 	}
 	set_fdc(saved_drive);
 }
@@ -1259,6 +1352,11 @@ static void setup_DMA(void)
 static void show_floppy(int fdc);
 
 #ifndef CONFIG_X86_TOWNS
+#ifdef CONFIG_X86_PC9800
+#define READY_DELAY 100000
+#else
+#define READY_DELAY 10000
+#endif
 /* waits until the fdc becomes ready */
 static int wait_til_ready(int fdc)
 {
@@ -1267,7 +1365,7 @@ static int wait_til_ready(int fdc)
 
 	if (fdc_state[fdc].reset)
 		return -1;
-	for (counter = 0; counter < 10000; counter++) {
+	for (counter = 0; counter < READY_DELAY; counter++) {
 		status = fdc_inb(fdc, FD_STATUS);
 		if (status & STATUS_READY)
 			return status;
@@ -1385,7 +1483,7 @@ static int result(int fdc)
 }
 #endif /* CONFIG_X86_TOWNS */
 
-#ifndef CONFIG_X86_TOWNS
+#if !defined(CONFIG_X86_TOWNS) && !defined(CONFIG_X86_PC9800)
 #define MORE_OUTPUT -2
 /* does the fdc need more output? */
 static int need_more_output(int fdc)
@@ -1400,8 +1498,9 @@ static int need_more_output(int fdc)
 
 	return result(fdc);
 }
-#endif /* CONFIG_X86_TOWNS */
+#endif /* !CONFIG_X86_TOWNS && !CONFIG_X86_PC9800 */
 
+#ifndef CONFIG_X86_PC9800
 /* Set perpendicular mode as required, based on data rate, if supported.
  * 82077 Now tested. 1Mbps data rate only possible with 82077-1.
  */
@@ -1443,10 +1542,12 @@ static void perpendicular_mode(int fdc)
 	}
 #endif /* CONFIG_X86_TOWNS */
 }				/* perpendicular_mode */
+#endif /* !CONFIG_X86_PC9800 */
 
 static int fifo_depth = 0xa;
 static int no_fifo;
 
+#ifndef CONFIG_X86_PC9800
 static int fdc_configure(int fdc)
 {
 	/* Turn on FIFO */
@@ -1460,6 +1561,7 @@ static int fdc_configure(int fdc)
 #endif /* CONFIG_X86_TOWNS */
 	return 1;
 }
+#endif /* !CONFIG_X86_PC9800 */
 
 #define NOMINAL_DTR 500
 
@@ -1482,6 +1584,14 @@ static int fdc_configure(int fdc)
  *
  * These values are rounded up to the next highest available delay time.
  */
+#ifdef CONFIG_X86_PC9800
+static void fdc_specify(int fdc, int drive)
+{
+	output_byte(fdc, FD_SPECIFY);
+	output_byte(fdc, fdc_state[fdc].spec1 = 0xDF);
+	output_byte(fdc, fdc_state[fdc].spec2 = 0x24);
+}
+#else
 static void fdc_specify(int fdc, int drive)
 {
 	unsigned char spec1;
@@ -1566,7 +1676,9 @@ static void fdc_specify(int fdc, int drive)
 #endif /* CONFIG_X86_TOWNS */
 	}
 }				/* fdc_specify */
+#endif /* !CONFIG_X86_PC9800 */
 
+#ifndef CONFIG_X86_PC9800
 /* Set the FDC's data transfer rate on behalf of the specified drive.
  * NOTE: with 82072/82077 FDCs, changing the data rate requires a reissue
  * of the specify command (i.e. using the fdc_specify function).
@@ -1611,6 +1723,7 @@ static int fdc_dtr(void)
 	fdc_state[current_fdc].dtr = raw_cmd->rate & 3;
 	return fd_wait_for_completion(jiffies + 2UL * HZ / 100, floppy_ready);
 }				/* fdc_dtr */
+#endif /* !CONFIG_X86_PC9800 */
 
 static void tell_sector(void)
 {
@@ -1619,6 +1732,154 @@ static void tell_sector(void)
 		reply_buffer[R_SECTOR],
 		reply_buffer[R_SIZECODE]);
 }				/* tell_sector */
+
+#ifdef CONFIG_X86_PC9800
+/*
+ * The PC-98 FDC has no autodetection of its own: switch between the
+ * plausible geometries until one of them works.
+ */
+static int auto_detect_mode_pc9800(void)
+{
+	int type = _floppy ? (int)(_floppy - floppy_type) : -1;
+
+	if (retry_auto_detect > 4) {
+		retry_auto_detect = 0;
+		return 1;
+	}
+	switch (type) {
+	case 2:
+		_floppy = floppy_type + 4;
+		break;
+	case 4:
+	case 6:
+		_floppy = floppy_type + 7;
+		break;
+	case 7:
+	case 10:
+		_floppy = floppy_type + 2;
+		break;
+	default:
+		_floppy = floppy_type + 7;
+	}
+	retry_auto_detect++;
+	return 0;
+}
+
+/* Switch the FDC interface between the 1.2MB, 720kB and 1.44MB modes. */
+static void access_mode_change_pc9800(void)
+{
+	int access_mode = 0;
+	int mode_change_now = 0;
+	int old_mode;
+	int type = _floppy ? (int)(_floppy - floppy_type) : -1;
+
+	if (drive_params[current_drive].cmos == 4) {
+		switch (type) {
+		case 1:
+		case 2:
+			access_mode = 2;
+			break;
+		case 4:
+		case 6:
+			access_mode = 3;
+			break;
+		case 7:
+		case 10:
+			access_mode = 1;
+			break;
+		default:
+			access_mode = 1;
+			break;
+		}
+
+		old_mode = inb_p(FD_MODE_CHANGE) & 3;
+
+		switch (access_mode) {
+		case 1:
+			if ((old_mode & 2) == 0) {
+				outb_p(old_mode | 2, FD_MODE_CHANGE);
+				mode_change_now = 1;
+			} else {
+				outb_p(current_drive << 5, FD_EMODE_CHANGE);
+				if (inb_p(FD_EMODE_CHANGE) == 0xff)
+					return;
+			}
+			outb_p((current_drive << 5) | 0x11, FD_EMODE_CHANGE);
+			mode_change_now = 1;
+			break;
+		case 2:
+			if ((old_mode & 2) == 0) {
+				outb_p(old_mode | 2, FD_MODE_CHANGE);
+				mode_change_now = 1;
+			} else {
+				outb_p(current_drive << 5, FD_EMODE_CHANGE);
+				if ((inb_p(FD_EMODE_CHANGE) & 1) == 0)
+					return;
+				outb_p((current_drive << 5) | 0x10,
+				       FD_EMODE_CHANGE);
+				mode_change_now = 1;
+			}
+			break;
+		case 3:
+			if ((old_mode & 2) == 0)
+				return;
+			outb_p(current_drive << 5, FD_EMODE_CHANGE);
+			if (inb_p(FD_EMODE_CHANGE) & 1)
+				outb_p((current_drive << 5) | 0x10,
+				       FD_EMODE_CHANGE);
+			outb_p(old_mode & 0xfd, FD_MODE_CHANGE);
+			mode_change_now = 1;
+			break;
+		default:
+			break;
+		}
+	} else {
+		switch (type) {
+		case 1:
+		case 2:
+			access_mode = 2;
+			break;
+		case 4:
+		case 6:
+			access_mode = 3;
+			break;
+		default:
+			switch (drive_params[current_drive].cmos) {
+			case 2:
+				access_mode = 2;
+				break;
+			case 3:
+				access_mode = 3;
+				break;
+			default:
+				break;
+			}
+			break;
+		}
+
+		old_mode = inb_p(FD_MODE_CHANGE) & 3;
+
+		switch (access_mode) {
+		case 2:
+			if ((old_mode & 2) == 0) {
+				outb_p(old_mode | 2, FD_MODE_CHANGE);
+				mode_change_now = 1;
+			}
+			break;
+		case 3:
+			if (old_mode & 2) {
+				outb_p(old_mode & 0xfd, FD_MODE_CHANGE);
+				mode_change_now = 1;
+			}
+			break;
+		default:
+			break;
+		}
+	}
+	if (mode_change_now)
+		reset_fdc();
+}
+#endif /* CONFIG_X86_PC9800 */
 
 #ifndef CONFIG_X86_TOWNS
 static void print_errors(void)
@@ -1767,7 +2028,18 @@ static int interpret_errors(void)
 				DPRINT("Over/Underrun - retrying\n");
 			bad = 0;
 		} else if (floppy_errors >= drive_params[current_drive].max_errors.reporting) {
-			print_errors();
+#ifdef CONFIG_X86_PC9800
+			if ((reply_buffer[ST1] & (ST1_MAM | ST1_ND)) ||
+			    (reply_buffer[ST2] & ST2_MAM)) {
+				if (auto_detect_mode) {
+					bad = auto_detect_mode_pc9800();
+					access_mode_change_pc9800();
+				}
+				if (bad)
+					print_errors();
+			} else
+#endif /* CONFIG_X86_PC9800 */
+				print_errors();
 		}
 		if (reply_buffer[ST2] & ST2_WC || reply_buffer[ST2] & ST2_BC)
 			/* wrong cylinder => recal */
@@ -1778,10 +2050,17 @@ static int interpret_errors(void)
 		cont->done(0);
 		return 2;
 	case 0xc0:
+#ifdef CONFIG_X86_PC9800
+		set_bit(FD_DISK_CHANGED_BIT, &drive_state[current_drive].flags);
+		set_bit(FD_DISK_WRITABLE_BIT, &drive_state[current_drive].flags);
+#endif
 		DPRINT("Abnormal termination caused by polling\n");
 		cont->error();
 		return 2;
 	default:		/* (0) Normal command termination */
+#ifdef CONFIG_X86_PC9800
+		auto_detect_mode = 0;
+#endif
 		return 0;
 	}
 #endif /* CONFIG_X86_TOWNS */
@@ -1800,6 +2079,9 @@ static void setup_rw_floppy(void)
 	unsigned long ready_date;
 	void (*function)(void);
 
+#ifdef CONFIG_X86_PC9800
+	access_mode_change_pc9800();
+#endif
 	flags = raw_cmd->flags;
 	if (flags & (FD_RAW_READ | FD_RAW_WRITE))
 		flags |= FD_RAW_INTR;
@@ -1902,6 +2184,10 @@ static void seek_interrupt(void)
 		clear_bit(FD_DISK_NEWCHANGE_BIT,
 			  &drive_state[current_drive].flags);
 					/* effective seek */
+#ifdef CONFIG_X86_PC9800
+		clear_bit(FD_DISK_CHANGED_BIT,
+			  &drive_state[current_drive].flags);
+#endif
 		drive_state[current_drive].select_date = jiffies;
 	}
 	drive_state[current_drive].track = reply_buffer[ST1];
@@ -1972,7 +2258,9 @@ static void seek_floppy(void)
 			track = raw_cmd->track - 1;
 		else {
 			if (drive_params[current_drive].flags & FD_SILENT_DCL_CLEAR) {
+#ifndef CONFIG_X86_PC9800
 				set_dor(current_fdc, ~(0x10 << UNIT(current_drive)), 0);
+#endif
 				blind_seek = 1;
 				raw_cmd->flags |= FD_RAW_NEED_SEEK;
 			}
@@ -2117,13 +2405,47 @@ irqreturn_t floppy_interrupt(int irq, void *dev_id)
 	 * activity.
 	 */
 
+#ifdef CONFIG_X86_PC9800
+	do_print = !handler && initialized;
+#else
 	do_print = !handler && print_unex && initialized;
+#endif
 
 	inr = result(current_fdc);
+#ifdef CONFIG_X86_PC9800
+	if (inr && do_print)
+#else
 	if (do_print)
+#endif
 		print_result("unexpected interrupt", inr);
 #ifndef CONFIG_X86_TOWNS
 	if (inr == 0) {
+#ifdef CONFIG_X86_PC9800
+		do {
+			output_byte(current_fdc, FD_SENSEI);
+			inr = result(current_fdc);
+			if (do_print)
+				print_result("sensei", inr);
+			if ((reply_buffer[ST0] & ST0_INTR) == 0xC0) {
+				int drive = reply_buffer[ST0] & ST0_DS;
+
+				/* Attention interrupt: media inserted.  An
+				 * ejected disk needs no bookkeeping, the next
+				 * access simply fails with ST0_NR. */
+				if (!(reply_buffer[ST0] & ST0_NR)) {
+					set_bit(FD_DISK_CHANGED_BIT,
+						&drive_state[REVDRIVE(current_fdc, drive)].flags);
+					set_bit(FD_DISK_WRITABLE_BIT,
+						&drive_state[REVDRIVE(current_fdc, drive)].flags);
+				}
+			} else if ((reply_buffer[ST0] & ST0_INTR) != 0x80) {
+				/* IC=01 (invalid) is what the interface returns
+				 * once no status is pending, e.g. after a reset. */
+				fdc_state[current_fdc].reset = 1;
+			}
+		} while ((reply_buffer[ST0] & 0x83) != UNIT(current_drive) &&
+			 inr == 2);
+#else
 		int max_sensei = 4;
 		do {
 			output_byte(current_fdc, FD_SENSEI);
@@ -2133,11 +2455,16 @@ irqreturn_t floppy_interrupt(int irq, void *dev_id)
 			max_sensei--;
 		} while ((reply_buffer[ST0] & 0x83) != UNIT(current_drive) &&
 			 inr == 2 && max_sensei);
+#endif /* CONFIG_X86_PC9800 */
 	}
 #endif /* CONFIG_X86_TOWNS */
 	if (!handler) {
+#ifndef CONFIG_X86_PC9800
 		fdc_state[current_fdc].reset = 1;
 		return IRQ_NONE;
+#else
+		return IRQ_HANDLED;
+#endif
 	}
 	schedule_bh(handler);
 	is_alive(__func__, "normal interrupt end");
@@ -2182,9 +2509,9 @@ static void reset_interrupt(void)
  */
 static void reset_fdc(void)
 {
-#ifndef CONFIG_X86_TOWNS
+#if !defined(CONFIG_X86_TOWNS) && !defined(CONFIG_X86_PC9800)
 	unsigned long flags;
-#endif /* CONFIG_X86_TOWNS */
+#endif
 
 	do_floppy = reset_interrupt;
 	fdc_state[current_fdc].reset = 0;
@@ -2192,6 +2519,11 @@ static void reset_fdc(void)
 #ifdef CONFIG_X86_TOWNS
 	under_reset = 1;
 	fdc_outb(FD_IRQ, current_fdc, FD_COMMAND);
+#elif defined(CONFIG_X86_PC9800)
+	fdc_outb(fdc_state[current_fdc].dor | 0x80, current_fdc, FD_MODE);
+	udelay(FD_RESET_DELAY);
+	fdc_outb(fdc_state[current_fdc].dor, current_fdc, FD_MODE);
+	udelay(FD_AFTER_RESET_DELAY);
 #else
 
 	/* Pseudo-DMA may intercept 'reset finished' interrupt.  */
@@ -2286,6 +2618,19 @@ static void floppy_shutdown(struct work_struct *arg)
 /* start motor, check media-changed condition and write protection */
 static int start_motor(void (*function)(void))
 {
+#ifdef CONFIG_X86_PC9800
+	access_mode_change_pc9800();
+
+	/* starts motor; the motor is shared by all drives on the fdc */
+	{
+		int d;
+
+		for (d = 0; d < N_DRIVE; d++)
+			if (FDC(d) == current_fdc)
+				del_timer(motor_off_timer + d);
+	}
+	set_dor(current_fdc, ~0, 0x8);
+#else
 	int mask;
 	int data;
 
@@ -2306,6 +2651,7 @@ static int start_motor(void (*function)(void))
 	/* starts motor and selects floppy */
 	del_timer(motor_off_timer + current_drive);
 	set_dor(current_fdc, mask, data);
+#endif /* CONFIG_X86_PC9800 */
 
 	/* wait_for_completion also schedules reset if needed. */
 	return fd_wait_for_completion(drive_state[current_drive].select_date + drive_params[current_drive].select_delay,
@@ -2320,8 +2666,10 @@ static void floppy_ready(void)
 	}
 	if (start_motor(floppy_ready))
 		return;
+#ifndef CONFIG_X86_PC9800
 	if (fdc_dtr())
 		return;
+#endif
 
 	debug_dcl(drive_params[current_drive].flags,
 		  "calling disk change from floppy_ready\n");
@@ -2339,7 +2687,9 @@ static void floppy_ready(void)
 #endif
 
 	if (raw_cmd->flags & (FD_RAW_NEED_SEEK | FD_RAW_NEED_DISK)) {
+#ifndef CONFIG_X86_PC9800
 		perpendicular_mode(current_fdc);
+#endif
 		fdc_specify(current_fdc, current_drive); /* must be done here because of hut, hlt ... */
 		seek_floppy();
 	} else {
@@ -2497,10 +2847,22 @@ static void set_floppy(int drive)
 {
 	int type = ITYPE(drive_state[drive].fd_device);
 
-	if (type)
+	if (type) {
+#ifdef CONFIG_X86_PC9800
+		auto_detect_mode = 0;
+#endif
 		_floppy = floppy_type + type;
+	}
+#ifdef CONFIG_X86_PC9800
+	else if (auto_detect_mode == 0) {
+		auto_detect_mode = 1;
+		retry_auto_detect = 0;
+		_floppy = current_type[drive];
+	}
+#else
 	else
 		_floppy = current_type[drive];
+#endif /* CONFIG_X86_PC9800 */
 }
 
 /*
@@ -4424,6 +4786,23 @@ static void __init config_types(void)
 	outb_p (0x40, DRV_SELECT0);
 	outb_p (0x03, DRV_STATUS0); /* init port */
 #else
+#ifdef CONFIG_X86_PC9800
+	/* The drive setup lives in the BIOS system common area. */
+	{
+		u16 equip = readw((void __iomem *)(__ISA_IO_base +
+						   PC9800_DISK_EQUIP));
+		u8 present = ((equip & 0x000f) | (equip >> 8)) & 0xff;
+		u8 f144 = readb((void __iomem *)(__ISA_IO_base +
+						 PC9800_F144_SUP));
+
+		present &= ~readb((void __iomem *)(__ISA_IO_base +
+						   PC9800_RDISK_EQUIP));
+
+		for (drive = 0; drive < 4; drive++)
+			drive_params[drive].cmos = (present & (1 << drive)) ?
+				((f144 & (1 << drive)) ? 4 : 2) : 0;
+	}
+#else
 	/* read drive info out of physical CMOS */
 	drive = 0;
 	if (!drive_params[drive].cmos)
@@ -4431,6 +4810,7 @@ static void __init config_types(void)
 	drive = 1;
 	if (!drive_params[drive].cmos)
 		drive_params[drive].cmos = FLOPPY1_TYPE;
+#endif /* CONFIG_X86_PC9800 */
 
 	/* FIXME: additional physical CMOS drive detection should go here */
 
@@ -4747,6 +5127,12 @@ static const struct block_device_operations floppy_fops = {
 
 /* Determine the floppy disk controller type */
 /* This routine was written by David C. Niemi */
+#ifdef CONFIG_X86_PC9800
+static char __init get_fdc_version(int fdc)
+{
+	return FDC_8272A;
+}
+#else
 static char __init get_fdc_version(int fdc)
 {
 #ifdef CONFIG_X86_TOWNS
@@ -4847,6 +5233,7 @@ static char __init get_fdc_version(int fdc)
 	}
 #endif /* CONFIG_X86_TOWNS */
 }				/* get_fdc_version */
+#endif /* !CONFIG_X86_PC9800 */
 
 /* lilo configuration */
 
@@ -4912,15 +5299,23 @@ static struct param_table {
 } config_params[] __initdata = {
 	{"allowed_drive_mask", NULL, &allowed_drive_mask, 0xff, 0}, /* obsolete */
 	{"all_drives", NULL, &allowed_drive_mask, 0xff, 0},	/* obsolete */
+#ifndef CONFIG_X86_PC9800
 	{"asus_pci", NULL, &allowed_drive_mask, 0x33, 0},
+#endif
+#ifdef CONFIG_X86_PC9800
+	{"irq", NULL, &FLOPPY_IRQ, 11, 0},
+#else
 	{"irq", NULL, &FLOPPY_IRQ, 6, 0},
+#endif
 	{"dma", NULL, &FLOPPY_DMA, 2, 0},
 	{"daring", daring, NULL, 1, 0},
 #if N_FDC > 1
 	{"two_fdc", NULL, &FDC2, 0x370, 0},
 	{"one_fdc", NULL, &FDC2, 0, 0},
 #endif
+#ifndef CONFIG_X86_PC9800
 	{"thinkpad", floppy_set_flags, NULL, 1, FD_INVERTED_DCL},
+#endif
 	{"broken_dcl", floppy_set_flags, NULL, 1, FD_BROKEN_DCL},
 	{"messages", floppy_set_flags, NULL, 1, FTD_MSG},
 	{"silent_dcl_clear", floppy_set_flags, NULL, 1, FD_SILENT_DCL_CLEAR},
@@ -4935,7 +5330,9 @@ static struct param_table {
 	{"slow", NULL, &slow_floppy, 1, 0},
 	{"unexpected_interrupts", NULL, &print_unex, 1, 0},
 	{"no_unexpected_interrupts", NULL, &print_unex, 0, 0},
-	{"L40SX", NULL, &print_unex, 0, 0}
+#ifndef CONFIG_X86_PC9800
+	{"L40SX", NULL, &print_unex, 0, 0},
+#endif
 
 	EXTRA_FLOPPY_PARAMS
 };
@@ -5162,7 +5559,11 @@ static int __init do_floppy_init(void)
 	for (i = 0; i < N_FDC; i++) {
 		memset(&fdc_state[i], 0, sizeof(*fdc_state));
 		fdc_state[i].dtr = -1;
+#ifdef CONFIG_X86_PC9800
+		fdc_state[i].dor = 0;
+#else
 		fdc_state[i].dor = 0x4;
+#endif
 #if defined(__sparc__) || defined(__mc68000__)
 	/*sparcs/sun3x don't have a DOR reset which we can fall back on to */
 #ifdef __mc68000__
@@ -5171,6 +5572,12 @@ static int __init do_floppy_init(void)
 			fdc_state[i].version = FDC_82072A;
 #endif
 	}
+
+#ifdef CONFIG_X86_PC9800
+	/* The 640KB interface mirrors the controller at 0xc8. */
+	if ((inb_p(FD_MODE_CHANGE) & 1) == 0)
+		FDC1 = 0xC8;
+#endif
 
 	use_virtual_dma = can_use_virtual_dma & 1;
 	fdc_state[0].address = FDC1;
@@ -5216,6 +5623,18 @@ static int __init do_floppy_init(void)
 		if (fdc_state[i].address == -1)
 			continue;
 		fdc_state[i].rawcmd = 2;
+#ifdef CONFIG_X86_PC9800
+		/*
+		 * The PC-98 interface only raises the reset interrupt while
+		 * the motor runs, so reset the fdc in a polled way here
+		 * instead of waiting for an interrupt that may not come.
+		 */
+		reset_fdc_info(i, 1);
+		fdc_outb(fdc_state[i].dor | 0x80, i, FD_MODE);
+		udelay(FD_RESET_DELAY);
+		fdc_outb(fdc_state[i].dor, i, FD_MODE);
+		udelay(FD_AFTER_RESET_DELAY);
+#else
 		if (user_reset_fdc(REVDRIVE(i, 0), FD_RESET_ALWAYS, false)) {
 			/* free ioports reserved by floppy_grab_irq_and_dma() */
 			floppy_release_regions(i);
@@ -5223,6 +5642,7 @@ static int __init do_floppy_init(void)
 			fdc_state[i].version = FDC_NONE;
 			continue;
 		}
+#endif /* CONFIG_X86_PC9800 */
 		/* Try to determine the floppy controller type */
 		fdc_state[i].version = get_fdc_version(i);
 		if (fdc_state[i].version == FDC_NONE) {
@@ -5236,11 +5656,13 @@ static int __init do_floppy_init(void)
 			can_use_virtual_dma = 0;
 
 		have_no_fdc = 0;
+#ifndef CONFIG_X86_PC9800
 		/* Not all FDCs seem to be able to handle the version command
 		 * properly, so force a reset for the standard FDC clones,
 		 * to avoid interrupt garbage.
 		 */
 		user_reset_fdc(REVDRIVE(i, 0), FD_RESET_ALWAYS, false);
+#endif
 	}
 	current_fdc = 0;
 	cancel_delayed_work(&fd_timeout);
@@ -5324,12 +5746,19 @@ static const struct io_region {
 	int offset;
 	int size;
 } io_regions[] = {
+#ifdef CONFIG_X86_PC9800
+	/* status, data and mode/control */
+	{ 0, 1 },
+	{ 2, 1 },
+	{ 4, 1 },
+#else
 	{ 2, 1 },
 	/* address + 3 is sometimes reserved by pnp bios for motherboard */
 	{ 4, 2 },
 	/* address + 6 is reserved, and may be taken by IDE.
 	 * Unfortunately, Adaptec doesn't know this :-(, */
 	{ 7, 1 },
+#endif /* CONFIG_X86_PC9800 */
 };
 
 static void floppy_release_allocated_regions(int fdc, const struct io_region *p)
@@ -5400,21 +5829,41 @@ static int floppy_grab_irq_and_dma(void)
 				goto cleanup;
 		}
 	}
+#ifdef CONFIG_X86_PC9800
+	if (!request_region(FD_MODE_CHANGE, 1, "floppy mode change"))
+		goto cleanup_all;
+	if (!request_region(FD_EMODE_CHANGE, 1, "floppy ex. mode change")) {
+		release_region(FD_MODE_CHANGE, 1);
+		goto cleanup_all;
+	}
+#endif /* CONFIG_X86_PC9800 */
 	for (fdc = 0; fdc < N_FDC; fdc++) {
 		if (fdc_state[fdc].address != -1) {
 			reset_fdc_info(fdc, 1);
 #ifndef CONFIG_X86_TOWNS
+#ifdef CONFIG_X86_PC9800
+			fdc_outb(fdc_state[fdc].dor, fdc, FD_MODE);
+#else
 			fdc_outb(fdc_state[fdc].dor, fdc, FD_DOR);
+#endif
 #endif /* CONFIG_X86_TOWNS */
 		}
 	}
 
+#ifdef CONFIG_X86_PC9800
+	fdc_outb(fdc_state[0].dor & 8, 0, FD_MODE);
+#else
 	set_dor(0, ~0, 8);	/* avoid immediate interrupt */
+#endif
 
 #ifndef CONFIG_X86_TOWNS
 	for (fdc = 0; fdc < N_FDC; fdc++)
 		if (fdc_state[fdc].address != -1)
+#ifdef CONFIG_X86_PC9800
+			fdc_outb(fdc_state[fdc].dor, fdc, FD_MODE);
+#else
 			fdc_outb(fdc_state[fdc].dor, fdc, FD_DOR);
+#endif
 #endif /* CONFIG_X86_TOWNS */
 	/*
 	 * The driver will try and free resources and relies on us
@@ -5434,6 +5883,17 @@ cleanup:
 	current_fdc = 0;
 	atomic_dec(&usage_count);
 	return -1;
+#ifdef CONFIG_X86_PC9800
+cleanup_all:
+	fd_free_irq();
+	fd_free_dma();
+	for (fdc = 0; fdc < N_FDC; fdc++)
+		if (fdc_state[fdc].address != -1)
+			floppy_release_regions(fdc);
+	current_fdc = 0;
+	atomic_dec(&usage_count);
+	return -1;
+#endif
 }
 
 static void floppy_release_irq_and_dma(void)
@@ -5457,10 +5917,14 @@ static void floppy_release_irq_and_dma(void)
 		fd_free_irq();
 		irqdma_allocated = 0;
 	}
+#ifdef CONFIG_X86_PC9800
+	fdc_outb(0, 0, FD_MODE);
+#else
 	set_dor(0, ~0, 8);
 #if N_FDC > 1
 	set_dor(1, ~8, 0);
 #endif
+#endif /* CONFIG_X86_PC9800 */
 
 	if (floppy_track_buffer && max_buffer_sectors) {
 		tmpsize = max_buffer_sectors * 1024;
@@ -5485,6 +5949,10 @@ static void floppy_release_irq_and_dma(void)
 	for (fdc = 0; fdc < N_FDC; fdc++)
 		if (fdc_state[fdc].address != -1)
 			floppy_release_regions(fdc);
+#ifdef CONFIG_X86_PC9800
+	release_region(FD_MODE_CHANGE, 1);
+	release_region(FD_EMODE_CHANGE, 1);
+#endif
 }
 
 #ifdef MODULE
