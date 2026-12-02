@@ -52,7 +52,12 @@ MODULE_PARM_DESC(o2_speedup, "Use prefetch/burst for O2-bridges: 'on', 'off' "
  *
  * Default to 11, 10, 9, 7, 6, 5, 4, 3.
  */
+#if defined(CONFIG_X86_PC9800)
+/* Default to 12, 10, 6, 5, 3. */
+static u32 isa_interrupts = 0x1468;
+#else
 static u32 isa_interrupts = 0x0ef8;
+#endif
 
 
 #define debug(x, s, args...) dev_dbg(&s->dev->dev, x, ##args)

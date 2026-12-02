@@ -40,12 +40,27 @@ static void pirq_disable_irq(struct pci_dev *dev);
  * Avoid using: 13, 14 and 15 (FP error and IDE).
  * Penalize: 3, 4, 6, 7, 12 (known ISA uses: serial, floppy, parallel and mouse)
  */
+#ifndef CONFIG_X86_PC9800
 unsigned int pcibios_irq_mask = 0xfff8;
 
 static int pirq_penalty[16] = {
 	1000000, 1000000, 1000000, 1000, 1000, 0, 1000, 1000,
 	0, 0, 0, 0, 1000, 100000, 100000, 100000
 };
+#else
+/*
+ * Never use: 0, 1, 2, 7 (timer, keyboard, CRT VSYNC and cascade)
+ * Avoid using: 8, 9 and 15 (FP error and IDE).
+ * Penalize: 4, 5, 11, 12, 13, 14 (known ISA uses: serial, floppy, sound,
+ * mouse and parallel).
+ */
+unsigned int pcibios_irq_mask = 0xff78;
+
+static int pirq_penalty[16] = {
+	1000000, 1000000, 1000000, 0, 1000, 1000, 0, 1000000,
+	100000, 100000, 0, 1000, 1000, 1000, 1000, 100000
+};
+#endif
 
 struct irq_router {
 	char *name;
@@ -1451,6 +1466,22 @@ static int pcibios_lookup_irq(struct pci_dev *dev, int assign)
 		dev->irq = r->get(pirq_router_dev, dev, pirq);
 		pci_write_config_byte(dev, PCI_INTERRUPT_LINE, dev->irq);
 	}
+
+#ifdef CONFIG_X86_PC9800
+	if ((dev->class >> 8) == PCI_CLASS_BRIDGE_CARDBUS) {
+		struct pci_dev *bridge;
+
+		bridge = pci_get_device(PCI_VENDOR_ID_INTEL,
+				       PCI_DEVICE_ID_INTEL_82439TX, NULL);
+		if (bridge) {
+			pci_dev_put(bridge);
+			if (mask & 0x0040) {
+				mask = 0x0040;	/* assign IRQ 6 only */
+				pr_info("pci-irq: Use IRQ6 for CardBus controller\n");
+			}
+		}
+	}
+#endif
 
 	/*
 	 * Find the best IRQ to assign: use the one
