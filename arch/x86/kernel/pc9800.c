@@ -251,13 +251,29 @@ static int pc9800_set_wallclock(const struct timespec64 *now)
  * 2 is the 8251 baud-rate generator there, so it must not be disturbed.
  *
  * Use PIT channel 0 instead, in mode 0, with a 10 ms one-shot count.
- * Channel 0 is not yet owned by the clockevent code at this point; the
- * normal timer initialisation reprograms it later.  The 10 ms interval
- * fits in the 16-bit counter for both PC-98 PIT clock families.
+ * Channel 0 is free when this runs from tsc_early_init(), before the
+ * normal timer initialisation reprograms it.  It must therefore be
+ * programmed exactly once: tsc_init() runs after timer_init() and
+ * recalibrate_cpu_khz() can run at any time, and at that point the
+ * counter belongs to the clockevent code.  Later calls return the
+ * cached result without touching the PIT.
+ *
+ * The frequency is derived from two full {counter, TSC} samples taken a
+ * few milliseconds apart, so the counter delta matches the TSC delta
+ * instead of assuming the initial load value was still current.  The
+ * second sample is taken before the counter reaches its terminal count;
+ * in mode 0 the counter stops at zero, and TSC time after that would not
+ * be accounted for.  The 10 ms interval fits in the 16-bit counter for
+ * both PC-98 PIT clock families.
  */
 #define PC98_CAL_MS		10
 #define PC98_PIT_LATCH_CMD	0x00	/* latch counter 0 */
 #define PC98_PIT_CH0_MODE0	0x30	/* channel 0, mode 0, binary, LSB/MSB */
+
+struct pc9800_pit_sample {
+	u64 tsc;
+	u16 count;
+};
 
 static u16 pc9800_pit_read_ch0(void)
 {
@@ -270,16 +286,22 @@ static u16 pc9800_pit_read_ch0(void)
 	return lo | (hi << 8);
 }
 
-static unsigned long pc9800_calibrate_tsc(void)
+static struct pc9800_pit_sample pc9800_pit_sample(void)
 {
-	unsigned long flags;
-	unsigned long latch;
-	u16 last, now;
-	u64 start, end, delta;
-	int budget = 1000000;
+	struct pc9800_pit_sample s;
 
-	if (!boot_cpu_has(X86_FEATURE_TSC))
-		return 0;
+	s.count = pc9800_pit_read_ch0();
+	s.tsc = rdtsc_ordered();
+
+	return s;
+}
+
+static unsigned long pc9800_calibrate_tsc_once(void)
+{
+	struct pc9800_pit_sample first, now;
+	unsigned long flags, latch, ticks;
+	u64 delta;
+	int budget = 1000000;
 
 	latch = pc9800_pit_tick_rate / (1000 / PC98_CAL_MS);
 	if (!latch || latch > 0xffff)
@@ -292,31 +314,67 @@ static unsigned long pc9800_calibrate_tsc(void)
 	outb(latch & 0xff, PIT_CH0);
 	outb((latch >> 8) & 0xff, PIT_CH0);
 
-	start = rdtsc_ordered();
-	last = pc9800_pit_read_ch0();
-
-	do {
-		now = pc9800_pit_read_ch0();
-		if (!now || now > last)
-			break;
-		last = now;
-	} while (--budget);
-
-	end = rdtsc_ordered();
-	local_irq_restore(flags);
+	/*
+	 * The first sample must land close to the initial load: if it is
+	 * late, the remaining interval is too short to be trusted.
+	 */
+	first = pc9800_pit_sample();
+	if (!first.count || first.count > latch || first.count < latch / 2) {
+		local_irq_restore(flags);
+		return 0;
+	}
 
 	/*
-	 * Mode 0 stops at zero.  If the counter did not move, or the polling
-	 * budget expired, the result is not trustworthy.
+	 * Wait until at least half the initial count has elapsed, and stop
+	 * before the terminal count: after zero the PIT no longer advances
+	 * while the TSC keeps running.
 	 */
-	if (budget <= 0 || last == latch)
+	do {
+		now = pc9800_pit_sample();
+		if (!now.count || now.count >= first.count)
+			break;
+	} while (first.count - now.count < first.count / 2 && --budget);
+
+	local_irq_restore(flags);
+
+	if (budget <= 0 || !now.count || now.count >= first.count)
 		return 0;
 
-	delta = end - start;
+	/* Enforce a minimum sampling interval (and thus resolution). */
+	ticks = first.count - now.count;
+	if (ticks < first.count / 2)
+		return 0;
+
+	delta = now.tsc - first.tsc;
 	delta *= pc9800_pit_tick_rate;
-	do_div(delta, (u64)(latch - last) * 1000);
+	do_div(delta, (u64)ticks * 1000);
 
 	return (unsigned long)delta;
+}
+
+static bool pc9800_tsc_calibrated;
+static unsigned long pc9800_tsc_cal_khz;
+
+static unsigned long pc9800_calibrate_tsc(void)
+{
+	if (!boot_cpu_has(X86_FEATURE_TSC))
+		return 0;
+
+	/*
+	 * Only the first call may program PIT channel 0; by the time
+	 * tsc_init() retries (after timer_init()) or cpufreq calls
+	 * recalibrate_cpu_khz(), the clockevent code owns the counter.
+	 * A failed attempt is cached as well: there is no second chance
+	 * once the counter belongs to the clockevent.
+	 */
+	if (!pc9800_tsc_calibrated) {
+		pc9800_tsc_calibrated = true;
+		pc9800_tsc_cal_khz = pc9800_calibrate_tsc_once();
+		if (!pc9800_tsc_cal_khz)
+			pr_warn("PC-98: PIT-based TSC calibration failed, keeping the PIT clocksource\n");
+	}
+
+	return pc9800_tsc_cal_khz;
 }
 
 void __init pc9800_init_platform(void)

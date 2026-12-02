@@ -1491,8 +1491,15 @@ static bool __init determine_cpu_tsc_frequencies(bool early)
 			clocksource_tsc.freq_khz = tsc_khz;
 		}
 	} else {
-		/* We should not be here with non-native cpu calibration */
-		WARN_ON(x86_platform.calibrate_cpu != native_calibrate_cpu);
+		/*
+		 * A platform-specific calibrate_cpu hook means the PC/AT PIT
+		 * path may not exist, and by now the platform timer has been
+		 * handed to the clockevent code.  Retrying the platform hook
+		 * or touching the PC/AT PIT ports here is not safe: keep the
+		 * PIT clocksource and leave the TSC uncalibrated instead.
+		 */
+		if (x86_platform.calibrate_cpu != native_calibrate_cpu)
+			return false;
 		cpu_khz = pit_hpet_ptimer_calibrate_cpu();
 	}
 
