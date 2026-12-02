@@ -124,6 +124,16 @@ config MSDOS_PARTITION
 	help
 	  Say Y here.
 
+config NEC98_PARTITION
+	bool "NEC PC-9800 partition table support"
+	depends on X86_PC9800
+	default y
+	help
+	  Say Y to read the 16-entry partition table stored in sector 1 of
+	  NEC PC-9800 fixed disks. The boot loader supplies the BIOS logical
+	  heads/sectors used to interpret the table; an 8-head, 17-sector
+	  fallback is retained for older loaders and direct kernel boots.
+
 config BSD_DISKLABEL
 	bool "BSD disklabel (FreeBSD partition tables) support"
 	depends on PARTITION_ADVANCED && MSDOS_PARTITION

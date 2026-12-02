@@ -38,6 +38,14 @@ config MDA_CONSOLE
 
 	  If unsure, say N.
 
+config PC98_CONSOLE
+	bool "NEC PC-9800 text console"
+	depends on X86_PC9800 && VT
+	default y
+	help
+	  Use the GDC text character and attribute planes as the system console.
+	  This is required on PC-9800 systems without a framebuffer console.
+
 config CONSOLE_KANJI
 	bool "KANJI support in console"
 	depends on X86_TOWNS && VGA_CONSOLE
@@ -195,4 +203,3 @@ config STI_CONSOLE
 	  The alternative is to use your primary serial port as a console.
 
 endmenu
-

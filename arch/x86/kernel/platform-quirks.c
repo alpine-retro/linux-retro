@@ -5,6 +5,7 @@
 
 #include <asm/setup.h>
 #include <asm/bios_ebda.h>
+#include <asm/pc9800.h>
 
 void __init x86_early_init_platform_quirks(void)
 {
@@ -29,6 +30,10 @@ void __init x86_early_init_platform_quirks(void)
 		x86_platform.legacy.i8042 = X86_LEGACY_I8042_PLATFORM_ABSENT;
 		break;
 	}
+
+	/* Not a subarch of its own: PC-9800 is a compile-time target, and its
+	 * clock and legacy-device answers differ from every case above. */
+	pc9800_init_platform();
 
 	if (x86_platform.set_legacy_features)
 		x86_platform.set_legacy_features();

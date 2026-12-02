@@ -110,8 +110,14 @@ void __init native_init_IRQ(void)
 	    pr_err("%s: request_irq() failed\n", "cascade");
 #else
 	if (!acpi_ioapic && !of_ioapic && nr_legacy_irqs()) {
-		/* IRQ2 is cascade interrupt to second interrupt controller */
-		if (request_irq(2, no_action, IRQF_NO_THREAD, "cascade", NULL))
+		/*
+		 * Unmask the line the second PIC is cascaded into, otherwise
+		 * none of its interrupts reach the CPU. That is IRQ2 on a
+		 * PC/AT but IRQ7 on a PC-9800, so ask the header rather than
+		 * hardcoding a 2.
+		 */
+		if (request_irq(PIC_CASCADE_IR, no_action, IRQF_NO_THREAD,
+				"cascade", NULL))
 			pr_err("%s: request_irq() failed\n", "cascade");
 	}
 #endif /* CONFIG_X86_TOWNS */

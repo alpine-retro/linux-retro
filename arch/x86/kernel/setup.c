@@ -50,6 +50,7 @@
 #include <asm/realmode.h>
 #include <asm/olpc_ofw.h>
 #include <asm/pci-direct.h>
+#include <asm/pc9800.h>
 #include <asm/prom.h>
 #include <asm/proto.h>
 #include <asm/thermal.h>
@@ -390,6 +391,24 @@ int __init ima_get_kexec_buffer(void **addr, size_t *size)
 }
 #endif
 
+static void __init add_pc98_boot_disk(u64 phys_addr, u32 data_len)
+{
+	struct pc98_boot_disk_setup *info;
+	u64 addr = phys_addr + sizeof(struct setup_data);
+
+	if (!IS_ENABLED(CONFIG_X86_PC9800) ||
+	    data_len < sizeof(struct setup_data) + sizeof(*info))
+		return;
+
+	info = early_memremap(addr, sizeof(*info));
+	if (!info) {
+		pr_warn("setup: failed to map PC-98 boot disk data\n");
+		return;
+	}
+	pc9800_set_boot_disk_info(info);
+	early_memunmap(info, sizeof(*info));
+}
+
 static void __init parse_setup_data(void)
 {
 	struct setup_data *data;
@@ -417,6 +436,9 @@ static void __init parse_setup_data(void)
 			break;
 		case SETUP_IMA:
 			add_early_ima_buffer(pa_data);
+			break;
+		case SETUP_PC98_DISK:
+			add_pc98_boot_disk(pa_data, data_len);
 			break;
 		case SETUP_RNG_SEED:
 			data = early_memremap(pa_data, data_len);
@@ -544,6 +566,16 @@ static struct resource standard_io_resources[] = {
 void __init reserve_standard_io_resources(void)
 {
 	int i;
+
+	/*
+	 * This table describes the PC/AT I/O map.  Several ranges are active
+	 * PC-9800 devices instead: 0x41/0x43 is the keyboard and 0xf0 is the
+	 * reset port, for example.  Reserving the AT ranges prevents the native
+	 * PC-9800 drivers from claiming their hardware.  Leave ownership to the
+	 * native drivers rather than installing knowingly false reservations.
+	 */
+	if (IS_ENABLED(CONFIG_X86_PC9800))
+		return;
 
 	/* request I/O space for devices used on all i[345]86 PCs */
 	for (i = 0; i < ARRAY_SIZE(standard_io_resources); i++)
@@ -1205,6 +1237,10 @@ void __init setup_arch(char **cmdline_p)
 #endif /* CONFIG_X86_TOWNS */
 
 #ifdef CONFIG_VT
+#if defined(CONFIG_PC98_CONSOLE)
+	if (IS_ENABLED(CONFIG_X86_PC9800))
+		pc98con_register_screen();
+#endif
 #if defined(CONFIG_VGA_CONSOLE)
 	if (!efi_enabled(EFI_BOOT) || (efi_mem_type(0xa0000) != EFI_CONVENTIONAL_MEMORY))
 		vgacon_register_screen(&screen_info);

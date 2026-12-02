@@ -74,6 +74,82 @@ static struct console early_vga_console = {
 	.index =	-1,
 };
 
+#ifdef CONFIG_X86_PC9800
+/*
+ * Added in the Awe Morris's port.
+ *
+ * PC-9800 text memory has separate character and attribute planes.  This
+ * layout and the 0xe1 visible-text attribute are inherited from the official
+ * Linux 2.6.7 PC-9800 boot console.
+ */
+#define PC98_TEXT_PHYS		0x000a0000
+#define PC98_ATTR_OFFSET	0x00002000
+#define PC98_TEXT_COLUMNS	80
+#define PC98_TEXT_LINES		25
+#define PC98_TEXT_ATTRIBUTE	0x00e1
+
+static void early_pc9800_scroll(void)
+{
+	u8 __iomem *text = __ISA_IO_base + PC98_TEXT_PHYS;
+	u8 __iomem *attr = text + PC98_ATTR_OFFSET;
+	unsigned int cell;
+
+	for (cell = 0; cell < PC98_TEXT_COLUMNS * (PC98_TEXT_LINES - 1);
+	     cell++) {
+		writew(readw(text + 2 * (cell + PC98_TEXT_COLUMNS)),
+		       text + 2 * cell);
+		writew(readw(attr + 2 * (cell + PC98_TEXT_COLUMNS)),
+		       attr + 2 * cell);
+	}
+
+	for (; cell < PC98_TEXT_COLUMNS * PC98_TEXT_LINES; cell++) {
+		writew(' ', text + 2 * cell);
+		writew(PC98_TEXT_ATTRIBUTE, attr + 2 * cell);
+	}
+}
+
+static void early_pc9800_write(struct console *con, const char *str,
+			       unsigned int count)
+{
+	u8 __iomem *text = __ISA_IO_base + PC98_TEXT_PHYS;
+	u8 __iomem *attr = text + PC98_ATTR_OFFSET;
+
+	while (count--) {
+		unsigned char ch = *str++;
+		unsigned int cell;
+
+		if (ch == '\r') {
+			current_xpos = 0;
+			continue;
+		}
+		if (ch == '\n') {
+			current_xpos = 0;
+			current_ypos++;
+		} else {
+			cell = current_ypos * PC98_TEXT_COLUMNS + current_xpos;
+			writew(ch, text + 2 * cell);
+			writew(PC98_TEXT_ATTRIBUTE, attr + 2 * cell);
+			if (++current_xpos == PC98_TEXT_COLUMNS) {
+				current_xpos = 0;
+				current_ypos++;
+			}
+		}
+
+		if (current_ypos == PC98_TEXT_LINES) {
+			early_pc9800_scroll();
+			current_ypos--;
+		}
+	}
+}
+
+static struct console early_pc9800_console = {
+	.name = "earlypc98",
+	.write = early_pc9800_write,
+	.flags = CON_PRINTBUFFER,
+	.index = -1,
+};
+#endif
+
 /* Serial functions loosely based on a similar package from Klaus P. Gerlicher */
 
 static unsigned long early_serial_base = 0x3f8;  /* ttyS0 */
@@ -352,6 +428,13 @@ static int __init setup_early_printk(char *buf)
 	keep = (strstr(buf, "keep") != NULL);
 
 	while (*buf != '\0') {
+#ifdef CONFIG_X86_PC9800
+		if (!strncmp(buf, "pc9800", 6)) {
+			current_xpos = 0;
+			current_ypos = 0;
+			early_console_register(&early_pc9800_console, keep);
+		}
+#endif
 		if (!strncmp(buf, "serial", 6)) {
 			buf += 6;
 			early_serial_init(buf);

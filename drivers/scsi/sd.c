@@ -1496,17 +1496,6 @@ static bool sd_need_revalidate(struct gendisk *disk, struct scsi_disk *sdkp)
 	return test_bit(GD_NEED_PART_SCAN, &disk->state);
 }
 
-#ifndef CONFIG_X86_TOWNS
-unsigned int sd_sector_size(struct gendisk *hd,unsigned int dev)
-{
-        Scsi_Disk *sd;
-
-        sd = (Scsi_Disk*)(hd->real_devices);
-
-        return sd[DEVICE_NR(dev)].sector_size;
-}
-#endif /* CONFIG_X86_TOWNS */
-
 /**
  *	sd_open - open a scsi disk device
  *	@disk: disk to open

@@ -1101,6 +1101,16 @@ config PATA_PLATFORM
 
 	  If unsure, say N.
 
+config PATA_PC9800
+	bool "NEC PC-9800 built-in IDE"
+	depends on X86_PC9800
+	select PATA_PLATFORM
+	default y
+	help
+	  Enable the built-in PC-9800 IDE task-file interface. Its ATA registers
+	  are spaced two I/O ports apart, transfer data in 16-bit PIO mode, and
+	  signal IRQ 9.
+
 config PATA_OF_PLATFORM
 	tristate "OpenFirmware platform device PATA support"
 	depends on OF

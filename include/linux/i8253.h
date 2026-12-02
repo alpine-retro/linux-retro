@@ -14,13 +14,19 @@
 #include <linux/timex.h>
 
 /* i8253A PIT registers */
-#ifdef CONFIG_X86_TOWNS
+#if defined(CONFIG_X86_PC9800)
+#define PIT_MODE	0x77
+#define PIT_CH0		0x71
+#define PIT_CH2		0x75
+#elif defined(CONFIG_X86_TOWNS)
 #define PIT_MODE		0x46
 #else
 #define PIT_MODE	0x43
-#endif /* CONFIG_X86_TOWNS */
+#endif
+#if !defined(CONFIG_X86_PC9800)
 #define PIT_CH0		0x40
 #define PIT_CH2		0x42
+#endif
 
 #define PIT_LATCH	((PIT_TICK_RATE + HZ/2) / HZ)
 

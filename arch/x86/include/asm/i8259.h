@@ -12,7 +12,19 @@ extern unsigned int cached_irq_mask;
 #define cached_slave_mask	(__byte(1, cached_irq_mask))
 
 /* i8259A PIC registers */
-#ifdef CONFIG_X86_TOWNS
+#if defined(CONFIG_X86_PC9800)
+/* PC-9800: both 8259s at 0x00/0x02 and 0x08/0x0a, slave cascades into IR7. */
+#define PIC_MASTER_CMD		0x00
+#define PIC_MASTER_IMR		0x02
+#define PIC_SLAVE_CMD		0x08
+#define PIC_SLAVE_IMR		0x0a
+#define PIC_MASTER_ISR		PIC_MASTER_CMD
+#define PIC_MASTER_POLL		PIC_MASTER_ISR
+#define PIC_MASTER_OCW3		PIC_MASTER_ISR
+#define PIC_CASCADE_IR		7
+#define MASTER_ICW4_DEFAULT	0x1d
+#define SLAVE_ICW4_DEFAULT	0x09
+#elif defined(CONFIG_X86_TOWNS)
 #define PIC_MASTER_CMD		0x00
 #define PIC_MASTER_IMR		0x02
 #define PIC_MASTER_ISR		PIC_MASTER_CMD
@@ -20,8 +32,6 @@ extern unsigned int cached_irq_mask;
 #define PIC_MASTER_OCW3		PIC_MASTER_ISR
 #define PIC_SLAVE_CMD		0x10
 #define PIC_SLAVE_IMR		0x12
-#define PIC_ELCR1		0x4d0
-#define PIC_ELCR2		0x4d1
 #else
 #define PIC_MASTER_CMD		0x20
 #define PIC_MASTER_IMR		0x21
@@ -32,10 +42,20 @@ extern unsigned int cached_irq_mask;
 #define PIC_SLAVE_IMR		0xa1
 #endif /* CONFIG_X86_TOWNS */
 
+#ifndef PIC_MASTER_ISR
+#define PIC_MASTER_ISR		PIC_MASTER_CMD
+#define PIC_MASTER_POLL		PIC_MASTER_ISR
+#define PIC_MASTER_OCW3		PIC_MASTER_ISR
+#endif
+#define PIC_ELCR1		0x4d0
+#define PIC_ELCR2		0x4d1
+
 /* i8259A PIC related value */
+#ifndef CONFIG_X86_PC9800
 #define PIC_CASCADE_IR		2
 #define MASTER_ICW4_DEFAULT	0x01
 #define SLAVE_ICW4_DEFAULT	0x01
+#endif
 #define PIC_ICW4_AEOI		2
 
 extern raw_spinlock_t i8259A_lock;

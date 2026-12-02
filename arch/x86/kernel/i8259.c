@@ -340,7 +340,7 @@ static void unmask_8259A(void)
 static int probe_8259A(void)
 {
 #ifndef CONFIG_X86_TOWNS
-	unsigned char new_val, probe_val = ~(1 << PIC_CASCADE_IR);
+	unsigned char new_val, probe_val = (unsigned char)~(1 << PIC_CASCADE_IR);
 	unsigned long flags;
 
 	/*

@@ -233,6 +233,9 @@
 
 #define PORT_8251	124	/* FM-TOWNS */
 
+/* NEC PC-9800 built-in uPD8251 */
+#define PORT_PC9800_8251	124
+
 /* Generic type identifier for ports which type is not important to userspace. */
 #define PORT_GENERIC	(-1)
 

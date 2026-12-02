@@ -167,10 +167,13 @@ extern void hardpps(const struct timespec64 *, const struct timespec64 *);
 int read_current_timer(unsigned long *timer_val);
 
 /* The clock frequency of the i8253/i8254 PIT */
-#ifdef CONFIG_X86_TOWNS
+#if defined(CONFIG_X86_PC9800)
+extern unsigned long pc9800_pit_tick_rate;
+#define PIT_TICK_RATE pc9800_pit_tick_rate
+#elif defined(CONFIG_X86_TOWNS)
 #define PIT_TICK_RATE 307200ul
 #else
 #define PIT_TICK_RATE 1193182ul
-#endif /* CONFIG_X86_TOWNS */
+#endif
 
 #endif /* LINUX_TIMEX_H */

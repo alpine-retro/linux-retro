@@ -1718,9 +1718,8 @@ static void kbd_rawcode(unsigned char data)
 		put_queue(vc, data);
 }
 
-#ifndef CONFIG_X86_TOWNS
-static
-#endif /* !CONFIG_X86_TOWNS */
+void kbd_keycode(unsigned int keycode, int down, bool hw_raw);
+
 void kbd_keycode(unsigned int keycode, int down, bool hw_raw)
 {
 	struct vc_data *vc = vc_cons[fg_console].d;

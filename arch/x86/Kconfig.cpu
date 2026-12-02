@@ -65,9 +65,33 @@ config M386
 	  Here are the settings recommended for greatest speed:
 	  - "386" for the AMD/Cyrix/Intel 386DX/DXL/SL/SLC/SX, Cyrix/TI
 	  486DLC/DLC2, UMC 486SX-S and the NexGen Nx586.  Only "386" kernels
-	  will run on a 386 class machine.
+	  will run on a 386 class machine.  This experimental target is also
+	  used by the PC-98 port.
 
 	  If you don't know what to do, choose "386".
+
+config M486SX
+	bool "486SX"
+	depends on X86_32
+	help
+	  Select this for an 486-class CPU without an FPU such as
+	  AMD/Cyrix/IBM/Intel SL/SLC/SLC2/SLC3/SX/SX2 and UMC U5S.
+
+config M486
+	bool "486DX"
+	depends on X86_32
+	help
+	  Select this for an 486-class CPU such as AMD/Cyrix/IBM/Intel
+	  486DX/DX2/DX4 and UMC U5D.
+
+config M386
+	bool "386 (experimental, UP only)"
+	depends on X86_32 && !UML && !SMP
+	help
+	  Select this for an Intel 80386-class processor.  The initial Linux
+	  7.1 port supports only uniprocessor PC-98 systems and deliberately
+	  disables facilities which require instructions introduced with the
+	  80486 or later.
 
 config M486SX
 	bool "486SX"
@@ -246,6 +270,14 @@ config MELAN
 
 	  Do not use this option for K6/Athlon/Opteron processors!
 
+config MELAN
+	bool "AMD Elan"
+	depends on X86_32
+	help
+	  Select this for an AMD Elan processor.
+
+	  Do not use this option for K6/Athlon/Opteron processors!
+
 config MGEODEGX1
 	bool "GeodeGX1"
 	depends on X86_32
@@ -325,6 +357,16 @@ config GENERIC_CPU
 
 endchoice
 
+config X86_USER_ATOMIC_386
+	bool "Genuine i386 userspace atomic service"
+	depends on M386
+	default y
+	help
+	  Provide the versioned i386_atomic system call used by a genuine
+	  Intel 80386 glibc.  The 80386 has no CMPXCHG or XADD instruction,
+	  so modern process-shared pthread state machines need a small kernel
+	  service.  This option is restricted to the uniprocessor M386 build.
+
 config X86_GENERIC
 	bool "Generic x86 support"
 	depends on X86_32
@@ -385,7 +427,7 @@ config X86_POPAD_OK
 
 config X86_ALIGNMENT_16
 	def_bool y
-	depends on MWINCHIP3D || MWINCHIPC6 || MCYRIXIII || MELAN || MK6 || M586MMX || M586TSC || M586 || M486SX || M486 || MVIAC3_2 || MGEODEGX1
+	depends on MWINCHIP3D || MWINCHIPC6 || MCYRIXIII || MELAN || M386 || MK6 || M586MMX || M586TSC || M586 || M486SX || M486 || MVIAC3_2 || MGEODEGX1
 
 config X86_INTEL_USERCOPY
 	def_bool y

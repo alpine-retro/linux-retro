@@ -70,6 +70,16 @@ config KEYBOARD_AMIGA
 	  To compile this driver as a module, choose M here: the
 	  module will be called amikbd.
 
+config KEYBOARD_PC98
+	bool "NEC PC-9800 keyboard"
+	depends on X86_PC9800
+	default y
+	help
+	  Keyboard driver for the NEC PC-9800 uPD8251 keyboard (I/O 0x41/0x43,
+	  IRQ1). Polls scancodes and feeds them to the input layer, so the GDC
+	  text console (PC98_CONSOLE) becomes interactive. Say Y for a standalone
+	  PC-98 without a serial console.
+
 config KEYBOARD_APPLESPI
 	tristate "Apple SPI keyboard and trackpad"
 	depends on ACPI && EFI
