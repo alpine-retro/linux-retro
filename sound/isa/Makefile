@@ -11,6 +11,7 @@ snd-cmi8328-y := cmi8328.o
 snd-cmi8330-y := cmi8330.o
 snd-es18xx-y := es18xx.o
 snd-opl3sa2-y := opl3sa2.o
+snd-opna-pc98-y := opna_pc98.o
 snd-sc6000-y := sc6000.o
 snd-sscape-y := sscape.o
 
@@ -22,6 +23,7 @@ obj-$(CONFIG_SND_CMI8328) += snd-cmi8328.o
 obj-$(CONFIG_SND_CMI8330) += snd-cmi8330.o
 obj-$(CONFIG_SND_ES18XX) += snd-es18xx.o
 obj-$(CONFIG_SND_OPL3SA2) += snd-opl3sa2.o
+obj-$(CONFIG_SND_OPNA_PC98) += snd-opna-pc98.o
 obj-$(CONFIG_SND_SC6000) += snd-sc6000.o
 obj-$(CONFIG_SND_SSCAPE) += snd-sscape.o
 

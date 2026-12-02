@@ -196,6 +196,18 @@ config SND_SB16_PC98
 	  To compile this driver as a module, choose M here: the module
 	  will be called snd-sb16-pc98.
 
+config SND_OPNA_PC98
+	tristate "NEC PC-9801-86 (OPNA) PCM"
+	depends on X86_PC9800
+	help
+	  Say Y to include support for the PCM DAC of the NEC PC-9801-86
+	  FM sound board (Yamaha YM2608 OPNA).  The FM and SSG sections
+	  of the board are not driven by this driver; they remain
+	  accessible through the register ports at 0x188-0x18e.
+
+	  To compile this driver as a module, choose M here: the module
+	  will be called snd-opna-pc98.
+
 config SND_ES1688
 	tristate "Generic ESS ES688/ES1688 and ES968 PnP driver"
 	select SND_OPL3_LIB
