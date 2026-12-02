@@ -21,6 +21,7 @@
 #include <linux/vt.h>
 #include <linux/string.h>
 #include <linux/slab.h>
+#include <linux/screen_info.h>
 #include <linux/major.h>
 #include <linux/fs.h>
 #include <linux/console.h>
@@ -28,6 +29,10 @@
 #include <linux/signal.h>
 #include <linux/suspend.h>
 #include <linux/timex.h>
+#ifdef CONFIG_X86_TOWNS
+#include <linux/sysfb.h>
+#include <linux/townskanji.h>
+#endif /* CONFIG_X86_TOWNS */
 
 #include <asm/io.h>
 #include <linux/uaccess.h>
@@ -78,6 +83,11 @@ static inline bool vt_busy(int i)
  * /dev/tty0 (fg_console) as a target is legal, since an implicit aliasing
  * to the current console is done by the main ioctl code.
  */
+
+#ifdef CONFIG_CONSOLE_KANJI
+extern void con_setkanjimode(int, unsigned char);
+extern unsigned char con_getkanjimode(int);
+#endif
 
 #ifdef CONFIG_X86
 #include <asm/syscalls.h>
@@ -236,8 +246,13 @@ int vt_waitactive(int n)
  * these are the valid i/o ports we're allowed to change. they map all the
  * video ports
  */
+#ifdef CONFIG_X86_TOWNS
+#define GPFIRST 0xfff
+#define GPLAST 0xfff
+#else
 #define GPFIRST 0x3b4
 #define GPLAST 0x3df
+#endif /* CONFIG_X86_TOWNS */
 #define GPNUM (GPLAST - GPFIRST + 1)
 
 /*
@@ -326,6 +341,15 @@ static int vt_k_ioctl(struct tty_struct *tty, unsigned int cmd,
 		 * this is naïve.
 		 */
 		return put_user(KB_101, (char __user *)arg);
+
+#ifdef CONFIG_X86_TOWNS
+	 case KDSKBTYPE:
+		 if (!access_ok(up, sizeof (char))) {
+			 return -EFAULT;
+		 }
+		 vt_do_kdskbtype(console, arg);
+		 break;
+#endif /* CONFIG_X86_TOWNS */
 
 		/*
 		 * These cannot be implemented on any machine that implements
@@ -479,6 +503,36 @@ static int vt_k_ioctl(struct tty_struct *tty, unsigned int cmd,
 		break;
 	}
 
+#ifdef CONFIG_CONSOLE_KANJI
+        case KD_SETKANJICODE:
+	{
+		unsigned char ucval;
+		if (!access_ok(up, sizeof (char))) {
+			return -EFAULT;
+		}
+		get_user(ucval,(char __user *) arg);
+		if (ucval > 2) {
+			return -EINVAL;
+		}
+		con_setkanjimode(console, ucval);
+		break;
+	}
+        case KD_GETKANJICODE:
+		if (!access_ok(up, sizeof(char))) {
+			return -EFAULT;
+		}
+		put_user(con_getkanjimode(console), (char __user *) arg);
+		break;
+#endif /* CONFIG_CONSOLE_KANJI */
+#ifdef CONFIG_X86_TOWNS
+       case KD_GETVIDEOMODE:
+	       if (!access_ok(up, sizeof(char))) {
+		       return -EFAULT;
+	       }
+	       struct screen_info *si = &screen_info;
+	       put_user(si->orig_video_mode, (char __user *) arg);
+	       break;
+#endif /* CONFIG_X86_TOWNS */
 	default:
 		return -ENOIOCTLCMD;
 	}
@@ -757,6 +811,15 @@ int vt_ioctl(struct tty_struct *tty,
 		return ret;
 
 	switch (cmd) {
+#ifdef CONFIG_CONSOLE_KANJI
+	case PIO_FONT_KANJI:
+		if (!perm)
+			return -EPERM;
+		return set_get_kanji_font((struct kanji_font_map __user *)arg,1);
+
+	case GIO_FONT_KANJI:
+		return set_get_kanji_font((struct kanji_font_map __user *)arg,0);
+#endif
 	case TIOCLINUX:
 		return tioclinux(tty, arg);
 	case VT_SETMODE:

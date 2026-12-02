@@ -41,7 +41,11 @@
  * Vectors 0x30-0x3f are used for ISA interrupts.
  *   round up to the next 16-vector boundary
  */
+#ifdef CONFIG_X86_TOWNS
+#define ISA_IRQ_VECTOR(irq)		((FIRST_EXTERNAL_VECTOR) + irq)
+#else
 #define ISA_IRQ_VECTOR(irq)		(((FIRST_EXTERNAL_VECTOR + 16) & ~15) + irq)
+#endif /* CONFIG_X86_TOWNS */
 
 /*
  * Special IRQ vectors used by the SMP architecture, 0xf0-0xff

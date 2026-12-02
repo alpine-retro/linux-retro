@@ -385,6 +385,74 @@ repeat:
 	return last_map_addr;
 }
 
+#if defined(CONFIG_X86_TOWNS) && defined(CONFIG_VGA_CONSOLE)
+static void __init towns_physical_mapping_init(pgd_t *pgd_base)
+{
+#define TOWNS_VRAM_MAPSIZE (1024*512)
+#define TOWNS_KROM_MAPSIZE (1024*256)
+	extern unsigned char *towns_vram_base;
+	unsigned long phy_addr;
+	unsigned long end;
+	pgprot_t attr;
+	unsigned long vaddr, pfn;
+	pgd_t *pgd;
+	p4d_t *p4d;
+	pud_t *pud;
+	pmd_t *pmd;
+	pte_t *pte;
+	int k;
+#ifdef CONFIG_WRITE_BACK
+	extern int towns_use_wb;
+#endif
+
+
+	attr = PAGE_KERNEL;
+#ifdef CONFIG_WRITE_BACK
+	if (towns_use_wb)
+		attr.pgprot |= _PAGE_WT;
+#endif
+	if ((inb(0x30) & 0x07) == 0x03)
+		phy_addr=0x00A00000;
+	else
+		phy_addr=0x80000000;
+	end = (unsigned long)__va(max_low_pfn*PAGE_SIZE);
+	towns_vram_base =
+		(unsigned char*)(vaddr = 
+				 ((end+(1024*1024)+PMD_SIZE) & PMD_MASK));
+
+	pgd = pgd_base + pgd_index(vaddr);
+	p4d = p4d_offset(pgd, vaddr);
+	pud = pud_offset(p4d, vaddr);
+	pmd = pmd_offset(pud, vaddr);
+
+	pte = (pte_t *) memblock_alloc_low(PAGE_SIZE, PAGE_SIZE);
+	memset((void*)pte, 0, PAGE_SIZE);
+	set_pmd(pmd, __pmd(_KERNPG_TABLE + __pa(pte)));
+	//	pmd_val(*pmd) = _KERNPG_TABLE + __pa(pte);
+	
+	if (pte != pte_offset_kernel(pmd, 0))
+	   BUG();
+
+	for (k = 0;
+	     (k < PTRS_PER_PTE) &&
+		((unsigned char *) vaddr <=
+		 towns_vram_base+TOWNS_VRAM_MAPSIZE+TOWNS_KROM_MAPSIZE);
+	     pte++, k++) {
+	   pfn = phy_addr >> PAGE_SHIFT;
+	   *pte = pfn_pte(pfn, attr);
+	   vaddr += PAGE_SIZE;
+	   phy_addr += PAGE_SIZE;
+	   if ((unsigned char*)vaddr ==
+	       towns_vram_base+TOWNS_VRAM_MAPSIZE) {
+	      if ((inb(0x30) & 0x07) == 0x03)
+		 phy_addr=0x00F00000;
+	      else
+		 phy_addr=0xC2100000;
+	   }
+	}
+}
+#endif /* CONFIG_X86_TOWNS & CONFIG_VGA_CONSOLE */
+
 #ifdef CONFIG_HIGHMEM
 static void __init permanent_kmaps_init(pgd_t *pgd_base)
 {
@@ -510,6 +578,10 @@ void __init early_ioremap_page_table_range_init(void)
 static void __init pagetable_init(void)
 {
 	pgd_t *pgd_base = swapper_pg_dir;
+
+#if defined(CONFIG_X86_TOWNS) && defined(CONFIG_VGA_CONSOLE)
+	towns_physical_mapping_init(pgd_base);
+#endif /* CONFIG_X86_TOWNS & CONFIG_VGA_CONSOLE */
 
 	permanent_kmaps_init(pgd_base);
 }

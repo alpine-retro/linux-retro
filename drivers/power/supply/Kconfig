@@ -134,7 +134,7 @@ config BATTERY_DS2760
 
 config BATTERY_DS2780
 	tristate "DS2780 battery driver"
-	depends on HAS_IOMEM
+	depends on HAS_IOMEM && !X86_TOWNS
 	select W1
 	select W1_SLAVE_DS2780
 	help
@@ -142,7 +142,7 @@ config BATTERY_DS2780
 
 config BATTERY_DS2781
 	tristate "DS2781 battery driver"
-	depends on HAS_IOMEM
+	depends on HAS_IOMEM && !X86_TOWNS
 	select W1
 	select W1_SLAVE_DS2781
 	help
@@ -265,6 +265,7 @@ config MANAGER_SBS
 
 config BATTERY_BQ27XXX
 	tristate "BQ27xxx battery driver"
+	depends on !X86_TOWNS
 	help
 	  Say Y here to enable support for batteries with BQ27xxx chips.
 
@@ -481,6 +482,7 @@ config CHARGER_ISP1704
 
 config CHARGER_MAX8903
 	tristate "MAX8903 Battery DC-DC Charger for USB and Adapter Power"
+	depends on !X86_TOWNS
 	help
 	  Say Y to enable support for the MAX8903 DC-DC charger and sysfs.
 	  The driver supports controlling charger-enable and current-limit

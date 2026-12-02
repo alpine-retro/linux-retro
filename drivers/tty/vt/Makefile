@@ -4,9 +4,15 @@
 #
 FONTMAPFILE = cp437.uni
 
+ifeq ($(CONFIG_X86_TOWNS),y)
+obj-$(CONFIG_VT)			+= vt_ioctl.o vc_screen.o \
+					   selection.o keyboard.o \
+					   vt.o fmdefkeymap.o
+else
 obj-$(CONFIG_VT)			+= vt_ioctl.o vc_screen.o \
 					   selection.o keyboard.o \
 					   vt.o defkeymap.o
+endif
 obj-$(CONFIG_CONSOLE_TRANSLATIONS)	+= consolemap.o consolemap_deftbl.o
 
 # Files generated that shall be removed upon make clean

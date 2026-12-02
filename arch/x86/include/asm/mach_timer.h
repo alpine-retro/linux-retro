@@ -20,6 +20,15 @@
 
 static inline void mach_prepare_counter(void)
 {
+#ifdef CONFIG_X86_TOWNS
+	/* TOWNSでは、チャネル１(I/O制御用)を使う */
+	/* タイマー１のタイムアウト割り込みを禁止する */
+	outb((inb(0x60) >> 2) & 0x05,0x60);
+	/* カウント値をセット */
+	outb(0x70,0x46);			/* binary, mode 0, LSB/MSB, Ch 1 */
+	outb(CALIBRATE_LATCH & 0xff, 0x42);	/* LSB of count I/OアドレスがATと同じなのは、たんなる偶然よ */
+	outb(CALIBRATE_LATCH >> 8, 0x42);	/* MSB of count */
+#else	/* CONFIG_X86_TOWNS */
        /* Set the Gate high, disable speaker */
 	outb((inb(0x61) & ~0x02) | 0x01, 0x61);
 
@@ -35,14 +44,21 @@ static inline void mach_prepare_counter(void)
 	outb(0xb0, 0x43);			/* binary, mode 0, LSB/MSB, Ch 2 */
 	outb_p(CALIBRATE_LATCH & 0xff, 0x42);	/* LSB of count */
 	outb_p(CALIBRATE_LATCH >> 8, 0x42);       /* MSB of count */
+#endif /* CONFIG_X86_TOWNS */
 }
 
 static inline void mach_countup(unsigned long *count_p)
 {
 	unsigned long count = 0;
+#ifdef CONFIG_X86_TOWNS
+	do {
+	    count++;
+	} while ((inb(0x60) & 0x02) == 0);
+#else	/* CONFIG_X86_TOWNS */
 	do {
 		count++;
 	} while ((inb_p(0x61) & 0x20) == 0);
+#endif /* CONFIG_X86_TOWNS */
 	*count_p = count;
 }
 

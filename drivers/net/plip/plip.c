@@ -30,6 +30,10 @@
  *		Al Viro
  *		  - Changed {enable,disable}_irq handling to make it work
  *		    with new ("stack") semantics.
+ * original modified for FM-TOWNS Copyright (C) 1994 by tag.
+ *	'94. 3. 9. tag & (Yama)
+ *	'94. 7. 2. K.Fukuchi  update to v1.1.20 & 21
+ *	'99.12.24. FUTAMURA Eiji (age) update to v2.2.13
  */
 
 /*
@@ -50,7 +54,11 @@
  *     To use with DOS box, please do (Turn on ARP switch):
  *	# ifconfig plip[0-2] arp
  */
+#ifdef CONFIG_X86_TOWNS
+static const char version[] = "NET3 PLIP version 2.4-parport gniibe@mri.co.jp /for FM-TOWNS by tag,(Yama),K.Fukuchi,age\n";
+#else
 static const char version[] = "NET3 PLIP version 2.4-parport gniibe@mri.co.jp\n";
+#endif /* CONFIG_X86_TOWNS */
 
 /*
   Sources:
@@ -114,7 +122,11 @@ static const char version[] = "NET3 PLIP version 2.4-parport gniibe@mri.co.jp\n"
 #include <asm/byteorder.h>
 
 /* Maximum number of devices to support. */
+#ifdef CONFIG_X86_TOWNS
+#define PLIP_MAX  1
+#else
 #define PLIP_MAX  8
+#endif /* CONFIG_X86_TOWNS */
 
 /* Use 0 for production, 1 for verification, >2 for debug */
 #ifndef NET_DEBUG
@@ -133,6 +145,10 @@ static const unsigned int net_debug = NET_DEBUG;
 
 /* Nibble time out = PLIP_NIBBLE_WAIT * PLIP_DELAY_UNIT usec */
 #define PLIP_NIBBLE_WAIT        3000
+
+#ifdef CONFIG_X86_TOWNS
+#define TOWNS_PAR_STATUS2(p)   ((p)->base_addr + 0x2)
+#endif /* CONFIG_X86_TOWNS */
 
 /* Bottom halves */
 static void plip_kick_bh(struct work_struct *work);
@@ -612,6 +628,9 @@ plip_receive_packet(struct net_device *dev, struct net_local *nl,
 				nl->is_deferred = 1;
 				nl->connection = PLIP_CN_SEND;
 				schedule_delayed_work(&nl->deferred, 1);
+#ifdef CONFIG_X86_TOWNS
+				inb(TOWNS_PAR_STATUS2(dev)); /* clear irq */
+#endif /* TOWNS */
 				enable_parport_interrupts (dev);
 				ENABLE(dev->irq);
 				return OK;
@@ -690,12 +709,18 @@ plip_receive_packet(struct net_device *dev, struct net_local *nl,
 			nl->connection = PLIP_CN_SEND;
 			spin_unlock_irq(&nl->lock);
 			schedule_work(&nl->immediate);
+#ifdef CONFIG_X86_TOWNS
+			inb(TOWNS_PAR_STATUS2(dev)); /* clear irq */
+#endif /* TOWNS */
 			enable_parport_interrupts (dev);
 			ENABLE(dev->irq);
 			return OK;
 		} else {
 			nl->connection = PLIP_CN_NONE;
 			spin_unlock_irq(&nl->lock);
+#ifdef CONFIG_X86_TOWNS
+			inb(TOWNS_PAR_STATUS2(dev)); /* clear irq */
+#endif /* TOWNS */
 			enable_parport_interrupts (dev);
 			ENABLE(dev->irq);
 			return OK;
@@ -865,6 +890,9 @@ plip_send_packet(struct net_device *dev, struct net_local *nl,
 		nl->connection = PLIP_CN_CLOSING;
 		nl->is_deferred = 1;
 		schedule_delayed_work(&nl->deferred, 1);
+#ifdef CONFIG_X86_TOWNS
+		inb(TOWNS_PAR_STATUS2(dev)); /* clear irq */
+#endif /* TOWNS */
 		enable_parport_interrupts (dev);
 		ENABLE(dev->irq);
 		return OK;
@@ -903,6 +931,9 @@ plip_error(struct net_device *dev, struct net_local *nl,
 		nl->connection = PLIP_CN_NONE;
 		nl->should_relinquish = 0;
 		netif_start_queue (dev);
+#ifdef CONFIG_X86_TOWNS
+		inb(TOWNS_PAR_STATUS2(dev)); /* clear irq */
+#endif /* TOWNS */
 		enable_parport_interrupts (dev);
 		ENABLE(dev->irq);
 		netif_wake_queue (dev);
@@ -924,6 +955,10 @@ plip_interrupt(void *dev_id)
 	unsigned char c0;
 	unsigned long flags;
 
+#ifdef CONFIG_X86_TOWNS
+	inb(TOWNS_PAR_STATUS2(dev)); /* clear irq */
+	disable_parport_interrupts (dev);
+#endif /* TOWNS */
 	nl = netdev_priv(dev);
 	rcv = &nl->rcv_data;
 
@@ -1081,6 +1116,9 @@ plip_open(struct net_device *dev)
 	write_data (dev, 0x00);
 
 	/* Enable rx interrupt. */
+#ifdef CONFIG_X86_TOWNS
+	inb(TOWNS_PAR_STATUS2(dev)); /* clear irq */
+#endif /* TOWNS */
 	enable_parport_interrupts (dev);
 	if (dev->irq == -1)
 	{

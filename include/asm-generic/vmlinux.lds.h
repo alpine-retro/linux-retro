@@ -508,6 +508,8 @@
 	}								\
 									\
 	/* Kernel symbol table: strings */				\
+	. = ALIGN(2048);						\
+									\
         __ksymtab_strings : AT(ADDR(__ksymtab_strings) - LOAD_OFFSET) {	\
 		*(__ksymtab_strings)					\
 	}								\

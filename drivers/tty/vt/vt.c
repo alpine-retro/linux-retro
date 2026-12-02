@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0
 /*
  *  Copyright (C) 1991, 1992  Linus Torvalds
+ *  Copyright (C) 1992        TECO (TOWNS patch)
+ *  Copyright (C) 1994        Z80-OOLONG (PIO_FONT & GIO_FONT for TOWNS)
+ *  Copyright (C) 1998        Shouhei Nishi (Renewal for 2.1.57)
+ *
  */
 
 /*
@@ -106,6 +110,9 @@
 #include <linux/ctype.h>
 #include <linux/bsearch.h>
 #include <linux/gcd.h>
+#ifdef CONFIG_X86_TOWNS
+#include <linux/townskanji.h>
+#endif
 
 #define MAX_NR_CON_DRIVER 16
 
@@ -130,9 +137,24 @@ const struct consw *conswitchp;
 /*
  * Here is the default bell parameters: 750HZ, 1/8th of a second
  */
+#ifdef CONFIG_X86_TOWNS
+#define DEFAULT_BELL_PITCH	1200
+#else
 #define DEFAULT_BELL_PITCH	750
+#endif /* CONFIG_X86_TOWNS */
 #define DEFAULT_BELL_DURATION	(HZ/8)
 #define DEFAULT_CURSOR_BLINK_MS	200
+
+#ifdef	CONFIG_CONSOLE_KANJI
+#define mask8(n)	(((unsigned)(n))&0xff)
+#define is_euckana_1_byte(n)	(mask8(n)==0x8e)
+#define is_euckana_2_byte(n)	(0xa1<=mask8(n) && mask8(n)<=0xdf)
+#define is_euc_1_byte(n)	(mask8(n)>=0xa1 && mask8(n)<=0xf4)
+#define is_euc_2_byte(n)	(mask8(n)>=0xa1 && mask8(n)<=0xfe)
+#define is_sjis_1_byte(n)	((mask8(n)>=0x81 && mask8(n)<=0x9f) || \
+				 (mask8(n)>=0xe0 && mask8(n)<=0xea))
+#define is_sjis_2_byte(n)	(mask8(n)>=0x40)
+#endif /* CONFIG_CONSOLE_KANJI */
 
 struct vc vc_cons [MAX_NR_CONSOLES];
 EXPORT_SYMBOL(vc_cons);
@@ -1023,6 +1045,9 @@ static void visual_init(struct vc_data *vc, int num, bool init)
 	vc->vc_complement_mask = 0;
 	vc->vc_can_do_color = 0;
 	vc->vc_cur_blink_ms = DEFAULT_CURSOR_BLINK_MS;
+#ifdef CONFIG_CONSOLE_KANJI
+	vc->vc_kanji_flag=0;
+#endif /* CONFIG_CONSOLE_KANJI */
 	vc->vc_sw->con_init(vc, init);
 	if (!vc->vc_complement_mask)
 		vc->vc_complement_mask = vc->vc_can_do_color ? 0x7700 : 0x0800;
@@ -1382,6 +1407,33 @@ enum { EPecma = 0, EPdec, EPeq, EPgt, EPlt};
 const unsigned char color_table[] = { 0, 4, 2, 6, 1, 5, 3, 7,
 				       8,12,10,14, 9,13,11,15 };
 EXPORT_SYMBOL(color_table);
+
+#ifdef CONFIG_CONSOLE_KANJI
+void set_kanji_mode(int mode)
+{
+	if(vc_cons[fg_console].d->vc_kanji_flag) {
+		vc_cons[fg_console].d->vc_kanji_mode=mode;
+		vc_cons[fg_console].d->vc_kanji_prev_byte=0;
+	}
+}
+
+void con_setkanjimode(int currcons, unsigned char mode)
+{
+	if(vc_cons[currcons].d->vc_kanji_flag) {
+		vc_cons[currcons].d->vc_kanji_mode=mode;
+		vc_cons[currcons].d->vc_kanji_prev_byte=0;
+	}
+}
+
+unsigned char con_getkanjimode(int currcons)
+{
+	if(vc_cons[currcons].d->vc_kanji_flag) {
+		return vc_cons[currcons].d->vc_kanji_mode;
+	} else {
+		return 0;
+	}
+}
+#endif /* CONFIG_CONSOLE_KANJI */
 
 /* the default colour table, for VGA+ colour systems */
 unsigned char default_red[] = {
@@ -2206,6 +2258,16 @@ static void reset_terminal(struct vc_data *vc, int do_clear)
 	save_cur(vc);
 	if (do_clear)
 	    csi_J(vc, CSI_J_VISIBLE);
+#ifdef CONFIG_CONSOLE_KANJI
+	if(vc->vc_kanji_flag) {
+#ifdef CONFIG_CONSOLE_KANJI_SJIS
+		vc->vc_kanji_mode=2;
+#else
+		vc->vc_kanji_mode=1;
+#endif
+		vc->vc_kanji_prev_byte=0;
+	}
+#endif
 }
 
 static void vc_setGx(struct vc_data *vc, unsigned int which, u8 c)
@@ -3313,6 +3375,10 @@ need_more_bytes:
 
 static int vc_translate(struct vc_data *vc, int *c, bool *rescan)
 {
+#ifdef CONFIG_CONSOLE_KANJI
+	int ret;
+	if(!(vc->vc_kanji_flag && vc->vc_kanji_mode)) { /* Kanji not use */
+#endif /* CONFIG_CONSOLE_KANJI */
 	/* Do no translation at all in control states */
 	if (vc->vc_state != ESnormal)
 		return *c;
@@ -3322,6 +3388,75 @@ static int vc_translate(struct vc_data *vc, int *c, bool *rescan)
 
 	/* no utf or alternate charset mode */
 	return vc_translate_ascii(vc, *c);
+#ifdef CONFIG_CONSOLE_KANJI
+	} else if(vc->vc_kanji_mode==1) { /* euc */
+		switch (vc->vc_kanji_prev_byte) {
+		case 0:
+			/* No memorized octet. The received code
+			   may be a first one of multi-byte characters.
+			   If so, memorize it. */
+			if(is_euckana_1_byte(*c) || is_euc_1_byte(*c)) {
+				vc->vc_kanji_prev_byte=*c;
+				ret = -1;
+			}
+			ret=*c;
+			break;
+		case 0x8e:
+			/* Memorized code is SI of the right table
+			   - may be a part of EUC-kana's. */
+			if(is_euckana_2_byte(*c)) {
+				ret=*c;	
+			} else {
+				/* Invalid code has come. (ignore) */
+				ret=0;
+			}
+			vc->vc_kanji_prev_byte=0;
+			break;
+		default:
+			/* Memorized code may be a part of
+			   EUC-kanji's. */
+			if(is_euc_2_byte(*c)) {
+				ret=((vc->vc_kanji_prev_byte&0x7f)<<8)|(*c&0x7f);
+			} else {
+				/* Invalid code has come. (ignore) */
+				ret=0;
+			}
+			vc->vc_kanji_prev_byte=0;
+			break;
+		}
+	} else {
+		/* SJIS */
+		if(vc->vc_kanji_prev_byte==0) { /* 1st byte? */
+			if(is_sjis_1_byte(*c)) { /* SJIS kanji 1st byte? */
+				vc->vc_kanji_prev_byte=*c;
+				ret = -1;
+			} else {
+				ret=*c;
+			}
+		} else { /* 2nd byte */
+			if(is_sjis_2_byte(*c)) {
+				if(vc->vc_kanji_prev_byte>0x9f) {
+					ret=(vc->vc_kanji_prev_byte<<9)-0x16100;
+				} else {
+					ret=(vc->vc_kanji_prev_byte<<9)-0xe100;
+				}
+				if(*c<=0x7f) {
+					ret+=(*c-0x1f);
+				} else if(*c<0x9f) {
+					ret+=(*c-0x20);
+				} else {
+					ret+=(*c-0x7e);
+					ret+=0x100;
+				}
+			} else {
+				/* Invalid code has come. (ignore) */
+				ret=0;
+			}
+			vc->vc_kanji_prev_byte=0;
+		}
+	}
+	return ret;
+#endif /* CONFIG_CONSOLE_KANJI */
 }
 
 static inline unsigned char vc_invert_attr(const struct vc_data *vc)
@@ -3373,6 +3508,10 @@ static bool vc_is_control(struct vc_data *vc, int tc, int c)
 	if (c < BITS_PER_TYPE(CTRL_ALWAYS)) {
 		if (vc->vc_disp_ctrl)
 			return CTRL_ALWAYS & BIT(c);
+#ifdef CONFIG_CONSOLE_KANJI
+		else if(vc->vc_kanji_flag && vc->vc_kanji_mode)
+			return (CTRL_ACTION & BIT(c));
+#endif /* CONFIG_CONSOLE_KANJI */
 		else
 			return vc->vc_utf || (CTRL_ACTION & BIT(c));
 	}
@@ -3380,6 +3519,9 @@ static bool vc_is_control(struct vc_data *vc, int tc, int c)
 	if (c == ASCII_DEL && !vc->vc_disp_ctrl)
 		return true;
 
+#ifdef CONFIG_CONSOLE_KANJI
+	if (!(vc->vc_kanji_flag && vc->vc_kanji_mode))
+#endif /* CONFIG_CONSOLE_KANJI */
 	if (c == ASCII_EXT_CSI)
 		return true;
 
@@ -3395,10 +3537,16 @@ static int vc_con_write_normal(struct vc_data *vc, int tc, int c,
 	u8 width = 1;
 	bool inverse = false;
 
+#ifdef CONFIG_CONSOLE_KANJI
+	if(!vc->vc_kanji_flag || !vc->vc_kanji_mode) {
+#endif /* CONFIG_CONSOLE_KANJI */
 	if (vc->vc_utf && !vc->vc_disp_ctrl) {
 		if (is_double_width(c))
 			width = 2;
 	}
+#ifdef CONFIG_CONSOLE_KANJI
+	}
+#endif /* CONFIG_CONSOLE_KANJI */
 
 	/* Now try to find out how to display it */
 	tc = conv_uni_to_pc(vc, tc);
@@ -3450,16 +3598,48 @@ static int vc_con_write_normal(struct vc_data *vc, int tc, int c,
 			cr(vc);
 			lf(vc);
 		}
+#ifdef CONFIG_CONSOLE_KANJI
+		if(!vc->vc_kanji_flag || !vc->vc_kanji_mode || tc<256) {
+#endif
 		if (vc->vc_decim)
 			insert_char(vc, 1);
 		vc_uniscr_putc(vc, next_c);
 
+#ifdef CONFIG_CONSOLE_KANJI
+		if (himask)
+		    tc = ((vc_attr & ~himask) << 8)
+			+ ((tc & 0x100) ? himask : 0) + (tc & 0xff);
+		else
+		    tc = (vc_attr << 8) + tc;
+		tc &= (~vc->vc_kanji_flag);
+#else
 		if (himask)
 			tc = ((tc & 0x100) ? himask : 0) |
 			      (tc &  0xff);
 		tc |= (vc_attr << 8) & ~himask;
-
+#endif
 		scr_writew(tc, (u16 *)vc->vc_pos);
+#ifdef CONFIG_CONSOLE_KANJI
+		} else {
+			if (vc->vc_decim) {
+				insert_char(vc,1);
+				insert_char(vc,1);
+			}
+			scr_writew(((vc_attr&0x7f)<<8)|((tc&0x7f00)>>8)|vc->vc_kanji_flag,
+				   (unsigned short *) vc->vc_pos);
+			if (vc->state.x == vc_cons[vc->vc_num].d->vc_cols - 1) {
+				if(vc->vc_decawm) {
+					cr(vc);
+					lf(vc);
+				}
+			} else {
+				vc->state.x++;
+				vc->vc_pos+=2;
+			}
+			scr_writew(((vc_attr&0x7f)<<8)|(tc&0x7f)|vc->vc_kanji_flag|0x80,
+				   (unsigned short *) vc->vc_pos);
+		}
+#endif /* CONFIG_CONSOLE_KANJI */
 		scr_writew(next_c, (u16 *)vc->vc_pos + (vc->vc_screenbuf_size >> 1));
 
 		if (con_should_update(vc) && draw->x < 0) {
@@ -4131,6 +4311,17 @@ static int __init con_init(void)
 	pr_info("Console: %s %s %dx%d\n",
 		vc->vc_can_do_color ? "colour" : "mono",
 		display_desc, vc->vc_cols, vc->vc_rows);
+#ifdef CONFIG_CONSOLE_KANJI
+	if(vc->vc_kanji_flag && vc->vc_kanji_mode) {
+		if(vc->vc_kanji_mode==1) {
+			/* EUC */
+			pr_info(" (kanji support with EUC encoding)\n");
+		} else {
+			/* SJIS */
+			pr_info(" (kanji support with SJIS encoding)\n");
+		}
+	}
+#endif
 
 	console_unlock();
 

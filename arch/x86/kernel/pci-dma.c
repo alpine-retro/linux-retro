@@ -18,7 +18,9 @@
 #include <xen/xen.h>
 #include <xen/swiotlb-xen.h>
 
+#ifndef CONFIG_X86_TOWNS
 static bool disable_dac_quirk __read_mostly;
+#endif /* CONFIG_X86_TOWNS */
 
 const struct dma_map_ops *dma_ops;
 EXPORT_SYMBOL(dma_ops);
@@ -146,6 +148,7 @@ static __init int iommu_setup(char *p)
 			iommu_merge = 0;
 		if (!strncmp(p, "forcesac", 8))
 			pr_warn("forcesac option ignored.\n");
+#ifndef CONFIG_X86_TOWNS
 		if (!strncmp(p, "allowdac", 8))
 			pr_warn("allowdac option ignored.\n");
 		if (!strncmp(p, "nodac", 5))
@@ -154,6 +157,7 @@ static __init int iommu_setup(char *p)
 			disable_dac_quirk = true;
 			return 1;
 		}
+#endif /* CONFIG_X86_TOWNS */
 #ifdef CONFIG_SWIOTLB
 		if (!strncmp(p, "soft", 4))
 			x86_swiotlb_enable = true;

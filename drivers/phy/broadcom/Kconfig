@@ -35,6 +35,7 @@ config PHY_BCM_SR_USB
 config BCM_KONA_USB2_PHY
 	tristate "Broadcom Kona USB2 PHY Driver"
 	depends on HAS_IOMEM
+	depends on !X86_TOWNS
 	select GENERIC_PHY
 	help
 	  Enable this to support the Broadcom Kona USB 2.0 PHY.

@@ -183,6 +183,22 @@ struct console_font {
 
 #define KD_FONT_FLAG_DONT_RECALC 	1	/* Don't recalculate hw charcell size [compat] */
 
+#ifdef CONFIG_X86_TOWNS
+struct kanji_font_map {
+	unsigned short jis_code;
+	unsigned char map_high[16];
+	unsigned char map_low[16];
+	};
+
+#define GIO_FONT_KANJI	0x4BF8	/* gets font in kanji expanded form */
+#define PIO_FONT_KANJI	0x4BF9	/* use font in kanji expanded form */
+
+# define KD_GETVIDEOMODE  0x4BFC
+# define KDSKBTYPE        0x4BFD	/* set keyboard type */
+# define KD_GETKANJICODE  0x4BFE
+# define KD_SETKANJICODE  0x4BFF
+#endif /* CONFIG_X86_TOWNS */
+
 /* note: 0x4B00-0x4B4E all have had a value at some time;
    don't reuse for the time being */
 /* note: 0x4B60-0x4B6D, 0x4B70-0x4B72 used above */

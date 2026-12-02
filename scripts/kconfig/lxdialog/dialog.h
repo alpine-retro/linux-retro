@@ -27,6 +27,39 @@
 #define MIN(x,y) (x < y ? x : y)
 #define MAX(x,y) (x > y ? x : y)
 
+#ifdef CONFIG_X86_TOWNS
+#ifdef ACS_ULCORNER
+#undef ACS_ULCORNER
+#endif
+#ifdef ACS_LLCORNER
+#undef ACS_LLCORNER
+#endif
+#ifdef ACS_URCORNER
+#undef ACS_URCORNER
+#endif
+#ifdef ACS_LRCORNER
+#undef ACS_LRCORNER
+#endif
+#ifdef ACS_HLINE
+#undef ACS_HLINE
+#endif
+#ifdef ACS_VLINE
+#undef ACS_VLINE
+#endif
+#ifdef ACS_LTEE
+#undef ACS_LTEE
+#endif
+#ifdef ACS_RTEE
+#undef ACS_RTEE
+#endif
+#ifdef ACS_UARROW
+#undef ACS_UARROW
+#endif
+#ifdef ACS_DARROW
+#undef ACS_DARROW
+#endif
+#endif /* CONFIG_X86_TOWNS */
+
 #ifndef ACS_ULCORNER
 #define ACS_ULCORNER '+'
 #endif

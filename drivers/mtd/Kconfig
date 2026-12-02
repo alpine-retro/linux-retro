@@ -1,5 +1,6 @@
 menuconfig MTD
 	tristate "Memory Technology Device (MTD) support"
+	depends on !X86_TOWNS
 	imply NVMEM
 	help
 	  Memory Technology Devices are flash, RAM and similar chips, often

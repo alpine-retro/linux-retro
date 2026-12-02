@@ -46,8 +46,16 @@
 #include <linux/tty.h>
 #include <linux/uaccess.h>
 #include <linux/vt_kern.h>
+#ifdef CONFIG_X86_TOWNS
+#include <linux/townskbd.h>
+#include <linux/townskanji.h>
+#ifdef	CONFIG_TOWNS_KB_EXTDEV
+#include <linux/fmkyb_extdev.h>
+#endif
+#endif
 
 #include <asm/irq_regs.h>
+
 
 /*
  * Exported functions/variables
@@ -70,11 +78,19 @@ static inline int kbd_defleds(void)
  * Handler Tables.
  */
 
+#ifdef CONFIG_X86_TOWNS
+#define K_HANDLERS\
+	k_self,		k_fn,		k_spec,		k_pad,\
+	k_dead,		k_cons,		k_cur,		k_shift,\
+	k_meta,		k_ascii,	k_lock,	k_lowercase,\
+	k_towns,	k_dead2,	k_brl,		k_ignore
+#else
 #define K_HANDLERS\
 	k_self,		k_fn,		k_spec,		k_pad,\
 	k_dead,		k_cons,		k_cur,		k_shift,\
 	k_meta,		k_ascii,	k_lock,		k_lowercase,\
 	k_slock,	k_dead2,	k_brl,		k_ignore
+#endif /* CONFIG_X86_TOWNS */
 
 typedef void (k_handler_fn)(struct vc_data *vc, unsigned char value,
 			    char up_flag);
@@ -124,7 +140,11 @@ static const unsigned char max_vals[] = {
 	[ KT_ASCII	] = NR_ASCII - 1,
 	[ KT_LOCK	] = NR_LOCK - 1,
 	[ KT_LETTER	] = 255,
+#ifdef CONFIG_X86_TOWNS
+	[ KT_TOWNS	] = NR_TOWNS - 1,
+#else
 	[ KT_SLOCK	] = NR_LOCK - 1,
+#endif /* CONFIG_X86_TOWNS */
 	[ KT_DEAD2	] = 255,
 	[ KT_BRL	] = NR_BRL - 1,
 };
@@ -154,6 +174,171 @@ static int shift_state = 0;
 static unsigned int ledstate = -1U;			/* undefined */
 static unsigned char ledioctl;
 static bool vt_switch;
+
+#ifdef  CONFIG_TOWNS_OYAYUBI_KB
+#ifdef CONFIG_TOWNS_OYAYUBI_KB_EGG
+#undef	CONFIG_TOWNS_OYAYUBI_KB_CANNA
+#else
+#undef	CONFIG_TOWNS_OYAYUBI_KB_EGG
+#endif
+
+/* kana-kanji mode key */
+#if	defined(CONFIG_TOWNS_OYAYUBI_KB_CANNA)
+#define	KANAKANJI_MODE	0xf00f		/* CTRL+O for Canna */
+#elif	defined(CONFIG_TOWNS_OYAYUBI_KB_EGG)
+#define KANAKANJI_MODE	0xf01c		/* CTRL+\ for Egg */
+#else
+#define KANAKANJI_MODE	0xf200		/* NOP */
+#endif
+
+/* scancode */
+#define	EIJI_KEY	0x6a
+#define	SHIFT_LEFT_KEY	0x67
+#define	SHIFT_RIGHT_KEY	0x68
+#define	MUHENKAN_KEY	0x57
+#define	HENKAN_KEY	0x58
+
+static char douji_daken = 0;
+#define DOUJI_BITS  0x03
+#define DOUJI_LEFT  0x02
+#define DOUJI_RIGHT 0x01
+
+/* keyboard type in shiftcode */
+#define	TOWNS_OYAYUBI_KB	0x00
+#define	TOWNS_JIS_KB		0x20
+#define	TOWNS_NEW_JIS_KB	0x40
+#define	TOWNS_KB_MASK		0x60
+
+struct oyayubi_trans_s {
+  char *normal;
+  char *left;
+  char *right;
+};
+static	struct oyayubi_trans_s oyayubi_trans[] = {
+  {"ne", "pe", "mu"},			/* 0x2c: , */
+  {"-",  "}",  "}"},			/* 0x2d: - */
+  {"ho", "bo", "wa"},			/* 0x2e: . */
+  {"@/", "",   "xo"},			/* 0x2f: / */
+  {"0",  "{",  "{"},			/* 0x30: 0 */
+  {"1",  "?",  "?"},			/* 0x31: 1 */
+  {"2",  "/",  "/"},			/* 0x32: 2 */
+  {"3",  "@~", "@~"},			/* 0x33: 3 */
+  {"4",  "[",  "["},			/* 0x34: 4 */
+  {"5",  "]",  "]"},			/* 0x35: 5 */
+  {"6",  "@[", "@["},			/* 0x36: 6 */
+  {"7",  "@]", "@]"},			/* 0x37: 7 */
+  {"8",  "@(", "@("},			/* 0x38: 8 */
+  {"9",  "@)", "@)"},			/* 0x39: 9 */
+  {",",  "",   "@-"},			/* 0x3a: : */
+  {"nn", "",   "xtu"},			/* 0x3b: ; */
+  {"",   "",   ""},			/* 0x3c: < */
+  {"",   "",   ""},			/* 0x3d: = */
+  {"po", "po", "po"},			/* 0x3e: > */
+  {"",   "",   ""},			/* 0x3f: ? */
+  {"",   "",   ""},			/* 0x40: @ */
+  {"u",  "u",  "u"},			/* 0x41: A */
+  {"pe", "pe", "pe"},			/* 0x42: B */
+  {"su", "su", "su"},			/* 0x43: C */
+  {"te", "te", "te"},			/* 0x44: D */
+  {"ta", "ta", "ta"},			/* 0x45: E */
+  {"ke", "ke", "ke"},			/* 0x46: F */
+  {"se", "se", "se"},			/* 0x47: G */
+  {"pa", "pa", "pa"},			/* 0x48: H */
+  {"ku", "ku", "ku"},			/* 0x49: I */
+  {"to", "to", "to"},			/* 0x4a: J */
+  {"ki", "ki", "ki"},			/* 0x4b: K */
+  {"i",  "i",  "i"},			/* 0x4c: L */
+  {"so", "so", "so"},			/* 0x4d: M */
+  {"me", "me", "me"},			/* 0x4e: N */
+  {"tu", "tu", "tu"},			/* 0x4f: O */
+  {",",  ",",  ","},			/* 0x50: P */
+  {".",  ".",  "."},			/* 0x51: Q */
+  {"ko", "ko", "ko"},			/* 0x52: R */
+  {"si", "si", "si"},			/* 0x53: S */
+  {"sa", "sa", "sa"},			/* 0x54: T */
+  {"ti", "ti", "ti"},			/* 0x55: U */
+  {"pu", "pu", "pu"},			/* 0x56: V */
+  {"ka", "ka", "ka"},			/* 0x57: W */
+  {"pi", "pi", "pi"},			/* 0x58: X */
+  {"ra", "ra", "ra"},			/* 0x59: Y */
+  {"@.", "@.", "@."},			/* 0x5a: Z */
+  {"`",  "",   "handakutenn"},		/* 0x5b: [ */
+  {"",   "",   ""},			/* 0x5c: \ */
+  {"",   "",   ""},			/* 0x5d: ] */
+  {"@|", "\\", "\\"},    	       	/* 0x5e: ^ */
+  {"",   "",   ""},			/* 0x5f: _ */
+  {"\"", "",   "dakutenn"},		/* 0x60: ` */
+  {"u",  "wo", "vu"},			/* 0x61: a */
+  {"he", "xi", "be"},			/* 0x62: b */
+  {"su", "ro", "zu"},			/* 0x63: c */
+  {"te", "na", "de"},			/* 0x64: d */
+  {"ta", "ri", "da"},			/* 0x65: e */
+  {"ke", "xyu", "ge"},			/* 0x66: f */
+  {"se", "mo", "ze"},			/* 0x67: g */
+  {"ha", "ba", "mi"},			/* 0x68: h */
+  {"ku", "gu", "ru"},			/* 0x69: i */
+  {"to", "do", "o"},			/* 0x6a: j */
+  {"ki", "gi", "no"},			/* 0x6b: k */
+  {"i",  "po", "xyo"},			/* 0x6c: l */
+  {"so", "zo", "yu"},			/* 0x6d: m */
+  {"me", "pu", "nu"},			/* 0x6e: n */
+  {"tu", "du", "ma"},			/* 0x6f: o */
+  {"@,", "pi", "xe"},			/* 0x70: p */
+  {".",  "xa", ""},			/* 0x71: q */
+  {"ko", "xya", "go"},			/* 0x72: r */
+  {"si", "a",  "ji"},			/* 0x73: s */
+  {"sa", "re", "za"},			/* 0x74: t */
+  {"ti", "di", "ni"},			/* 0x75: u */
+  {"fu", "ya", "bu"},			/* 0x76: v */
+  {"ka", "e",  "ga"},			/* 0x77: w */
+  {"hi", "-",  "bi"},			/* 0x78: x */
+  {"ra", "pa", "yo"},			/* 0x79: y */
+  {"@.", "xu", ""}			/* 0x7a: z */
+};
+
+#endif	/* CONFIG_TOWNS_OYAYUBI_KB */
+
+#ifdef CONFIG_X86_TOWNS
+extern unsigned char towns_shiftcode;
+
+static unsigned char kb_trans[128] = { /* KB101 compat */
+  0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, /* 0x00-0x07 */
+  0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x39, 0x2b, 0x0e, /* 0x08-0x0f */
+  0x0f, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, /* 0x10-0x17 */
+  0x17, 0x18, 0x19, 0x0d, 0x1a, 0x1c, 0x1e, 0x1f, /* 0x18-0x1f */
+  0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, /* 0x20-0x27 */
+  0x27, 0x1b, 0x2c, 0x2d, 0x2e, 0x2f, 0x30, 0x31, /* 0x28-0x2f */
+  0x32, 0x33, 0x34, 0x35, 0x40, 0x39, 0x37, 0x62, /* 0x30-0x37 */
+  0x4e, 0x4a, 0x47, 0x48, 0x49, 0x76, 0x4b, 0x4c, /* 0x38-0x3f */
+  0x4d, 0x00, 0x4f, 0x50, 0x51, 0x60, 0x52, 0x53, /* 0x40-0x47 */
+  0x6e, 0x00, 0x52, 0x6f, 0x00, 0xc8, 0x73, 0xcb, /* 0x48-0x4f */
+  0xd0, 0xcd, 0x61, 0x2a, 0x00, 0x3a, 0x38, 0x38, /* 0x50-0x57 */
+  0x61, 0x39, 0x64, 0x58, 0x38, 0x3b, 0x3c, 0x3d, /* 0x58-0x5f */
+  0x3e, 0x3f, 0x40, 0x41, 0x42, 0x43, 0x44, 0x2a, /* 0x60-0x67 */
+  0x36, 0x57, 0x0f, 0x70, 0x4e, 0x4a, 0x68, 0x61, /* 0x68-0x6f */
+  0x6d, 0x6b, 0x65, 0x74, 0x71, 0x72, 0x78, 0x79, /* 0x70-0x77 */
+  0x75, 0x7a, 0x7b, 0x7c, 0x77, 0x66, 0x00, 0x00, /* 0x78-0x7f */
+};
+
+static unsigned int kb_trans2[128] = { /* KB101 (TOWNS special) */
+  0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, /* 0x00-0x07 */
+  0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f, /* 0x08-0x0f */
+  0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, /* 0x10-0x17 */
+  0x18, 0x19, 0x1a, 0x1b, 0x1c, 0x1d, 0x1e, 0x1f, /* 0x18-0x1f */
+  0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, /* 0x20-0x27 */
+  0x28, 0x0e, 0x2a, 0x2b, 0x2c, 0x2d, 0x2e, 0x2f, /* 0x28-0x2f */
+  0x30, 0x31, 0x32, 0x33, 0x00, 0x35, 0x36, 0x37, /* 0x30-0x37 */
+  0x38, 0x39, 0x3a, 0x3b, 0x3c, 0x3d, 0x3e, 0x3f, /* 0x38-0x3f */
+  0x40, 0x00, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, /* 0x40-0x47 */
+  0x48, 0xff, 0x4a, 0x4b, 0xff, 0x4d, 0x4e, 0x4f, /* 0x48-0x4f */
+  0x50, 0x51, 0x52, 0x53, 0x54, 0x55, 0x56, 0x57, /* 0x50-0x57 */
+  0x58, 0xdc, 0x67, 0x78, 0x79, 0x5d, 0x7b, 0x7c, /* 0x58-0x5f */
+  0x64, 0x65, 0x68, 0x67, 0x69, 0x6a, 0x59, 0xff, /* 0x60-0x67 */
+  0x68, 0x5c, 0xff, 0x6b, 0x6c, 0x5f, 0x62, 0xff, /* 0x68-0x6f */
+  0x70, 0x71, 0x72, 0x73, 0xe1, 0xe2, 0xe3, 0x66, /* 0x70-0x77 */
+  0x74, 0x7e, 0x6d, 0xd6, 0x7d, 0x77, 0xff, 0xff, /* 0x78-0x7f */
+};
+#endif /* CONFIG_X86_TOWNS */
 
 /*
  * Notifier list for console keyboard events
@@ -398,7 +583,11 @@ static void do_compute_shiftstate(void)
 
 	for_each_set_bit(k, key_down, min(NR_KEYS, KEY_CNT)) {
 		sym = U(key_maps[0][k]);
+#ifdef CONFIG_X86_TOWNS
+		if (KTYP(sym) != KT_SHIFT)
+#else
 		if (KTYP(sym) != KT_SHIFT && KTYP(sym) != KT_SLOCK)
+#endif /* CONFIG_X86_TOWNS */
 			continue;
 
 		val = KVAL(sym);
@@ -646,9 +835,58 @@ static void fn_null(struct vc_data *vc)
 	do_compute_shiftstate();
 }
 
+#ifdef CONFIG_X86_TOWNS
+static void fn_caps_off(unsigned char unused)
+{
+	if (rep)
+		return;
+	clr_vc_kbd_led(kbd,VC_CAPSLOCK);
+}
+
+static void fn_screen_code(unsigned char value)
+{
+#ifdef CONFIG_CONSOLE_KANJI
+	set_kanji_mode((int)value);
+#endif
+}
+
+/* Added by S.Nishi 96/03/27 */
+static void fn_hard_poff_now_call(unsigned char dummy)
+{
+#if 0 /* Added by S.Nishi 98/12/01 */
+#if 0
+	hard_poff_now();
+#else
+	towns_poff();
+#endif
+#endif
+}  
+#endif /* CONFIG_X86_TOWNS */
+
 /*
  * Special key handlers
  */
+#ifdef CONFIG_X86_TOWNS
+static void k_towns(struct vc_data *vc, unsigned char value, char up_flag)
+{
+	typedef void (*fnp)(unsigned char);
+	fnp fn_table[] = {
+		fn_screen_code,	fn_screen_code,	fn_screen_code,	fn_caps_off,
+		fn_hard_poff_now_call
+	};
+
+	if (up_flag)
+		return;
+	if (rep)
+		return;
+	if (value >= ARRAY_SIZE(fn_table))
+		return;
+	if (!fn_table[value])
+		return;
+	fn_table[value](value);
+}
+#endif /* CONFIG_X86_TOWNS */
+
 static void k_ignore(struct vc_data *vc, unsigned char value, char up_flag)
 {
 }
@@ -681,6 +919,21 @@ static void k_unicode(struct vc_data *vc, unsigned int value, char up_flag)
 		value = handle_diacr(vc, value);
 
 	if (dead_key_next) {
+#ifdef	CONFIG_TOWNS_OYAYUBI_KB
+	if (kbd_table[fg_console].oyayubi_mode) {
+		if (0x2c <= value && value <= 0x7a) {
+			if (douji_daken == DOUJI_LEFT)
+				puts_queue(vc, oyayubi_trans[value-0x2c].left);
+			else if (douji_daken == DOUJI_RIGHT) 
+				puts_queue(vc, oyayubi_trans[value-0x2c].right);
+			else
+				puts_queue(vc, oyayubi_trans[value-0x2c].normal);
+		}
+		else
+			put_queue(vc, value);
+	}
+	else
+#endif	/* CONFIG_TOWNS_OYAYUBI_KB */
 		dead_key_next = false;
 		diacr = value;
 		return;
@@ -934,6 +1187,7 @@ static void k_lock(struct vc_data *vc, unsigned char value, char up_flag)
 	chg_vc_kbd_lock(kbd, value);
 }
 
+#ifndef CONFIG_X86_TOWNS
 static void k_slock(struct vc_data *vc, unsigned char value, char up_flag)
 {
 	k_shift(vc, value, up_flag);
@@ -947,6 +1201,7 @@ static void k_slock(struct vc_data *vc, unsigned char value, char up_flag)
 		chg_vc_kbd_slock(kbd, value);
 	}
 }
+#endif /* !CONFIG_X86_TOWNS */
 
 /* by default, 300ms interval for combination release */
 static unsigned brl_timeout = 300;
@@ -1271,6 +1526,76 @@ static void kbd_bh(struct tasklet_struct *unused)
 	}
 }
 
+#ifdef CONFIG_X86_TOWNS
+static int emulate_raw(struct vc_data *vc, unsigned int keycode, 
+		       int down, char kb_type)
+{
+    unsigned int keycode1;
+    static int towns_kb_extension = 0;
+
+    switch (kb_type) {
+     case 1:
+     case 2:
+	 if (keycode == 0x7e) {
+	     /* extension */
+	     towns_kb_extension = 1;
+	 } else if (towns_kb_extension) {
+	     keycode1 =0;
+	     if (!down) {
+		 keycode1 = 0x80;
+	     }
+	     switch (keycode) {
+	      case 0x61: /* home */
+		  put_queue(vc, 0x4e | keycode1);
+		  break;
+	      case 0x62: /* end */
+		  put_queue(vc, 0xe0);
+		  put_queue(vc, 0x4f | keycode1);
+		  break;
+	      case 0x5d: /* sysrq */
+		  put_queue(vc, 0x63 | keycode1);
+		  break;
+	      case 0x60: /* scrlk */
+		  put_queue(vc, 0x6e | keycode1);
+		  break;
+	      case 0x74: /* ext1 */
+		  put_queue(vc, 0x75 | keycode1);
+		  break;
+	      case 0x78: /* ext2 */
+		  put_queue(vc, 0x76 | keycode1);
+		  break;
+	     }
+	     towns_kb_extension = 0;
+	 } else {
+	     towns_kb_extension = 0;
+	     keycode &= 0x7f;
+	     if (kb_type == 1) {
+		 keycode1 = kb_trans[keycode];
+	     } else {
+		 keycode1 = kb_trans2[keycode];
+	     }
+	     if (keycode1 & 0x80){
+		 put_queue(vc, 0xe0);
+		 keycode1 &= 0x7f;
+	     }
+	     if (!down)
+		 keycode1 |= 0x80;
+	     put_queue(vc, keycode1);
+	 }
+	 break;
+     default:
+	 put_queue(vc, towns_shiftcode);
+	 put_queue(vc, keycode);
+	 break;
+    }
+    return 0;
+}
+
+static inline bool kbd_is_hw_raw(const struct input_dev *dev)
+{
+	return false;
+}
+#else /* !CONFIG_X86_TOWNS */
 #if defined(CONFIG_X86) || defined(CONFIG_ALPHA) ||\
     defined(CONFIG_MIPS) || defined(CONFIG_PPC) || defined(CONFIG_SPARC) ||\
     defined(CONFIG_PARISC) || defined(CONFIG_SUPERH) ||\
@@ -1382,6 +1707,7 @@ static int emulate_raw(struct vc_data *vc, unsigned int keycode, unsigned char u
 	return 0;
 }
 #endif
+#endif /* CONFIG_X86_TOWNS */
 
 static void kbd_rawcode(unsigned char data)
 {
@@ -1392,7 +1718,10 @@ static void kbd_rawcode(unsigned char data)
 		put_queue(vc, data);
 }
 
-static void kbd_keycode(unsigned int keycode, int down, bool hw_raw)
+#ifndef CONFIG_X86_TOWNS
+static
+#endif /* !CONFIG_X86_TOWNS */
+void kbd_keycode(unsigned int keycode, int down, bool hw_raw)
 {
 	struct vc_data *vc = vc_cons[fg_console].d;
 	unsigned short keysym, *key_map;
@@ -1421,10 +1750,23 @@ static void kbd_keycode(unsigned int keycode, int down, bool hw_raw)
 
 	raw_mode = (kbd->kbdmode == VC_RAW);
 	if (raw_mode && !hw_raw)
+#ifdef CONFIG_X86_TOWNS
+		if (emulate_raw(vc, keycode, down, kbd->kb_type))
+#else
 		if (emulate_raw(vc, keycode, !down << 7))
+#endif /* CONFIG_X86_TOWNS */
 			if (keycode < BTN_MISC && printk_ratelimit())
 				pr_warn("can't emulate rawmode for keycode %d\n",
 					keycode);
+
+#ifdef	CONFIG_TOWNS_OYAYUBI_KB
+	if (keycode & 0x80){
+		if (!(kbd_table[fg_console].oyayubi_mode))
+			keycode &= ~DOUJI_BITS; /* clear douji_daken bit */
+		douji_daken = keycode & DOUJI_BITS; /* remember douji_daken */
+		keycode = keycode & 0x7f;
+	}
+#endif /* CONFIG_TOWNS_OYAYUBI_KB */
 
 #ifdef CONFIG_SPARC
 	if (keycode == KEY_A && sparc_l1_a_state) {
@@ -1434,6 +1776,12 @@ static void kbd_keycode(unsigned int keycode, int down, bool hw_raw)
 #endif
 
 	if (kbd->kbdmode == VC_MEDIUMRAW) {
+#ifdef CONFIG_X86_TOWNS
+	        if (kbd->kb_type == 1){
+		    keycode &= 0x7f;
+		    keycode = kb_trans[keycode];
+		}
+#endif /* CONFIG_X86_TOWNS */
 		/*
 		 * This is extended medium raw mode, with keys above 127
 		 * encoded as 0, high 7 bits, low 7 bits, with the 0 bearing
@@ -1487,6 +1835,35 @@ static void kbd_keycode(unsigned int keycode, int down, bool hw_raw)
 	else
 		return;
 
+#ifdef	CONFIG_TOWNS_OYAYUBI_KB
+	/* for oyayubi-shift-kb only  */
+	if ((towns_shiftcode & TOWNS_KB_MASK) == TOWNS_OYAYUBI_KB) {
+	    oyayubi_mode = kbd->oyayubi_mode;
+	    /* toggle oyayubi_mode */
+	    if ((!oyayubi_mode && 
+		 (keycode == MUHENKAN_KEY || keycode == HENKAN_KEY)) ||
+		(oyayubi_mode && (keycode == EIJI_KEY))) {
+		/* enable/disable Douji-Daken check
+		   0xa4 --> enable
+		   0xa5 --> disable	*/
+		outb(0xa4 + oyayubi_mode, 0x602);
+
+		kbd->oyayubi_mode ^= 1;
+		keysym = KANAKANJI_MODE;
+	    }
+	    else if (oyayubi_mode && (up_flag == 0)) {
+		/* ignore oyayubi_shift input */
+		if (keycode == SHIFT_LEFT_KEY || keycode == SHIFT_RIGHT_KEY)
+		    keysym = 0xf200;
+		/* muhenkan -> return key (henkan kakutei) */
+		else if (keycode == MUHENKAN_KEY)
+		    keysym = 0xf201;
+		/* henkan -> space key (kana-kanji henkan) */
+		else if (keycode == HENKAN_KEY)
+		    keysym = 0xf020;
+	    }
+	}
+#endif	/* CONFIG_TOWNS_OYAYUBI_KB */
 	type = KTYP(keysym);
 
 	if (type < 0xf0) {
@@ -1524,7 +1901,9 @@ static void kbd_keycode(unsigned int keycode, int down, bool hw_raw)
 	param.ledstate = kbd->ledflagstate;
 	atomic_notifier_call_chain(&keyboard_notifier_list, KBD_POST_KEYSYM, &param);
 
+#ifndef CONFIG_X86_TOWNS
 	if (type != KT_SLOCK)
+#endif /* !CONFIG_X86_TOWNS */
 		kbd->slockstate = 0;
 }
 
@@ -1543,6 +1922,9 @@ static void kbd_event(struct input_handle *handle, unsigned int event_type,
 	spin_unlock(&kbd_event_lock);
 
 	tasklet_schedule(&keyboard_tasklet);
+#ifdef	CONFIG_TOWNS_KB_EXTDEV
+	(void) fmkyb_extdev(event_code);
+#endif /* CONFIG_TOWNS_KB_EXTDEV */
 	do_poke_blanked_console = 1;
 	schedule_console_callback();
 }
@@ -1661,9 +2043,19 @@ int __init kbd_init(void)
 		kbd_table[i].slockstate = 0;
 		kbd_table[i].modeflags = KBD_DEFMODE;
 		kbd_table[i].kbdmode = default_utf8 ? VC_UNICODE : VC_XLATE;
+#ifdef	CONFIG_TOWNS_OYAYUBI_KB
+		kbd_table[i].oyayubi_mode = 0;
+#endif	/* CONFIG_TOWNS_OYAYUBI_KB */
+#ifdef CONFIG_X86_TOWNS
+		kbd_table[i].kb_type = 0;
+#endif
 	}
 
 	kbd_init_leds();
+
+#ifdef CONFIG_TOWNS_KB_EXTDEV
+	fmkyb_extdev_init();
+#endif
 
 	error = input_register_handler(&kbd_handler);
 	if (error)
@@ -1824,6 +2216,21 @@ int vt_do_diacrit(unsigned int cmd, void __user *udp, int perm)
 	}
 	return ret;
 }
+
+#ifdef CONFIG_X86_TOWNS
+/**
+ *	vt_do_kdskbtype		-	set keyboard type ioctl
+ *	@console: the console to use
+ *	@arg: the requested type
+ *
+ */
+void vt_do_kdskbtype(unsigned int console, unsigned int arg)
+{
+	struct kbd_struct * kbd = kbd_table + console;
+
+	get_user(kbd->kb_type, (char __user *) arg);
+}
+#endif /* CONFIG_X86_TOWNS */
 
 /**
  *	vt_do_kdskbmode		-	set keyboard mode ioctl
@@ -2183,6 +2590,7 @@ int vt_do_kdgkbmeta(unsigned int console)
 
 /**
  *	vt_reset_unicode	-	reset the unicode status
+ *					and keyboard type (TOWNS only)
  *	@console: console being reset
  *
  *	Restore the unicode console state to its default
@@ -2193,6 +2601,9 @@ void vt_reset_unicode(unsigned int console)
 
 	spin_lock_irqsave(&kbd_event_lock, flags);
 	kbd_table[console].kbdmode = default_utf8 ? VC_UNICODE : VC_XLATE;
+#ifdef CONFIG_X86_TOWNS
+	kbd_table[console].kb_type = 0;
+#endif
 	spin_unlock_irqrestore(&kbd_event_lock, flags);
 }
 
@@ -2288,3 +2699,5 @@ void vt_clr_kbd_mode_bit(unsigned int console, int bit)
 	clr_vc_kbd_mode(kb, bit);
 	spin_unlock_irqrestore(&kbd_event_lock, flags);
 }
+
+EXPORT_SYMBOL(kbd_keycode);

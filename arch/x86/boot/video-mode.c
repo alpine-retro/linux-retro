@@ -12,6 +12,7 @@
  * Set the video mode.  This is separated out into a different
  * file in order to be shared with the ACPI wakeup code.
  */
+#ifndef CONFIG_X86_TOWNS
 
 #include "boot.h"
 #include "video.h"
@@ -169,3 +170,5 @@ int set_mode(u16 mode)
 #endif
 	return 0;
 }
+
+#endif /* X86_TOWNS */

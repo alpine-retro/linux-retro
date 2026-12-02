@@ -507,8 +507,23 @@ extern int parport_proc_unregister(struct parport *pp);
 extern int parport_device_proc_register(struct pardevice *device);
 extern int parport_device_proc_unregister(struct pardevice *device);
 
+#if (defined(CONFIG_PARPORT_FM) || defined(CONFIG_PARPORT_FM_MODULE))
+#include <linux/parport_fm.h>
+#define parport_write_data(p,x)            parport_fm_write_data(p,x)
+#define parport_read_data(p)               parport_fm_read_data(p)
+#define parport_write_control(p,x)         parport_fm_write_control(p,x)
+#define parport_read_control(p)            parport_fm_read_control(p)
+#define parport_frob_control(p,m,v)        parport_fm_frob_control(p,m,v)
+#define parport_read_status(p)             parport_fm_read_status(p)
+#define parport_enable_irq(p)              parport_fm_enable_irq(p)
+#define parport_disable_irq(p)             parport_fm_disable_irq(p)
+#define parport_data_forward(p)            (p)->ops->data_forward(p)
+#define parport_data_reverse(p)            (p)->ops->data_reverse(p)
+#define parport_write_status(p,v)          parport_fm_write_status(p,v)
+#define parport_release_resources(p)       parport_fm_release_resources(p)
+#define parport_claim_resources(p)         parport_fm_claim_resources(p)
 /* If PC hardware is the only type supported, we can optimise a bit.  */
-#if !defined(CONFIG_PARPORT_NOT_PC) && defined(CONFIG_PARPORT_PC)
+#elif !defined(CONFIG_PARPORT_NOT_PC) && defined(CONFIG_PARPORT_PC)
 
 #include <linux/parport_pc.h>
 #define parport_write_data(p,x)            parport_pc_write_data(p,x)

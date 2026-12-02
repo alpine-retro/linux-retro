@@ -22,6 +22,12 @@
 /*
  * High loaded stuff by Hans Lermen & Werner Almesberger, Feb. 1996
  */
+/* 
+ *                  !!!!! NOTE !!!!!!
+ * In TOWNS-Linux, startup happens at absolute address 0x00000000.
+ *	(no high loaded kernel)
+ *
+ */
 	.text
 
 #include <linux/init.h>

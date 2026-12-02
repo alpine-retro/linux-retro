@@ -155,6 +155,9 @@ void hide_boot_cursor(bool hide);
 /* keyboard  provided interfaces */
 int vt_do_diacrit(unsigned int cmd, void __user *up, int eperm);
 int vt_do_kdskbmode(unsigned int console, unsigned int arg);
+#ifdef CONFIG_X86_TOWNS
+void vt_do_kdskbtype(unsigned int console, unsigned int arg);
+#endif /* CONFIG_X86_TOWNS */
 int vt_do_kdskbmeta(unsigned int console, unsigned int arg);
 int vt_do_kbkeycode_ioctl(int cmd, struct kbkeycode __user *user_kbkc,
 			  int perm);

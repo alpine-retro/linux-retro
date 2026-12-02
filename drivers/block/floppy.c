@@ -5,6 +5,12 @@
  *  Copyright (C) 1991, 1992  Linus Torvalds
  *  Copyright (C) 1993, 1994  Alain Knaff
  *  Copyright (C) 1998 Alan Cox
+ *  Copyright (C) 1992        TECO (TOWNS version patch)
+ *                1993        M.tagusari  (support 512 b/s read write)
+ *                1994        M.tagusari  (support format)
+ *                1994        M.tagusari  (rewrite for new version)
+ *                1995        M.tagusari  (support format disk)
+ *                2005        Z80-OOLONG  (fix devfs of J2HD)
  */
 
 /*
@@ -205,7 +211,11 @@ static int slow_floppy;
 #include <asm/irq.h>
 
 static int FLOPPY_IRQ = 6;
+#ifdef CONFIG_X86_TOWNS
+static int FLOPPY_DMA = 0;
+#else
 static int FLOPPY_DMA = 2;
+#endif /* CONFIG_X86_TOWNS */
 static int can_use_virtual_dma = 2;
 /* =======
  * can use virtual DMA:
@@ -245,7 +255,11 @@ static int set_dor(int fdc, char mask, char data);
  *       some ports reference this variable from there. -DaveM
  */
 
+#ifdef CONFIG_X86_TOWNS
+static int allowed_drive_mask = 0x3F;
+#else
 static int allowed_drive_mask = 0x33;
+#endif /* CONFIG_X86_TOWNS */
 
 #include <asm/floppy.h>
 
@@ -374,6 +388,14 @@ static struct {
 {{0,  500, 16, 16, 8000,    1*HZ, 3*HZ,  0, SEL_DLY, 5,  80, 3*HZ, 20, {3,1,2,0,2}, 0,
       0, { 7, 4, 8, 2, 1, 5, 3,10}, 3*HZ/2, 0 }, "unknown" },
 
+#ifdef CONFIG_X86_TOWNS
+{{1,  500, 16, 16, 6000,    1*HZ, 3*HZ, 14, SEL_DLY, 6,  83, 3*HZ, 17, {3,1,2,0,2}, 0,
+      0, {12, 6, 2, 0, 0, 0, 0, 0}, 3*HZ/2, 12}, "5' towns" }, /*5 1/4 TOWNS */
+
+{{2,  500, 16, 16, 4000,    1*HZ, 3*HZ, 10, SEL_DLY, 6,  83, 3*HZ, 20, {3,1,2,0,2}, 0,
+      0, {12, 6, 7, 0, 0, 0, 0, 0}, 3*HZ/2, 12}, "3' towns" }  /*3 1/2 TOWNS */
+
+#else
 {{1,  300, 16, 16, 8000,    1*HZ, 3*HZ,  0, SEL_DLY, 5,  40, 3*HZ, 17, {3,1,2,0,2}, 0,
       0, { 1, 0, 0, 0, 0, 0, 0, 0}, 3*HZ/2, 1 }, "360K PC" }, /*5 1/4 360 KB PC*/
 
@@ -395,6 +417,7 @@ static struct {
  *    read_track                      |      |    Name printed when booting
  *				      |     Native format
  *	            Frequency of disk change checks */
+#endif /* CONFIG_X86_TOWNS */
 };
 
 static struct floppy_drive_params drive_params[N_DRIVE];
@@ -451,7 +474,11 @@ static struct floppy_struct floppy_type[32] = {
 
 	{ 2880,18,2,80,0,0x25,0x00,0xDF,0x02,"h1440" }, /* 10 1.44MB 5.25"  */
 	{ 3360,21,2,80,0,0x1C,0x00,0xCF,0x0C,"H1680" }, /* 11 1.68MB 3.5"   */
+#ifdef CONFIG_X86_TOWNS /* for Japane 2HD */
+	{ 2464,16,2,77,0,0x35,0x08,0xDF,0x74,"J2HD"  },	/* 12 1.23MB        */
+#else
 	{  820,10,2,41,1,0x25,0x01,0xDF,0x2E,"h410"  },	/* 12 410KB 5.25"   */
+#endif /* CONFIG_X86_TOWNS */
 	{ 1640,10,2,82,0,0x25,0x02,0xDF,0x2E,"H820"  },	/* 13 820KB 3.5"    */
 	{ 2952,18,2,82,0,0x25,0x00,0xDF,0x02,"h1476" },	/* 14 1.48MB 5.25"  */
 	{ 3444,21,2,82,0,0x25,0x00,0xDF,0x0C,"H1722" },	/* 15 1.72MB 3.5"   */
@@ -477,7 +504,11 @@ static struct floppy_struct floppy_type[32] = {
 
 static struct gendisk *disks[N_DRIVE][ARRAY_SIZE(floppy_type)];
 
+#ifdef CONFIG_X86_TOWNS
+#define SECTSIZE (FD_SECTSIZE(_floppy))
+#else
 #define SECTSIZE (_FD_SECTSIZE(*floppy))
+#endif /* CONFIG_X86_TOWNS */
 
 /* Auto-detection: Disk type used until the next media change occurs. */
 static struct floppy_struct *current_type[N_DRIVE];
@@ -593,12 +624,20 @@ static unsigned char in_sector_offset;	/* offset within physical sector,
 
 static inline unsigned char fdc_inb(int fdc, int reg)
 {
+#ifdef CONFIG_X86_TOWNS
+	return inb_p(fdc_state[fdc].address + reg);
+#else
 	return fd_inb(fdc_state[fdc].address, reg);
+#endif /* CONFIG_X86_TOWNS */
 }
 
 static inline void fdc_outb(unsigned char value, int fdc, int reg)
 {
+#ifdef CONFIG_X86_TOWNS
+	outb_p(value, fdc_state[fdc].address + reg);
+#else
 	fd_outb(value, fdc_state[fdc].address, reg);
+#endif /* CONFIG_X86_TOWNS */
 }
 
 static inline bool drive_no_geom(int drive)
@@ -746,14 +785,22 @@ static int disk_change(int drive)
 		  "checking disk change line for drive %d\n", drive);
 	debug_dcl(drive_params[drive].flags, "jiffies=%lu\n", jiffies);
 	debug_dcl(drive_params[drive].flags, "disk change line=%x\n",
+#ifdef CONFIG_X86_TOWNS
+		  fdc_inb(fdc, DRV_STATUS) & 0x01);
+#else
 		  fdc_inb(fdc, FD_DIR) & 0x80);
+#endif /* CONFIG_X86_TOWNS */
 	debug_dcl(drive_params[drive].flags, "flags=%lx\n",
 		  drive_state[drive].flags);
 
 	if (drive_params[drive].flags & FD_BROKEN_DCL)
 		return test_bit(FD_DISK_CHANGED_BIT,
 				&drive_state[drive].flags);
+#ifdef CONFIG_X86_TOWNS
+	if ((fdc_inb(fdc, DRV_STATUS) & 0x01)){
+#else
 	if ((fdc_inb(fdc, FD_DIR) ^ drive_params[drive].flags) & 0x80) {
+#endif /* CONFIG_X86_TOWNS */
 		set_bit(FD_VERIFY_BIT, &drive_state[drive].flags);
 					/* verify write protection */
 
@@ -768,6 +815,9 @@ static int disk_change(int drive)
 				DPRINT("Disk type is undefined after disk change\n");
 			current_type[drive] = NULL;
 			floppy_sizes[TOMINOR(drive)] = MAX_DISK_SIZE << 1;
+#ifdef CONFIG_X86_TOWNS
+			set_capacity(disks[drive][ITYPE(TOMINOR(drive))], floppy_sizes[TOMINOR(drive)]);
+#endif /* CONFIG_X86_TOWNS */
 		}
 
 		return 1;
@@ -783,11 +833,67 @@ static inline int is_selected(int dor, int unit)
 	return ((dor & (0x10 << unit)) && (dor & 3) == unit);
 }
 
+#ifndef CONFIG_X86_TOWNS
 static bool is_ready_state(int status)
 {
 	int state = status & (STATUS_READY | STATUS_DIR | STATUS_DMA);
 	return state == STATUS_READY;
 }
+#endif /* CONFIG_X86_TOWNS */
+
+#ifdef CONFIG_X86_TOWNS
+ /*  motor on and select drive */
+static void towns_set_cntl (unsigned char mask, unsigned char data)
+{
+	static unsigned char last_cntl = 0x03;
+
+	last_cntl = (last_cntl & mask) | data;
+	fdc_outb (last_cntl, current_fdc, DRV_CONTROL);
+}
+
+static void towns_set_drv (unsigned char mask, unsigned char data)
+{
+	static unsigned char last_drv = 0x40;
+
+	last_drv = (last_drv & mask) | data;
+	fdc_outb (last_drv, current_fdc, DRV_SELECT);
+}
+
+static void towns_inuse_off (void)
+{
+	int i;
+
+	for ( i=0; i < N_DRIVE; i++) {
+		towns_set_drv (~0x1f, 0);
+		towns_set_drv (~0x0f, (1 << i));
+	}
+	towns_set_drv (~0x0f, 0);
+}
+
+static void towns_inuse_on (unsigned char drive)
+{
+	towns_inuse_off ();
+	towns_set_drv (~0x1f, 0x10);
+	towns_set_drv (~0x0f, drive);
+}
+
+static void towns_set_dor (unsigned char drive)
+{
+	if (drive & 8) {
+		towns_set_cntl (~0x01, 0x01); /* enable irq */
+		if (drive == 8) return;
+	}
+
+	if ((drive & 0xf0) == 0) { /* motor off */
+		towns_set_cntl (~0x10, 0);
+		towns_inuse_off();
+		return;
+	}
+
+	towns_set_cntl (~0x10, 0x10); /* motor on */
+	towns_inuse_on (1 << (drive & 0x03)); /* select drive */
+}
+#endif /* CONFIG_X86_TOWNS */
 
 static int set_dor(int fdc, char mask, char data)
 {
@@ -810,7 +916,11 @@ static int set_dor(int fdc, char mask, char data)
 			disk_change(drive);
 		}
 		fdc_state[fdc].dor = newdor;
+#ifdef CONFIG_X86_TOWNS
+		towns_set_dor( newdor );
+#else
 		fdc_outb(newdor, fdc, FD_DOR);
+#endif /* CONFIG_X86_TOWNS */
 
 		unit = newdor & 0x3;
 		if (!is_selected(olddor, unit) && is_selected(newdor, unit)) {
@@ -825,9 +935,11 @@ static void twaddle(int fdc, int drive)
 {
 	if (drive_params[drive].select_delay)
 		return;
+#ifndef CONFIG_X86_TOWNS
 	fdc_outb(fdc_state[fdc].dor & ~(0x10 << UNIT(drive)),
 		 fdc, FD_DOR);
 	fdc_outb(fdc_state[fdc].dor, fdc, FD_DOR);
+#endif /* CONFIG_X86_TOWNS */
 	drive_state[drive].select_date = jiffies;
 }
 
@@ -874,7 +986,11 @@ static void set_fdc(int drive)
 #endif
 	if (fdc_state[fdc].rawcmd == 2)
 		reset_fdc_info(fdc, 1);
+#ifdef CONFIG_X86_TOWNS
+	if (fdc_inb(fdc, FD_STATUS) & STATUS_BUSY )
+#else
 	if (fdc_inb(fdc, FD_STATUS) != STATUS_READY)
+#endif /* CONFIG_X86_TOWNS */
 		fdc_state[fdc].reset = 1;
 
 	current_drive = drive;
@@ -1039,9 +1155,36 @@ static void fd_watchdog(void)
 		queue_delayed_work(floppy_wq, &fd_timer, HZ / 10);
 	}
 }
+#ifdef CONFIG_X86_TOWNS
+static int interpret_errors(void);
+static int towns_output_byte(int fdc, unsigned char, unsigned short);
+#endif /* CONFIG_X86_TOWNS */
 
 static void main_command_interrupt(void)
 {
+#ifdef CONFIG_X86_TOWNS
+	unsigned int count;
+
+	count = interpret_errors();
+	if (count > 2) {
+		do_floppy = main_command_interrupt;
+		if (reply_buffer[R_SECTOR] >= raw_cmd->cmd[SECT_PER_TRACK]) {
+			towns_set_cntl(~0x04, 0x04); /* select head 1 */
+			towns_output_byte(current_fdc, 1, FD_SECTOR);
+			raw_cmd->cmd[COMMAND] |= 0x08;
+		}
+		if (count == SECTSIZE) {
+			raw_cmd->cmd[COMMAND] &= ~0x10;
+		}
+		else {
+			raw_cmd->cmd[COMMAND] |= 0x10;
+			towns_output_byte(current_fdc, count/SECTSIZE, FD_DATA);
+		}
+		enable_dma(FLOPPY_DMA);
+		towns_output_byte(current_fdc, raw_cmd->cmd[COMMAND], FD_COMMAND);
+		return;
+	}
+#endif /* CONFIG_X86_TOWNS */
 	cancel_delayed_work(&fd_timer);
 	cont->interrupt();
 }
@@ -1099,6 +1242,9 @@ static void setup_DMA(void)
 	release_dma_lock(f);
 #else
 	fd_clear_dma_ff();
+#ifdef CONFIG_X86_TOWNS
+	dma_select_ch (FLOPPY_DMA);
+#endif /* CONFIG_X86_TOWNS */
 	fd_cacheflush(raw_cmd->kernel_data, raw_cmd->length);
 	fd_set_dma_mode((raw_cmd->flags & FD_RAW_READ) ?
 			DMA_MODE_READ : DMA_MODE_WRITE);
@@ -1112,6 +1258,7 @@ static void setup_DMA(void)
 
 static void show_floppy(int fdc);
 
+#ifndef CONFIG_X86_TOWNS
 /* waits until the fdc becomes ready */
 static int wait_til_ready(int fdc)
 {
@@ -1132,8 +1279,34 @@ static int wait_til_ready(int fdc)
 	fdc_state[fdc].reset = 1;
 	return -1;
 }
+#endif /* X86_TOWNS */
 
 /* sends a command byte to the fdc */
+#ifdef CONFIG_X86_TOWNS
+static int towns_output_byte(int fdc, unsigned char byte, unsigned short addr)
+{
+	int counter;
+	unsigned char status = 0;
+
+	if (fdc_state[fdc].reset)
+		return -1;
+	for(counter = 0 ; counter < 10000 && !fdc_state[fdc].reset ; counter++) {
+		status = fdc_inb(fdc,FD_STATUS);
+		udelay(50);
+		if (status & STATUS_BUSY ) {
+			continue;
+		} else {
+			fdc_outb(byte, fdc, addr);
+			return 0;
+		}
+	}
+	fdc_state[fdc].reset = 1;
+	if ( initialized )
+		DPRINT("Unable to send byte %x and addr %x to FDC. Status=%x\n",
+			addr, byte, status);
+	return -1;
+}
+#else
 static int output_byte(int fdc, char byte)
 {
 	int status = wait_til_ready(fdc);
@@ -1157,8 +1330,31 @@ static int output_byte(int fdc, char byte)
 	}
 	return -1;
 }
+#endif /* CONFIG_X86_TOWNS */
 
 /* gets the response from the fdc */
+#ifdef CONFIG_X86_TOWNS
+static int result(int fdc)
+{
+	int counter, status = 0;
+
+	if (fdc_state[fdc].reset)
+		return -1;
+	for (counter = 0 ; counter < 10000 && !fdc_state[fdc].reset ; counter++) {
+		status = fdc_inb(fdc, FD_STATUS);
+		if (status & STATUS_BUSY)
+			continue;
+		else {
+			return status;
+		}
+	}
+	fdc_state[fdc].reset = 1;
+	if ( initialized )
+		DPRINT("Getstatus times out (%x) on fdc %d\n",
+			status, fdc);
+	return -1;
+}
+#else /* !CONFIG_X86_TOWNS */
 static int result(int fdc)
 {
 	int i;
@@ -1187,7 +1383,9 @@ static int result(int fdc)
 	fdc_state[fdc].reset = 1;
 	return -1;
 }
+#endif /* CONFIG_X86_TOWNS */
 
+#ifndef CONFIG_X86_TOWNS
 #define MORE_OUTPUT -2
 /* does the fdc need more output? */
 static int need_more_output(int fdc)
@@ -1202,12 +1400,14 @@ static int need_more_output(int fdc)
 
 	return result(fdc);
 }
+#endif /* CONFIG_X86_TOWNS */
 
 /* Set perpendicular mode as required, based on data rate, if supported.
  * 82077 Now tested. 1Mbps data rate only possible with 82077-1.
  */
 static void perpendicular_mode(int fdc)
 {
+#ifndef CONFIG_X86_TOWNS
 	unsigned char perp_mode;
 
 	if (raw_cmd->rate & 0x40) {
@@ -1241,6 +1441,7 @@ static void perpendicular_mode(int fdc)
 	} else if (perp_mode) {
 		DPRINT("perpendicular mode not supported by this FDC.\n");
 	}
+#endif /* CONFIG_X86_TOWNS */
 }				/* perpendicular_mode */
 
 static int fifo_depth = 0xa;
@@ -1249,12 +1450,14 @@ static int no_fifo;
 static int fdc_configure(int fdc)
 {
 	/* Turn on FIFO */
+#ifndef CONFIG_X86_TOWNS
 	output_byte(fdc, FD_CONFIGURE);
 	if (need_more_output(fdc) != MORE_OUTPUT)
 		return 0;
 	output_byte(fdc, 0);
 	output_byte(fdc, 0x10 | (no_fifo & 0x20) | (fifo_depth & 0xf));
 	output_byte(fdc, 0);    /* pre-compensation from track 0 upwards */
+#endif /* CONFIG_X86_TOWNS */
 	return 1;
 }
 
@@ -1303,6 +1506,7 @@ static void fdc_specify(int fdc, int drive)
 		break;
 	case 1:
 		dtr = 300;
+#ifndef CONFIG_X86_TOWNS
 		if (fdc_state[fdc].version >= FDC_82078) {
 			/* chose the default rate table, not the one
 			 * where 1 = 2 Mbps */
@@ -1312,6 +1516,7 @@ static void fdc_specify(int fdc, int drive)
 				output_byte(fdc, 0xc0);
 			}
 		}
+#endif /* CONFIG_X86_TOWNS */
 		break;
 	case 2:
 		dtr = 250;
@@ -1354,9 +1559,11 @@ static void fdc_specify(int fdc, int drive)
 	if (fdc_state[fdc].spec1 != spec1 ||
 	    fdc_state[fdc].spec2 != spec2) {
 		/* Go ahead and set spec1 and spec2 */
+#ifndef CONFIG_X86_TOWNS
 		output_byte(fdc, FD_SPECIFY);
 		output_byte(fdc, fdc_state[fdc].spec1 = spec1);
 		output_byte(fdc, fdc_state[fdc].spec2 = spec2);
+#endif /* CONFIG_X86_TOWNS */
 	}
 }				/* fdc_specify */
 
@@ -1367,6 +1574,28 @@ static void fdc_specify(int fdc, int drive)
 static int fdc_dtr(void)
 {
 	/* If data rate not already set to desired value, set it. */
+#ifdef CONFIG_X86_TOWNS
+	if ((raw_cmd->rate == fdc_state[current_fdc].dtr) &&
+	    (_floppy->spec1 == fdc_state[current_fdc].spec1))
+		return 0;
+
+	if ((raw_cmd->rate & 3) == 1 ) {
+		towns_set_cntl (~0x20, 0x20);  /* for 2DD clock 1M-Hz*/
+		towns_set_drv ((unsigned char)~0xc0, 0); /* 300 rpm */
+	}
+	else {
+		towns_set_cntl (~0x20, 0); /* for 2HD clock 2M-Hz*/
+		if (_floppy->spec1 == 0xCF) {/* for 2HD(1.44) */
+			towns_set_drv ((unsigned char)~0xc0, 0x80);
+		}
+		else {
+			towns_set_drv ((unsigned char)~0xc0, 0x40);
+		}
+	}
+	towns_set_drv(~0x0f, 0x00);
+	towns_set_drv(~0x0f, 1 << UNIT(current_drive));
+	fdc_state[current_fdc].spec1 = _floppy->spec1;
+#else
 	if ((raw_cmd->rate & 3) == fdc_state[current_fdc].dtr)
 		return 0;
 
@@ -1378,6 +1607,7 @@ static int fdc_dtr(void)
 	 * enforced after data rate changes before R/W operations.
 	 * Pause 5 msec to avoid trouble. (Needs to be 2 jiffies)
 	 */
+#endif /* CONFIG_X86_TOWNS */
 	fdc_state[current_fdc].dtr = raw_cmd->rate & 3;
 	return fd_wait_for_completion(jiffies + 2UL * HZ / 100, floppy_ready);
 }				/* fdc_dtr */
@@ -1390,6 +1620,7 @@ static void tell_sector(void)
 		reply_buffer[R_SIZECODE]);
 }				/* tell_sector */
 
+#ifndef CONFIG_X86_TOWNS
 static void print_errors(void)
 {
 	DPRINT("");
@@ -1420,6 +1651,7 @@ static void print_errors(void)
 	}
 	pr_cont("\n");
 }
+#endif /* CONFIG_X86_TOWNS */
 
 /*
  * OK, this error interpreting routine is called after a
@@ -1430,6 +1662,83 @@ static void print_errors(void)
  */
 static int interpret_errors(void)
 {
+#ifdef CONFIG_X86_TOWNS
+	unsigned int count, sect_size;
+	char bad;
+	unsigned long flags;
+
+	udelay (3000); /* wait a bit for write pulse stable */
+
+	dma_select_ch (FLOPPY_DMA);
+	flags=claim_dma_lock();
+	count = fd_get_dma_residue ();
+	release_dma_lock(flags);
+
+	reply_buffer[R_SECTOR] = fdc_inb(current_fdc,FD_SECTOR);
+	reply_buffer[R_TRACK] = fdc_inb(current_fdc,FD_TRACK);
+	reply_buffer[R_SIZECODE] = raw_cmd->cmd[SIZECODE];
+	reply_buffer[R_HEAD] = (raw_cmd->cmd[COMMAND] & 0x08) >> 3; 
+
+	bad = 1;
+
+	if ((raw_cmd->cmd[COMMAND] == FD_FORMAT) && (raw_cmd->length != count))
+		return 0;
+
+	if ((raw_cmd->cmd[COMMAND] & 0x10) && (inr != 0) &&
+	    (reply_buffer[R_SECTOR] > raw_cmd->cmd[SECTOR]))
+		reply_buffer[R_SECTOR]--;
+
+	sect_size = (raw_cmd->length-count) / 
+		((reply_buffer[R_HEAD]-raw_cmd->cmd[HEAD])*(raw_cmd->cmd[SECT_PER_TRACK])
+		 +reply_buffer[R_SECTOR]-raw_cmd->cmd[SECTOR]+1);
+
+	if (sect_size == SECTSIZE) {
+		if (inr == 0) {
+			reply_buffer[R_SECTOR]++;
+			return count;
+		}
+		else if ((raw_cmd->cmd[COMMAND] & 0x10) != 0) { /* multi bit on */
+			if ((inr & STATUS_REC_NOT_FOUND) != 0) {
+				reply_buffer[R_SECTOR]++;
+				return count;
+			}
+			if (((inr & STATUS_LOST_DATA) != 0) && (count == 0)) {
+				fdc_inb (current_fdc, FD_DATA);
+				fdc_outb (0, current_fdc, FD_DATA); /* clear drq */
+				reply_buffer[R_SECTOR]++;
+				return 0;
+			}
+		}
+	}
+	else {
+		reply_buffer[R_SECTOR] = raw_cmd->cmd[SECTOR];
+		reply_buffer[R_HEAD] = raw_cmd->cmd[HEAD];
+	}
+		
+	if (probing)
+		pr_info("probe failed...\n");
+
+	if (inr & STATUS_WRITE_PROTECT) {
+		DPRINT("Drive is write protected\n");
+		drive_state[current_drive].flags &= ~FD_DISK_WRITABLE;
+		cont->done(0);
+		bad = 2;
+	}
+	else if(floppy_errors >= drive_params[current_drive].max_errors.reporting) {
+		DPRINT("");
+		if (sect_size != SECTSIZE) pr_info ("Bad sector size, ");
+		if (inr & 0x80) pr_info("Not Ready, ");
+		if (inr & 0x20) pr_info("Write Fault, ");
+		if (inr & 0x10) pr_info("Recode not Found, ");
+		if (inr & 0x08) pr_info("CRC Error, ");
+		if (inr & 0x04) pr_info("Lost Data, ");
+		if (inr & 0x02) pr_info("Date Request, ");
+		if (inr & 0x01) pr_info("Busy, ");
+		tell_sector();
+		pr_info (".\n");
+	}
+  	return bad;
+#else
 	char bad;
 
 	if (inr != 7) {
@@ -1475,6 +1784,7 @@ static int interpret_errors(void)
 	default:		/* (0) Normal command termination */
 		return 0;
 	}
+#endif /* CONFIG_X86_TOWNS */
 }
 
 /*
@@ -1517,8 +1827,31 @@ static void setup_rw_floppy(void)
 		do_floppy = main_command_interrupt;
 
 	r = 0;
+#ifdef CONFIG_X86_TOWNS
+	if (raw_cmd->cmd_count != 0) {
+		i = (raw_cmd->cmd[HEAD] << 2);
+		towns_set_cntl (~0x04, i);
+		towns_output_byte (current_fdc, raw_cmd->cmd[TRACK], FD_TRACK);
+		towns_output_byte (current_fdc, raw_cmd->cmd[SECTOR], FD_SECTOR);
+		if (raw_cmd->length > SECTSIZE) {
+			if ((raw_cmd->length/SECTSIZE+raw_cmd->cmd[SECTOR]-1) >
+			    raw_cmd->cmd[SECT_PER_TRACK]) {
+			    towns_output_byte(current_fdc, raw_cmd->cmd[SECT_PER_TRACK], FD_DATA);
+			}
+			else {
+			    towns_output_byte(current_fdc, raw_cmd->length/SECTSIZE+raw_cmd->cmd[SECTOR]-1,
+					     FD_DATA);
+			}
+			raw_cmd->cmd[COMMAND] |= 0x10; /* set multi sector bit */
+		}
+		if (raw_cmd->cmd[COMMAND] != FD_FORMAT)
+			raw_cmd->cmd[COMMAND] |= (i << 1);
+		r = towns_output_byte(current_fdc, raw_cmd->cmd[COMMAND], FD_COMMAND);
+	}
+#else
 	for (i = 0; i < raw_cmd->cmd_count; i++)
 		r |= output_byte(current_fdc, raw_cmd->fullcmd[i]);
+#endif /* CONFIG_X86_TOWNS */
 
 	debugt(__func__, "rw_command");
 
@@ -1544,13 +1877,21 @@ static int blind_seek;
 static void seek_interrupt(void)
 {
 	debugt(__func__, "");
+#ifdef CONFIG_X86_TOWNS
+	if ((raw_cmd->cmd[COMMAND] != FD_FORMAT) && (inr & STATUS_SERROR) != 0) {
+#else
 	if (inr != 2 || (reply_buffer[ST0] & 0xF8) != 0x20) {
+#endif /* CONFIG_X86_TOWNS */
 		DPRINT("seek failed\n");
 		drive_state[current_drive].track = NEED_2_RECAL;
 		cont->error();
 		cont->redo();
 		return;
 	}
+#ifdef CONFIG_X86_TOWNS
+	reply_buffer[ST1] = fdc_inb(current_fdc,FD_TRACK);
+	udelay(drive_params[current_drive].srt);
+#endif /* CONFIG_X86_TOWNS */
 	if (drive_state[current_drive].track >= 0 &&
 	    drive_state[current_drive].track != reply_buffer[ST1] &&
 	    !blind_seek) {
@@ -1571,12 +1912,17 @@ static void check_wp(int fdc, int drive)
 {
 	if (test_bit(FD_VERIFY_BIT, &drive_state[drive].flags)) {
 					/* check write protection */
+#ifdef CONFIG_X86_TOWNS
+		towns_output_byte (fdc, FD_IRQ_CLEAR, FD_COMMAND);
+		reply_buffer[ST3] = result(fdc);
+#else
 		output_byte(fdc, FD_GETSTATUS);
 		output_byte(fdc, UNIT(drive));
 		if (result(fdc) != 1) {
 			fdc_state[fdc].reset = 1;
 			return;
 		}
+#endif /* CONFIG_X86_TOWNS */
 		clear_bit(FD_VERIFY_BIT, &drive_state[drive].flags);
 		clear_bit(FD_NEED_TWADDLE_BIT,
 			  &drive_state[drive].flags);
@@ -1644,18 +1990,30 @@ static void seek_floppy(void)
 	}
 
 	do_floppy = seek_interrupt;
+#ifdef CONFIG_X86_TOWNS
+	towns_output_byte(current_fdc, drive_state[current_drive].track, FD_TRACK);
+	towns_output_byte(current_fdc, track, FD_DATA);
+	if(towns_output_byte(current_fdc, FD_SEEK,FD_COMMAND)){
+	    reset_fdc();
+	    return;
+	}
+#else
 	output_byte(current_fdc, FD_SEEK);
 	output_byte(current_fdc, UNIT(current_drive));
 	if (output_byte(current_fdc, track) < 0) {
 		reset_fdc();
 		return;
 	}
+#endif /* CONFIG_X86_TOWNS */
 	debugt(__func__, "");
 }
 
 static void recal_interrupt(void)
 {
 	debugt(__func__, "");
+#ifdef CONFIG_X86_TOWNS
+	drive_state[current_drive].track = 0;
+#else
 	if (inr != 2)
 		fdc_state[current_fdc].reset = 1;
 	else if (reply_buffer[ST0] & ST0_ECE) {
@@ -1697,6 +2055,7 @@ static void recal_interrupt(void)
 		}
 	} else
 		drive_state[current_drive].track = reply_buffer[ST1];
+#endif /* CONFIG_X86_TOWNS */
 	floppy_ready();
 }
 
@@ -1712,6 +2071,9 @@ static void print_result(char *message, int inr)
 }
 
 /* interrupt handler. Note that this can be called externally on the Sparc */
+#ifdef CONFIG_X86_TOWNS
+static int under_reset = 0;
+#endif /* CONFIG_X86_TOWNS */
 irqreturn_t floppy_interrupt(int irq, void *dev_id)
 {
 	int do_print;
@@ -1725,6 +2087,16 @@ irqreturn_t floppy_interrupt(int irq, void *dev_id)
 	fd_disable_dma();
 	release_dma_lock(f);
 
+#ifdef CONFIG_X86_TOWNS
+	if (under_reset == 1) {
+	    unsigned long flags;
+
+	    spin_lock_irqsave(&floppy_lock, flags);
+	    fdc_outb (FD_IRQ_CLEAR, current_fdc, FD_COMMAND); /* clear IRQ */
+	    spin_unlock_irqrestore(&floppy_lock, flags);
+	    under_reset = 0;
+	}
+#endif /* CONFIG_X86_TOWNS */
 	do_floppy = NULL;
 	if (current_fdc >= N_FDC || fdc_state[current_fdc].address == -1) {
 		/* we don't even know which FDC is the culprit */
@@ -1750,6 +2122,7 @@ irqreturn_t floppy_interrupt(int irq, void *dev_id)
 	inr = result(current_fdc);
 	if (do_print)
 		print_result("unexpected interrupt", inr);
+#ifndef CONFIG_X86_TOWNS
 	if (inr == 0) {
 		int max_sensei = 4;
 		do {
@@ -1761,6 +2134,7 @@ irqreturn_t floppy_interrupt(int irq, void *dev_id)
 		} while ((reply_buffer[ST0] & 0x83) != UNIT(current_drive) &&
 			 inr == 2 && max_sensei);
 	}
+#endif /* CONFIG_X86_TOWNS */
 	if (!handler) {
 		fdc_state[current_fdc].reset = 1;
 		return IRQ_NONE;
@@ -1776,9 +2150,14 @@ static void recalibrate_floppy(void)
 {
 	debugt(__func__, "");
 	do_floppy = recal_interrupt;
+#ifdef CONFIG_X86_TOWNS
+	if (towns_output_byte(current_fdc, FD_RECALIBRATE,FD_COMMAND))
+	    reset_fdc();
+#else
 	output_byte(current_fdc, FD_RECALIBRATE);
 	if (output_byte(current_fdc, UNIT(current_drive)) < 0)
 		reset_fdc();
+#endif /* CONFIG_X86_TOWNS */
 }
 
 /*
@@ -1803,11 +2182,17 @@ static void reset_interrupt(void)
  */
 static void reset_fdc(void)
 {
+#ifndef CONFIG_X86_TOWNS
 	unsigned long flags;
+#endif /* CONFIG_X86_TOWNS */
 
 	do_floppy = reset_interrupt;
 	fdc_state[current_fdc].reset = 0;
 	reset_fdc_info(current_fdc, 0);
+#ifdef CONFIG_X86_TOWNS
+	under_reset = 1;
+	fdc_outb(FD_IRQ, current_fdc, FD_COMMAND);
+#else
 
 	/* Pseudo-DMA may intercept 'reset finished' interrupt.  */
 	/* Irrelevant for systems with true DMA (i386).          */
@@ -1824,6 +2209,7 @@ static void reset_fdc(void)
 		udelay(FD_RESET_DELAY);
 		fdc_outb(fdc_state[current_fdc].dor, current_fdc, FD_DOR);
 	}
+#endif /* CONFIG_X86_TOWNS */
 }
 
 static void show_floppy(int fdc)
@@ -2135,8 +2521,13 @@ static void format_interrupt(void)
 	cont->redo();
 }
 
+#ifdef CONFIG_X86_TOWNS
+#define FM_MODE(x,y) (y)
+#define CT(x) ((x) & ~0x18) /* ignore m and S bit */
+#else
 #define FM_MODE(x, y) ((y) & ~(((x)->rate & 0x80) >> 1))
 #define CT(x) ((x) | 0xc0)
+#endif /* CONFIG_X86_TOWNS */
 
 static void setup_format_params(int track)
 {
@@ -2145,9 +2536,13 @@ static void setup_format_params(int track)
 	int count;
 	int head_shift;
 	int track_shift;
+#ifdef CONFIG_X86_TOWNS
+	char *format_point = floppy_track_buffer;
+#else
 	struct fparm {
 		unsigned char track, head, sect, size;
 	} *here = (struct fparm *)floppy_track_buffer;
+#endif /* CONFIG_X86_TOWNS */
 
 	raw_cmd = &default_raw_cmd;
 	raw_cmd->track = track;
@@ -2185,6 +2580,48 @@ static void setup_format_params(int track)
 		il++;
 
 	/* initialize field */
+#ifdef CONFIG_X86_TOWNS
+	memset (format_point, 0x4e, 80);
+	format_point += 80;		/* gap 0 */
+	memset (format_point, 0x00, 12);
+	format_point += 12;		/* sync */
+	memset (format_point, 0xf6, 3);
+	format_point += 3;
+	*format_point++ = 0xfc;	/* index mark */
+	memset (format_point, 0x4e, _floppy->gap);
+	format_point += _floppy->gap;	/* gap1 */
+
+	for (count = 0; count < raw_cmd->cmd[F_SECT_PER_TRACK]; ++count) {
+		memset (format_point, 0x00, 12);
+		format_point += 12;	/* sync */
+		memset (format_point, 0xf5, 3);
+		format_point += 3;
+		*format_point++ = 0xfe;	/* id adr mark */
+		*format_point++ = format_req.track;
+		*format_point++ = format_req.head;
+		*format_point++ = count+1;
+		*format_point++ = raw_cmd->cmd[F_SIZECODE];
+		*format_point++ = 0xf7;	/* crc */
+		memset (format_point, 0x4e, 22);
+		format_point += 22;	/* gap2 */
+		memset (format_point, 0x00, 12);
+		format_point += 12;	/* sync */
+		memset (format_point, 0xf5, 3);
+		format_point += 3;
+		*format_point++ = 0xfb;	/* data mark */
+		memset (format_point, FD_FILL_BYTE, SECTSIZE);
+		format_point += SECTSIZE;	/* data */
+		*format_point++ = 0xf7;	/* crc */
+		memset (format_point, 0x4e, _floppy->fmt_gap);
+		format_point += _floppy->fmt_gap;	/* gap3 */
+	}
+	memset (format_point, 0x4e,
+		max_buffer_sectors * 1024 -
+		((int)format_point - (int)floppy_track_buffer)); /* gap 4 */
+
+	raw_cmd->cmd[HEAD] = format_req.head; /* Boo!! HEAD = raw_cmd->cmd[F_SECT_PER_TRACK] */
+	raw_cmd->length = max_buffer_sectors * 1024;
+#else
 	for (count = 0; count < raw_cmd->cmd[F_SECT_PER_TRACK]; ++count) {
 		here[count].track = format_req.track;
 		here[count].head = format_req.head;
@@ -2208,6 +2645,7 @@ static void setup_format_params(int track)
 		for (count = 0; count < raw_cmd->cmd[F_SECT_PER_TRACK]; count++)
 			here[count].sect += FD_SECTBASE(_floppy) - 1;
 	}
+#endif /* CONFIG_X86_TOWNS */
 }
 
 static void redo_format(void)
@@ -2335,18 +2773,28 @@ static void rw_interrupt(void)
 
 	ssize = DIV_ROUND_UP(1 << raw_cmd->cmd[SIZECODE], 4);
 
+#ifndef CONFIG_X86_TOWNS
 	if (reply_buffer[ST1] & ST1_EOC)
 		eoc = 1;
 	else
+#endif /* !CONFIG_X86_TOWNS */
 		eoc = 0;
 
+#ifdef CONFIG_X86_TOWNS
+	heads = _floppy->head;
+#else /* !CONFIG_X86_TOWNS */
 	if (raw_cmd->cmd[COMMAND] & 0x80)
 		heads = 2;
 	else
 		heads = 1;
+#endif /* CONFIG_X86_TOWNS */
 
 	nr_sectors = (((reply_buffer[R_TRACK] - raw_cmd->cmd[TRACK]) * heads +
+#ifdef CONFIG_X86_TOWNS
+		       reply_buffer[R_HEAD] - raw_cmd->cmd[HEAD]) * _floppy->sect +
+#else /*!CONFIG_ TOWNS */
 		       reply_buffer[R_HEAD] - raw_cmd->cmd[HEAD]) * raw_cmd->cmd[SECT_PER_TRACK] +
+#endif /* CONFIG_X86_TOWNS */
 		      reply_buffer[R_SECTOR] - raw_cmd->cmd[SECTOR] + eoc) << raw_cmd->cmd[SIZECODE] >> 2;
 
 	if (nr_sectors / ssize >
@@ -2387,6 +2835,9 @@ static void rw_interrupt(void)
 		}
 		current_type[current_drive] = _floppy;
 		floppy_sizes[TOMINOR(current_drive)] = _floppy->size;
+#ifdef CONFIG_X86_TOWNS
+		set_capacity(disks[current_drive][ITYPE(TOMINOR(current_drive))], floppy_sizes[TOMINOR(current_drive)]);
+#endif /* CONFIG_X86_TOWNS */
 		break;
 	}
 
@@ -2396,6 +2847,9 @@ static void rw_interrupt(void)
 			       _floppy->name, current_drive);
 		current_type[current_drive] = _floppy;
 		floppy_sizes[TOMINOR(current_drive)] = _floppy->size;
+#ifdef CONFIG_X86_TOWNS
+		set_capacity(disks[current_drive][ITYPE(TOMINOR(current_drive))], floppy_sizes[TOMINOR(current_drive)]);
+#endif /* CONFIG_X86_TOWNS */
 		probing = 0;
 	}
 
@@ -2500,6 +2954,7 @@ static void copy_buffer(int ssize, int max_sector, int max_sector_2)
 	}
 }
 
+#ifndef CONFIG_X86_TOWNS
 /* work around a bug in pseudo DMA
  * (on some FDCs) pseudo DMA does not stop when the CPU stops
  * sending data.  Hence we need a different way to signal the
@@ -2527,6 +2982,7 @@ static void virtualdmabug_workaround(void)
 					 * points to end of transfer */
 	}
 }
+#endif /* CONFIG_X86_TOWNS */
 
 /*
  * Formulate a read/write request.
@@ -2751,7 +3207,9 @@ static int make_raw_rw_request(void)
 		return 0;
 	}
 
+#ifndef CONFIG_X86_TOWNS
 	virtualdmabug_workaround();
+#endif /* CONFIG_X86_TOWNS */
 	return 2;
 }
 
@@ -2998,6 +3456,9 @@ static void raw_cmd_done(int flag)
 
 		if (raw_cmd->flags & (FD_RAW_READ | FD_RAW_WRITE)) {
 			unsigned long flags;
+#ifdef CONFIG_X86_TOWNS
+			dma_select_ch (FLOPPY_DMA);
+#endif /* CONFIG_X86_TOWNS */
 			flags = claim_dma_lock();
 			raw_cmd->length = fd_get_dma_residue();
 			release_dma_lock(flags);
@@ -3920,6 +4381,49 @@ static void __init config_types(void)
 	bool has_drive = false;
 	int drive;
 
+#ifdef CONFIG_X86_TOWNS
+	int drive_type;
+
+	if(inb_p(DRV_STATUS0) & 0x01) { /* set FD_BROKEN_DCL */
+		for (drive=0; drive < ARRAY_SIZE(default_drive_params); drive++)
+			default_drive_params[drive].params.flags |= FD_BROKEN_DCL;
+	}
+
+	for (drive=0; drive < N_DRIVE; drive++){
+		drive_type = 0;
+		memcpy((char *) &drive_params[drive], (char *) (&default_drive_params->params),
+		       sizeof( struct floppy_drive_params ));
+		if((drive == 0)
+		   || ((drive == 1) && (inb_p(DRV_STATUS0) & 0x80))
+		   || ((drive == 2)
+		       && (((inb_p(DRV_STATUS0) & 0x1c) == 0x14)
+			   || (((inb_p(DRV_STATUS0) & 0x1c) == 0x1c))))
+		   || ((drive == 3)
+		       && (((inb_p(DRV_STATUS0) & 0x1c) == 0x14)))){
+			drive_type = 2;
+		}
+		if((drive == 2)
+		   && (((inb_p(DRV_STATUS0) & 0x1c) == 0x18))){
+			drive_type = 1;
+		}
+		if((drive_type == 1) || (drive_type == 2)){
+			const char *prepend;
+			if (!has_drive) {
+				prepend = "";
+				has_drive = true;
+				pr_info("Floppy drive(s):");
+			} else {
+				prepend = ",";
+			}
+			memcpy((char *) &drive_params[drive],
+			       (char *) (&default_drive_params[drive_type].params),
+			       sizeof(struct floppy_drive_params));
+			pr_cont("%s fd%d is %s", prepend, drive, default_drive_params[drive_type].name);
+		}
+	}
+	outb_p (0x40, DRV_SELECT0);
+	outb_p (0x03, DRV_STATUS0); /* init port */
+#else
 	/* read drive info out of physical CMOS */
 	drive = 0;
 	if (!drive_params[drive].cmos)
@@ -3963,6 +4467,7 @@ static void __init config_types(void)
 		}
 		drive_params[drive] = *params;
 	}
+#endif /* CONFIG_X86_TOWNS */
 
 	if (has_drive)
 		pr_cont("\n");
@@ -4004,6 +4509,9 @@ static int floppy_open(struct gendisk *disk, blk_mode_t mode)
 		goto out2;
 
 	if (!drive_state[drive].fd_ref && (drive_params[drive].flags & FD_BROKEN_DCL)) {
+#ifdef CONFIG_X86_TOWNS
+		current_type[drive] = NULL;
+#endif
 		set_bit(FD_DISK_CHANGED_BIT, &drive_state[drive].flags);
 		set_bit(FD_VERIFY_BIT, &drive_state[drive].flags);
 	}
@@ -4241,6 +4749,29 @@ static const struct block_device_operations floppy_fops = {
 /* This routine was written by David C. Niemi */
 static char __init get_fdc_version(int fdc)
 {
+#ifdef CONFIG_X86_TOWNS
+	unsigned long flags;
+
+	if(fdc_inb(fdc,DRV_STATUS) & 0x01) {
+	    pr_info("NO Check Disk Change. ");
+	} else {
+	    pr_info("Check Disk Change. ");
+	}
+
+	if (!(fdc_inb(fdc,DRV_STATUS) & 0x40)) {
+		spin_lock_irqsave(&floppy_lock, flags);
+		towns_output_byte (fdc, 0x80, FD_DATA);
+		towns_output_byte (fdc, 0xfe, FD_COMMAND);
+		while (1) if ((result(fdc) & 0x03) == 0) break;
+		spin_unlock_irqrestore(&floppy_lock, flags);
+		pr_info("FDC is a MB89312.\n");
+		return FDC_MB89312;
+	}
+	else {
+		pr_info ("FDC is a MB8877A.\n ");
+		return FDC_MB8877;
+	}
+#else
 	int r;
 
 	output_byte(fdc, FD_DUMPREGS);	/* 82072 and better know DUMPREGS */
@@ -4314,6 +4845,7 @@ static char __init get_fdc_version(int fdc)
 			fdc, reply_buffer[ST0] >> 5);
 		return FDC_82078_UNKN;
 	}
+#endif /* CONFIG_X86_TOWNS */
 }				/* get_fdc_version */
 
 /* lilo configuration */
@@ -4871,20 +5403,27 @@ static int floppy_grab_irq_and_dma(void)
 	for (fdc = 0; fdc < N_FDC; fdc++) {
 		if (fdc_state[fdc].address != -1) {
 			reset_fdc_info(fdc, 1);
+#ifndef CONFIG_X86_TOWNS
 			fdc_outb(fdc_state[fdc].dor, fdc, FD_DOR);
+#endif /* CONFIG_X86_TOWNS */
 		}
 	}
 
 	set_dor(0, ~0, 8);	/* avoid immediate interrupt */
 
+#ifndef CONFIG_X86_TOWNS
 	for (fdc = 0; fdc < N_FDC; fdc++)
 		if (fdc_state[fdc].address != -1)
 			fdc_outb(fdc_state[fdc].dor, fdc, FD_DOR);
+#endif /* CONFIG_X86_TOWNS */
 	/*
 	 * The driver will try and free resources and relies on us
 	 * to know if they were allocated or not.
 	 */
 	current_fdc = 0;
+#ifdef CONFIG_X86_TOWNS
+	towns_set_cntl(~0x01, 0x01); /* enable irq */
+#endif /* CONFIG_X86_TOWNS */
 	irqdma_allocated = 1;
 	return 0;
 cleanup:
@@ -4912,6 +5451,9 @@ static void floppy_release_irq_and_dma(void)
 	if (irqdma_allocated) {
 		fd_disable_dma();
 		fd_free_dma();
+#ifdef CONFIG_X86_TOWNS
+		towns_set_cntl(~0x01, 0); /* disable irq */
+#endif /* CONFIG_X86_TOWNS */
 		fd_free_irq();
 		irqdma_allocated = 0;
 	}

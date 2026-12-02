@@ -7,6 +7,7 @@ menu "I2C support"
 
 config I2C
 	tristate "I2C support"
+	depends on !X86_TOWNS
 	select RT_MUTEXES
 	select IRQ_DOMAIN
 	help

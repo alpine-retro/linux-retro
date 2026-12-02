@@ -66,8 +66,14 @@ config LOGO_SUPERH_VGA16
 	default y
 
 config LOGO_SUPERH_CLUT224
+	default "drivers/video/logo/logo_towns_clut224.ppm" if X86_TOWNS
 	bool "224-color SuperH Linux logo"
 	depends on SUPERH
+	default y
+
+config LOGO_TOWNS_CLUT224
+	bool "224-color FM-TOWNS Linux logo"
+	depends on X86_TOWNS
 	default y
 
 endif # LOGO

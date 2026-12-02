@@ -11,6 +11,7 @@
  * Common all-VGA modes
  */
 
+#ifndef CONFIG_X86_TOWNS
 #include "boot.h"
 #include "video.h"
 
@@ -284,3 +285,4 @@ static __videocard video_vga = {
 	.probe		= vga_probe,
 	.set_mode	= vga_set_mode,
 };
+#endif /* X86_TOWNS */

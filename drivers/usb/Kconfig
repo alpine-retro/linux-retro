@@ -29,6 +29,7 @@ config USB_UHCI_BIG_ENDIAN_DESC
 menuconfig USB_SUPPORT
 	bool "USB support"
 	depends on HAS_IOMEM
+	depends on !X86_TOWNS
 	default y
 	help
 	  This option adds core support for Universal Serial Bus (USB).

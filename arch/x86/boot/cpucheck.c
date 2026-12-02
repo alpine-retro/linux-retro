@@ -17,7 +17,7 @@
  * As written, this code is not safe for inclusion into the kernel
  * proper (after FPU initialization, in particular).
  */
-
+#ifndef CONFIG_X86_TOWNS
 #ifdef _SETUP
 # include "boot.h"
 #endif
@@ -223,5 +223,4 @@ int check_knl_erratum(void)
 
 	return -1;
 }
-
-
+#endif /* CONFIG_X86_TOWNS */

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0
+#ifndef CONFIG_X86_TOWNS
 /*
  * scsicam.c - SCSI CAM support functions, use for HDIO_GETGEO, etc.
  *
@@ -255,3 +256,4 @@ int scsicam_bios_param(struct block_device *bdev, sector_t capacity, int *ip)
 	return 0;
 }
 EXPORT_SYMBOL(scsicam_bios_param);
+#endif /* !CONFIG_X86_TOWNS */

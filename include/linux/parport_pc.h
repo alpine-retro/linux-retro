@@ -15,6 +15,7 @@
 #define CONTROL(p)  ((p)->base    + 0x2)
 #define STATUS(p)   ((p)->base    + 0x1)
 #define DATA(p)     ((p)->base    + 0x0)
+#define INPUT_B(p)	inb(p)
 
 struct parport_pc_private {
 	/* Contents of CTR. */
@@ -73,7 +74,7 @@ static __inline__ void parport_pc_write_data(struct parport *p, unsigned char d)
 
 static __inline__ unsigned char parport_pc_read_data(struct parport *p)
 {
-	unsigned char val = inb (DATA (p));
+	unsigned char val = INPUT_B(DATA (p));
 #ifdef DEBUG_PARPORT
 	printk (KERN_DEBUG "parport_pc_read_data(%p) = 0x%02x\n",
 		p, val);
@@ -213,7 +214,7 @@ static __inline__ unsigned char parport_pc_frob_control (struct parport *p,
 
 static __inline__ unsigned char parport_pc_read_status(struct parport *p)
 {
-	return inb(STATUS(p));
+	return INPUT_B(STATUS(p));
 }
 
 

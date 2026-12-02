@@ -14,7 +14,7 @@ extern u64 notrace trace_clock_x86_tsc(void);
 
 #else /* !CONFIG_X86_TSC */
 
-#define ARCH_TRACE_CLOCKS
+# define ARCH_TRACE_CLOCKS
 
 #endif
 

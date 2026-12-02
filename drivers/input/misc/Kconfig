@@ -52,6 +52,7 @@ config INPUT_AB8500_PONKEY
 
 config INPUT_AD714X
 	tristate "Analog Devices AD714x Capacitance Touch Sensor"
+	depends on !X86_TOWNS
 	help
 	  Say Y here if you want to support an AD7142/3/7/8/7A touch sensor.
 
@@ -159,6 +160,7 @@ config INPUT_CS40L50_VIBRA
 
 config INPUT_E3X0_BUTTON
 	tristate "NI Ettus Research USRP E3xx Button support."
+	depends on !X86_TOWNS
 	default n
 	help
 	  Say Y here to enable support for the NI Ettus Research
@@ -358,7 +360,7 @@ config INPUT_CPCAP_PWRBUTTON
 
 config INPUT_WISTRON_BTNS
 	tristate "x86 Wistron laptop button interface"
-	depends on X86_32 && !UML
+	depends on X86_32 && !UML && !X86_TOWNS
 	select INPUT_SPARSEKMAP
 	select NEW_LEDS
 	select LEDS_CLASS
@@ -722,6 +724,7 @@ config INPUT_PCAP
 
 config INPUT_ADXL34X
 	tristate "Analog Devices ADXL34x Three-Axis Digital Accelerometer"
+	depends on !X86_TOWNS
 	default n
 	help
 	  Say Y here if you have a Accelerometer interface using the
@@ -819,6 +822,7 @@ config INPUT_IQS7222
 
 config INPUT_CMA3000
 	tristate "VTI CMA3000 Tri-axis accelerometer"
+	depends on !X86_TOWNS
 	help
 	  Say Y here if you want to use VTI CMA3000_D0x Accelerometer
 	  driver

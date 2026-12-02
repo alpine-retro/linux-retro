@@ -333,6 +333,7 @@ config WM8350_WATCHDOG
 config XILINX_WATCHDOG
 	tristate "Xilinx Watchdog timer"
 	depends on HAS_IOMEM
+	depends on !X86_TOWNS
 	select WATCHDOG_CORE
 	help
 	  Watchdog driver for the xps_timebase_wdt IP core.
@@ -578,7 +579,7 @@ config SA1100_WATCHDOG
 
 config DW_WATCHDOG
 	tristate "Synopsys DesignWare watchdog"
-	depends on HAS_IOMEM
+	depends on HAS_IOMEM && !X86_TOWNS
 	select WATCHDOG_CORE
 	help
 	  Say Y here if to include support for the Synopsys DesignWare
@@ -1098,7 +1099,7 @@ config SUNPLUS_WATCHDOG
 
 config ACQUIRE_WDT
 	tristate "Acquire SBC Watchdog Timer"
-	depends on X86
+	depends on X86 && !X86_TOWNS
 	help
 	  This is the driver for the hardware watchdog on Single Board
 	  Computers produced by Acquire Inc (and others). This watchdog
@@ -1113,6 +1114,7 @@ config ACQUIRE_WDT
 config ADVANTECH_WDT
 	tristate "Advantech SBC Watchdog Timer"
 	depends on (X86 || COMPILE_TEST) && HAS_IOPORT
+	depends on !X86_TOWNS
 	help
 	  If you are configuring a Linux kernel for the Advantech single-board
 	  computer, say `Y' here to support its built-in watchdog timer
@@ -1122,6 +1124,7 @@ config ADVANTECH_WDT
 config ADVANTECH_EC_WDT
 	tristate "Advantech Embedded Controller Watchdog Timer"
 	depends on (X86 || COMPILE_TEST) && HAS_IOPORT
+	depends on !X86_TOWNS
 	select ISA_BUS_API
 	select WATCHDOG_CORE
 	help
@@ -1165,6 +1168,7 @@ config EBC_C384_WDT
 config EXAR_WDT
 	tristate "Exar Watchdog Timer"
 	depends on (X86 || COMPILE_TEST) && HAS_IOPORT
+	depends on !X86_TOWNS
 	select WATCHDOG_CORE
 	help
 	  Enables watchdog timer support for the watchdog timer present
@@ -1227,6 +1231,7 @@ config SC520_WDT
 config SBC_FITPC2_WATCHDOG
 	tristate "Compulab SBC-FITPC2 watchdog"
 	depends on (X86 || COMPILE_TEST) && HAS_IOPORT
+	depends on !X86_TOWNS
 	help
 	  This is the driver for the built-in watchdog timer on the fit-PC2,
 	  fit-PC2i, CM-iAM single-board computers made by Compulab.
@@ -1252,6 +1257,7 @@ config SBC_FITPC2_WATCHDOG
 config EUROTECH_WDT
 	tristate "Eurotech CPU-1220/1410 Watchdog Timer"
 	depends on (X86 || COMPILE_TEST) && HAS_IOPORT
+	depends on !X86_TOWNS
 	help
 	  Enable support for the watchdog timer on the Eurotech CPU-1220 and
 	  CPU-1410 cards.  These are PC/104 SBCs. Spec sheets and product
@@ -1260,6 +1266,7 @@ config EUROTECH_WDT
 config IB700_WDT
 	tristate "IB700 SBC Watchdog Timer"
 	depends on (X86 || COMPILE_TEST) && HAS_IOPORT
+	depends on !X86_TOWNS
 	help
 	  This is the driver for the hardware watchdog on the IB700 Single
 	  Board Computer produced by TMC Technology (www.tmc-uk.com). This
@@ -1277,6 +1284,7 @@ config IB700_WDT
 config IBMASR
 	tristate "IBM Automatic Server Restart"
 	depends on (X86 || COMPILE_TEST) && HAS_IOPORT
+	depends on !X86_TOWNS
 	help
 	  This is the driver for the IBM Automatic Server Restart watchdog
 	  timer built-in into some eServer xSeries machines.
@@ -1287,6 +1295,7 @@ config IBMASR
 config WAFER_WDT
 	tristate "ICP Single Board Computer Watchdog Timer"
 	depends on (X86 || COMPILE_TEST) && HAS_IOPORT
+	depends on !X86_TOWNS
 	help
 	  This is a driver for the hardware watchdog on the ICP Single
 	  Board Computer. This driver is working on (at least) the following
@@ -1370,6 +1379,7 @@ config ITCO_VENDOR_SUPPORT
 config IT8712F_WDT
 	tristate "IT8712F (Smart Guardian) Watchdog Timer"
 	depends on (X86 || COMPILE_TEST) && HAS_IOPORT
+	depends on !X86_TOWNS
 	help
 	  This is the driver for the built-in watchdog timer on the IT8712F
 	  Super I/0 chipset used on many motherboards.
@@ -1383,6 +1393,7 @@ config IT8712F_WDT
 config IT87_WDT
 	tristate "IT87 Watchdog Timer"
 	depends on (X86 || COMPILE_TEST) && HAS_IOPORT
+	depends on !X86_TOWNS
 	select WATCHDOG_CORE
 	help
 	  This is the driver for the hardware watchdog on the ITE IT8607,
@@ -1431,6 +1442,7 @@ config KEMPLD_WDT
 config SC1200_WDT
 	tristate "National Semiconductor PC87307/PC97307 (ala SC1200) Watchdog"
 	depends on (X86 || COMPILE_TEST) && HAS_IOPORT
+	depends on !X86_TOWNS
 	help
 	  This is a driver for National Semiconductor PC87307/PC97307 hardware
 	  watchdog cards as found on the SC1200. This watchdog is mainly used
@@ -1454,6 +1466,7 @@ config SCx200_WDT
 config PC87413_WDT
 	tristate "NS PC87413 watchdog"
 	depends on (X86 || COMPILE_TEST) && HAS_IOPORT
+	depends on !X86_TOWNS
 	help
 	  This is the driver for the hardware watchdog on the PC87413 chipset
 	  This watchdog simply watches your kernel to make sure it doesn't
@@ -1497,6 +1510,7 @@ config RDC321X_WDT
 config 60XX_WDT
 	tristate "SBC-60XX Watchdog Timer"
 	depends on (X86 || COMPILE_TEST) && HAS_IOPORT
+	depends on !X86_TOWNS
 	help
 	  This driver can be used with the watchdog timer found on some
 	  single board computers, namely the 6010 PII based computer.
@@ -1511,6 +1525,7 @@ config 60XX_WDT
 config SBC8360_WDT
 	tristate "SBC8360 Watchdog Timer"
 	depends on X86_32 && HAS_IOPORT
+	depends on !X86_TOWNS
 	help
 
 	  This is the driver for the hardware watchdog on the SBC8360 Single
@@ -1524,6 +1539,7 @@ config SBC8360_WDT
 config SBC7240_WDT
 	tristate "SBC Nano 7240 Watchdog Timer"
 	depends on X86_32 && HAS_IOPORT
+	depends on !X86_TOWNS
 	help
 	  This is the driver for the hardware watchdog found on the IEI
 	  single board computers EPIC Nano 7240 (and likely others). This
@@ -1545,6 +1561,7 @@ config CPU5_WDT
 config SMSC_SCH311X_WDT
 	tristate "SMSC SCH311X Watchdog Timer"
 	depends on (X86 || COMPILE_TEST) && HAS_IOPORT
+	depends on !X86_TOWNS
 	help
 	  This is the driver for the hardware watchdog timer on the
 	  SMSC SCH3112, SCH3114 and SCH3116 Super IO chipset
@@ -1557,6 +1574,7 @@ config SMSC_SCH311X_WDT
 config SMSC37B787_WDT
 	tristate "Winbond SMsC37B787 Watchdog Timer"
 	depends on (X86 || COMPILE_TEST) && HAS_IOPORT
+	depends on !X86_TOWNS
 	help
 	  This is the driver for the hardware watchdog component on the
 	  Winbond SMsC37B787 chipset as used on the NetRunner Mainboard
@@ -1577,6 +1595,7 @@ config SMSC37B787_WDT
 config TQMX86_WDT
 	tristate "TQ-Systems TQMX86 Watchdog Timer"
 	depends on X86 || COMPILE_TEST
+	depends on !X86_TOWNS
 	select WATCHDOG_CORE
 	help
 	  This is the driver for the hardware watchdog timer in the TQMX86 IO
@@ -1603,6 +1622,7 @@ config VIA_WDT
 config W83627HF_WDT
 	tristate "Watchdog timer for W83627HF/W83627DHG and compatibles"
 	depends on (X86 || COMPILE_TEST) && HAS_IOPORT
+	depends on !X86_TOWNS
 	select WATCHDOG_CORE
 	help
 	  This is the driver for the hardware watchdog on the following
@@ -1633,6 +1653,7 @@ config W83627HF_WDT
 config W83877F_WDT
 	tristate "W83877F (EMACS) Watchdog Timer"
 	depends on (X86 || COMPILE_TEST) && HAS_IOPORT
+	depends on !X86_TOWNS
 	help
 	  This is the driver for the hardware watchdog on the W83877F chipset
 	  as used in EMACS PC-104 motherboards (and likely others).  This
@@ -1648,6 +1669,7 @@ config W83877F_WDT
 config W83977F_WDT
 	tristate "W83977F (PCM-5335) Watchdog Timer"
 	depends on (X86 || COMPILE_TEST) && HAS_IOPORT
+	depends on !X86_TOWNS
 	help
 	  This is the driver for the hardware watchdog on the W83977F I/O chip
 	  as used in AAEON's PCM-5335 SBC (and likely others).  This
@@ -1674,6 +1696,7 @@ config MACHZ_WDT
 config SBC_EPX_C3_WATCHDOG
 	tristate "Winsystems SBC EPX-C3 watchdog"
 	depends on (X86 || COMPILE_TEST) && HAS_IOPORT
+	depends on !X86_TOWNS
 	help
 	  This is the driver for the built-in watchdog timer on the EPX-C3
 	  Single-board computer made by Winsystems, Inc.

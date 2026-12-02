@@ -22,6 +22,19 @@
 #define PARPORT_IRQ_PROBEONLY -3
 #define PARPORT_IOHI_AUTO -1
 
+#if (defined(CONFIG_PARPORT_FM) || defined(CONFIG_PARPORT_FM_MODULE))
+#define PARPORT_CONTROL_STROBE    0x0 /* no operation */
+#define PARPORT_CONTROL_AUTOFD    0x0 /* no operation */
+#define PARPORT_CONTROL_INIT      0x0 /* no operation */
+#define PARPORT_CONTROL_SELECT    0x0 /* no operation */
+
+#define PARPORT_STATUS_ERROR      0x02
+#define PARPORT_STATUS_ACK        0x04
+#define PARPORT_STATUS_POW        0x08
+#define PARPORT_STATUS_PAPEROUT   0x40
+#define PARPORT_STATUS_BUSY       0x80
+#define PARPORT_STATUS_SELECT     0x08
+#else
 #define PARPORT_CONTROL_STROBE    0x1
 #define PARPORT_CONTROL_AUTOFD    0x2
 #define PARPORT_CONTROL_INIT      0x4
@@ -32,6 +45,8 @@
 #define PARPORT_STATUS_PAPEROUT   0x20
 #define PARPORT_STATUS_ACK        0x40
 #define PARPORT_STATUS_BUSY       0x80
+
+#endif /* CONFIG_PARPORT_FM */
 
 /* Type classes for Plug-and-Play probe.  */
 typedef enum {

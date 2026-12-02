@@ -6,6 +6,7 @@
 #include <asm/setup.h>
 #include <asm/bios_ebda.h>
 
+#ifndef CONFIG_X86_TOWNS
 /*
  * This function reserves all conventional PC system BIOS related
  * firmware memory areas (some of which are data, some of which
@@ -96,3 +97,4 @@ void __init reserve_bios_regions(void)
 	/* Reserve all memory between bios_start and the 1MB mark: */
 	memblock_reserve(bios_start, 0x100000 - bios_start);
 }
+#endif /* X86_TOWNS */

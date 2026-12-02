@@ -56,6 +56,14 @@ struct kbd_struct {
 #define VC_REPEAT	2	/* keyboard repeat */
 #define VC_CRLF		3	/* 0 - enter sends CR, 1 - enter sends CRLF */
 #define VC_META		4	/* 0 - meta, 1 - meta=prefix with ESC */
+
+
+#ifdef	CONFIG_TOWNS_OYAYUBI_KB
+	unsigned char oyayubi_mode:1;
+#endif	/* CONFIG_TOWNS_OYAYUBI_KB */
+#ifdef CONFIG_X86_TOWNS
+	char kb_type;
+#endif
 };
 
 extern int kbd_init(void);
@@ -98,6 +106,13 @@ static inline void clr_vc_kbd_led(struct kbd_struct * kbd, int flag)
 {
 	kbd->ledflagstate &= ~(1 << flag);
 }
+
+#ifdef CONFIG_X86_TOWNS
+extern inline void clr_vc_kbd_lock(struct kbd_struct * kbd, int flag)
+{
+	kbd->lockstate &= ~(1 << flag);
+}
+#endif
 
 static inline void chg_vc_kbd_lock(struct kbd_struct * kbd, int flag)
 {

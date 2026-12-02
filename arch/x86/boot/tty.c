@@ -15,10 +15,17 @@
 
 int early_serial_base;
 
+#ifdef CONFIG_X86_TOWNS
+#define XMTRDY          0x01
+
+#define TXR             0       /*  Transmit register (WRITE) */
+#define LSR             2       /*  Line Status               */
+#else
 #define XMTRDY          0x20
 
 #define TXR             0       /*  Transmit register (WRITE) */
 #define LSR             5       /*  Line Status               */
+#endif /* CONFIG_X86_TOWNS */
 
 /*
  * These functions are in .inittext so they can be used to signal
@@ -37,14 +44,34 @@ static void __section(".inittext") serial_putchar(int ch)
 
 static void __section(".inittext") bios_putchar(int ch)
 {
+#if !defined(CONFIG_X86_TOWNS) || defined(DEBUG_TOWNS)
 	struct biosregs ireg;
+#endif /* CONFIG_X86_TOWNS */
 
+#ifdef CONFIG_X86_TOWNS
+#ifndef DEBUG_TOWNS
+	/* print nothing # Dummy routine */
+	return;
+#else
+	static unsigned char prtmsgbuf[2] = {0,0};
+	prtmsgbuf[0] = ch;
+	asm volatile("pushal; pushw %%ds; int $0x21; popw %%ds; popal"
+		     : : "d" (prtmsgbuf), "a" (0x0900) : "memory");
+	initregs(&ireg);
+	ireg.dx = prtmsgbuf;
+	ireg.ex = 0;
+	ireg.ah = 0x09;
+	ireg.al = 0x00;
+	intcall(0x21, &ireg, NULL);
+#endif /* DEBUG_TOWNS */
+#else /* ! X86_TOWNS */
 	initregs(&ireg);
 	ireg.bx = 0x0007;
 	ireg.cx = 0x0001;
 	ireg.ah = 0x0e;
 	ireg.al = ch;
 	intcall(0x10, &ireg, NULL);
+#endif /* CONFIG_X86_TOWNS */
 }
 
 void __section(".inittext") putchar(int ch)
@@ -64,6 +91,7 @@ void __section(".inittext") puts(const char *str)
 		putchar(*str++);
 }
 
+#ifndef CONFIG_X86_TOWNS
 /*
  * Read the CMOS clock through the BIOS, and return the
  * seconds in BCD.
@@ -134,4 +162,4 @@ int getchar_timeout(void)
 
 	return 0;		/* Timeout! */
 }
-
+#endif /* CONFIG_X86_TOWNS */

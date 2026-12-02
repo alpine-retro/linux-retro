@@ -30,6 +30,50 @@
 #define LP_NO_REVERSE  0x0400 /* No reverse mode available. */
 #define LP_DATA_AVAIL  0x0800 /* Data is available. */
 
+#ifdef CONFIG_X86_TOWNS
+/* 
+ * bit defines for status port 1
+ * base
+ */
+#define LP_PBUSY	0x80
+#define LP_POUTPA	0x40
+#define LP_PFUSE	0x20
+#define LP_PTHSN	0x10
+#define LP_PPOW		0x08
+#define LP_PACK		0x04
+#define LP_PERRORP	0x02
+#define LP_PPREADY	0x01
+
+/* 
+ * bit defines for status port 2
+ * base + 2
+ */
+#define LP_PSELECD	0x08
+/*
+#define LP_PRINTF3	0x04
+#define LP_PRINTF2	0x02
+#define LP_PRINTF1	0x01
+*/
+
+/* 
+ * defines for control port
+ * base + 2 
+ */
+#define LP_PSELECP	0x00  /* no operation */
+#define LP_PINITP	0x00  /* no operation */
+#define LP_PAUTOLF	0x00  /* no operation */
+#define LP_PSTROBE	0x00  /* no operation */
+#define LP_PSLCTIN	0x08
+#define LP_PEXPRM	0x04
+#define LP_PINPRM	0x02
+#define LP_PDMA		0x01
+
+/* 
+ * defines for interrupt control port & 4 bit shifted
+ * base + 4 
+ */
+#define LP_PINTEN	0x20 /* enable interrupt */
+#else /* not TOWNS */
 /* 
  * bit defines for 8255 status port
  * base + 1
@@ -40,6 +84,7 @@
 #define LP_POUTPA	0x20  /* unchanged input, active high */
 #define LP_PSELECD	0x10  /* unchanged input, active high */
 #define LP_PERRORP	0x08  /* unchanged input, active low */
+#endif /* CONFIG_X86_TOWNS */
 
 /* timeout for each character.  This is relative to bus cycles -- it
  * is the count in a busy loop.  THIS IS THE VALUE TO CHANGE if you

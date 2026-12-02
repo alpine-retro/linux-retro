@@ -5,6 +5,7 @@
 
 config NET_VENDOR_EZCHIP
 	bool "EZchip devices"
+	depends on !X86_TOWNS
 	default y
 	help
 	  If you have a network (Ethernet) device belonging to this class, say Y.

@@ -388,6 +388,19 @@ static blk_status_t sr_init_command(struct scsi_cmnd *SCpnt)
 	}
 
 	s_size = cd->device->sector_size;
+#ifdef CONFIG_X86_TOWNS
+	/*
+	 * we do lazy blocksize switching (when reading XA sectors,
+	 * see CDROMREADMODE2 ioctl) 
+	 */
+	if (s_size > 2048) {
+		if (!in_interrupt())
+			sr_set_blocklength(cd, 2048);
+		else
+			scmd_printk(KERN_INFO, SCpnt,
+				    "can't switch blocksize: in interrupt\n");
+	}
+#endif
 	if (s_size != 512 && s_size != 1024 && s_size != 2048) {
 		scmd_printk(KERN_ERR, SCpnt, "bad sector size %d\n", s_size);
 		goto out;
@@ -424,6 +437,11 @@ static blk_status_t sr_init_command(struct scsi_cmnd *SCpnt)
 		}
 	}
 
+#ifdef CONFIG_X86_TOWNS
+	if (scsi_bufflen(SCpnt) < s_size) {
+	    SCpnt->sdb.length = s_size;
+	}
+#endif
 	/*
 	 * request doesn't start on hw block boundary, add scatter pads
 	 */
@@ -606,6 +624,12 @@ static int sr_open(struct cdrom_device_info *cdi, int purpose)
 
 static void sr_release(struct cdrom_device_info *cdi)
 {
+#ifdef CONFIG_X86_TOWNS
+	struct scsi_cd *cd = cdi->handle;
+
+	if (cd->device->sector_size > 2048)
+		sr_set_blocklength(cd, 2048);
+#endif
 }
 
 static int sr_probe(struct device *dev)

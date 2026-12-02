@@ -12,6 +12,7 @@
  */
 
 #include "boot.h"
+#ifndef CONFIG_X86_TOWNS
 
 #define MAX_8042_LOOPS	100000
 #define MAX_8042_FF	32
@@ -161,3 +162,4 @@ int enable_a20(void)
        
        return -1;
 }
+#endif /* CONFIG_X86_TOWNS */

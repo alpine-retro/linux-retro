@@ -18,6 +18,7 @@ if INPUT_JOYSTICK
 
 config JOYSTICK_ANALOG
 	tristate "Classic PC analog joysticks and gamepads"
+	depends on !X86_TOWNS
 	select GAMEPORT
 	help
 	  Say Y here if you have a joystick that connects to the PC
@@ -35,6 +36,7 @@ config JOYSTICK_ANALOG
 
 config JOYSTICK_A3D
 	tristate "Assassin 3D and MadCatz Panther devices"
+	depends on !X86_TOWNS
 	select GAMEPORT
 	help
 	  Say Y here if you have an FPGaming or MadCatz controller using the
@@ -56,6 +58,7 @@ config JOYSTICK_ADC
 
 config JOYSTICK_ADI
 	tristate "Logitech ADI digital joysticks and gamepads"
+	depends on !X86_TOWNS
 	select GAMEPORT
 	depends on ADI!=m # avoid module name conflict
 	help
@@ -67,6 +70,7 @@ config JOYSTICK_ADI
 
 config JOYSTICK_COBRA
 	tristate "Creative Labs Blaster Cobra gamepad"
+	depends on !X86_TOWNS
 	select GAMEPORT
 	help
 	  Say Y here if you have a Creative Labs Blaster Cobra gamepad.
@@ -76,6 +80,7 @@ config JOYSTICK_COBRA
 
 config JOYSTICK_GF2K
 	tristate "Genius Flight2000 Digital joysticks and gamepads"
+	depends on !X86_TOWNS
 	select GAMEPORT
 	help
 	  Say Y here if you have a Genius Flight2000 or MaxFighter digitally
@@ -86,6 +91,7 @@ config JOYSTICK_GF2K
 
 config JOYSTICK_GRIP
 	tristate "Gravis GrIP joysticks and gamepads"
+	depends on !X86_TOWNS
 	select GAMEPORT
 	help
 	  Say Y here if you have a Gravis controller using the GrIP protocol
@@ -96,6 +102,7 @@ config JOYSTICK_GRIP
 
 config JOYSTICK_GRIP_MP
 	tristate "Gravis GrIP MultiPort"
+	depends on !X86_TOWNS
 	select GAMEPORT
 	help
 	  Say Y here if you have the original Gravis GrIP MultiPort, a hub
@@ -106,6 +113,7 @@ config JOYSTICK_GRIP_MP
 
 config JOYSTICK_GUILLEMOT
 	tristate "Guillemot joysticks and gamepads"
+	depends on !X86_TOWNS
 	select GAMEPORT
 	help
 	  Say Y here if you have a Guillemot joystick using a digital
@@ -116,6 +124,7 @@ config JOYSTICK_GUILLEMOT
 
 config JOYSTICK_INTERACT
 	tristate "InterAct digital joysticks and gamepads"
+	depends on !X86_TOWNS
 	select GAMEPORT
 	help
 	  Say Y here if you have an InterAct gameport or joystick
@@ -126,6 +135,7 @@ config JOYSTICK_INTERACT
 
 config JOYSTICK_SIDEWINDER
 	tristate "Microsoft SideWinder digital joysticks and gamepads"
+	depends on !X86_TOWNS
 	select GAMEPORT
 	help
 	  Say Y here if you have a Microsoft controller using the Digital
@@ -136,6 +146,7 @@ config JOYSTICK_SIDEWINDER
 
 config JOYSTICK_TMDC
 	tristate "ThrustMaster DirectConnect joysticks and gamepads"
+	depends on !X86_TOWNS
 	select GAMEPORT
 	help
 	  Say Y here if you have a ThrustMaster controller using the
@@ -282,6 +293,7 @@ config JOYSTICK_AS5011
 
 config JOYSTICK_JOYDUMP
 	tristate "Gameport data dumper"
+	depends on !X86_TOWNS
 	select GAMEPORT
 	help
 	  Say Y here if you want to dump data from your joystick into the system
@@ -319,6 +331,16 @@ config JOYSTICK_XPAD_LEDS
 	help
 	  This option enables support for the LED which surrounds the Big X on
 	  Xbox 360 controllers.
+
+config JOYSTICK_TOWNSJOY
+	tristate "FM-TOWNS PAD(joystick compatible driver) support"
+	depends on TOWNS_PADPORT
+	help
+	  Say Y here if you have an analog joystick or FM-TOWNS gamepad that
+	  connects to the PAD port.
+
+	  To compile this driver as a module, choose M here: the
+	  module will be called townsjoy.
 
 config JOYSTICK_WALKERA0701
 	tristate "Walkera WK-0701 RC transmitter"

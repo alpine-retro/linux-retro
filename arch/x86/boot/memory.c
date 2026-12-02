@@ -13,6 +13,23 @@
 
 #include "boot.h"
 
+#ifdef CONFIG_X86_TOWNS
+void detect_memory(void)
+{
+    u8 temp, high, low;
+    u16 mem;
+
+    temp = inb(0x3186);
+    if (!temp) {
+	mem = inb(0x3a5c);
+    } else {
+	high = inb(0x3188);
+	low = inb(0x318a);
+	mem = ((high<<8)+low+1)>>4;
+    }
+    boot_params.screen_info.ext_mem_k = mem;
+}
+#else /* !X86_TOWNS */
 #define SMAP	0x534d4150	/* ASCII "SMAP" */
 
 static void detect_memory_e820(void)
@@ -121,3 +138,4 @@ void detect_memory(void)
 
 	detect_memory_88();
 }
+#endif /* CONFIG_X86_TOWNS */

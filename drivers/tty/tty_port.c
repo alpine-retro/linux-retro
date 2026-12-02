@@ -648,14 +648,20 @@ int tty_port_close_start(struct tty_port *port,
 	}
 	spin_unlock_irqrestore(&port->lock, flags);
 
+#ifndef CONFIG_X86_TOWNS
 	tty->closing = 1;
+#endif /* CONFIG_X86_TOWNS */
 
 	if (tty_port_initialized(port)) {
+#ifdef CONFIG_X86_TOWNS
+	    tty_wait_until_sent(tty, 3000); /* 30 seconds timeout */
+#else
 		/* Don't block on a stalled port, just pull the chain */
 		if (tty->flow.tco_stopped)
 			tty_driver_flush_buffer(tty);
 		if (port->closing_wait != ASYNC_CLOSING_WAIT_NONE)
 			tty_wait_until_sent(tty, port->closing_wait);
+#endif /* CONFIG_X86_TOWNS */
 		if (port->drain_delay)
 			tty_port_drain_delay(port, tty);
 	}

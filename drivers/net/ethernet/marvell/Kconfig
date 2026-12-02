@@ -7,6 +7,7 @@ config NET_VENDOR_MARVELL
 	bool "Marvell devices"
 	default y
 	depends on PCI || CPU_PXA168 || PPC32 || PLAT_ORION || INET || COMPILE_TEST
+	depends on !X86_TOWNS
 	help
 	  If you have a network (Ethernet) card belonging to this class, say Y.
 

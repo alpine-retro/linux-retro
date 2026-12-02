@@ -87,6 +87,7 @@ config RTC_LIB_KUNIT_TEST
 config RTC_NVMEM
 	bool "RTC non volatile storage support"
 	select NVMEM
+	depends on !X86_TOWNS
 	default RTC_CLASS
 	help
 	  Say yes here to add support for the non volatile (often battery
@@ -1038,12 +1039,14 @@ config RTC_DRV_DS1216
 config RTC_DRV_DS1286
 	tristate "Dallas DS1286"
 	depends on HAS_IOMEM
+	depends on !X86_TOWNS
 	help
 	  If you say yes here you get support for the Dallas DS1286 RTC chips.
 
 config RTC_DRV_DS1511
 	tristate "Dallas DS1511"
 	depends on HAS_IOMEM
+	depends on !X86_TOWNS
 	help
 	  If you say yes here you get support for the
 	  Dallas DS1511 timekeeping/watchdog chip.
@@ -1054,6 +1057,7 @@ config RTC_DRV_DS1511
 config RTC_DRV_DS1553
 	tristate "Maxim/Dallas DS1553"
 	depends on HAS_IOMEM
+	depends on !X86_TOWNS
 	help
 	  If you say yes here you get support for the
 	  Maxim/Dallas DS1553 timekeeping chip.
@@ -1064,6 +1068,7 @@ config RTC_DRV_DS1553
 config RTC_DRV_DS1685_FAMILY
 	tristate "Dallas/Maxim DS1685 Family"
 	depends on HAS_IOMEM
+	depends on !X86_TOWNS
 	help
 	  If you say yes here you get support for the Dallas/Maxim DS1685
 	  family of real time chips.  This family includes the DS1685/DS1687,
@@ -1132,6 +1137,7 @@ endchoice
 config RTC_DRV_DS1742
 	tristate "Maxim/Dallas DS1742/1743"
 	depends on HAS_IOMEM
+	depends on !X86_TOWNS
 	help
 	  If you say yes here you get support for the
 	  Maxim/Dallas DS1742/1743 timekeeping chip.
@@ -1141,6 +1147,7 @@ config RTC_DRV_DS1742
 
 config RTC_DRV_DS2404
 	tristate "Maxim/Dallas DS2404"
+	depends on !X86_TOWNS
 	help
 	  If you say yes here you get support for the
 	  Dallas DS2404 RTC chip.
@@ -1188,6 +1195,7 @@ config RTC_DRV_EFI
 config RTC_DRV_STK17TA8
 	tristate "Simtek STK17TA8"
 	depends on HAS_IOMEM
+	depends on !X86_TOWNS
 	help
 	  If you say yes here you get support for the
 	  Simtek STK17TA8 timekeeping chip.
@@ -1198,6 +1206,7 @@ config RTC_DRV_STK17TA8
 config RTC_DRV_M48T86
 	tristate "ST M48T86/Dallas DS12887"
 	depends on HAS_IOMEM
+	depends on !X86_TOWNS
 	help
 	  If you say Y here you will get support for the
 	  ST M48T86 and Dallas DS12887 RTC chips.
@@ -1208,6 +1217,7 @@ config RTC_DRV_M48T86
 config RTC_DRV_M48T35
 	tristate "ST M48T35"
 	depends on HAS_IOMEM
+	depends on !X86_TOWNS
 	help
 	  If you say Y here you will get support for the
 	  ST M48T35 RTC chip.
@@ -1218,6 +1228,7 @@ config RTC_DRV_M48T35
 config RTC_DRV_M48T59
 	tristate "ST M48T59/M48T08/M48T02"
 	depends on HAS_IOMEM
+	depends on !X86_TOWNS
 	help
 	  If you say Y here you will get support for the
 	  ST M48T59 RTC chip and compatible ST M48T08 and M48T02.
@@ -1231,6 +1242,7 @@ config RTC_DRV_M48T59
 config RTC_DRV_MSM6242
 	tristate "Oki MSM6242"
 	depends on HAS_IOMEM
+	depends on !X86_TOWNS
 	help
 	  If you say yes here you get support for the Oki MSM6242
 	  timekeeping chip. It is used in some Amiga models (e.g. A2000).
@@ -1252,6 +1264,7 @@ config RTC_DRV_BQ4802
 config RTC_DRV_RP5C01
 	tristate "Ricoh RP5C01"
 	depends on HAS_IOMEM
+	depends on !X86_TOWNS
 	help
 	  If you say yes here you get support for the Ricoh RP5C01
 	  timekeeping chip. It is used in some Amiga models (e.g. A3000
@@ -1585,6 +1598,15 @@ config RTC_DRV_GENERIC
 	  RTC abstraction. If you do not know what you are doing, you should
 	  just say Y.
 
+config RTC_DRV_TOWNS
+	tristate "FM-TOWNS RTC support"
+	depends on X86_TOWNS
+	select RTC_MC146818_LIB
+	help
+	  Say Y or M here to enable RTC support on FM-TOWNS.
+	  This driver can also be built as a module. If so, the module
+	  will be called rtc-towns.
+
 config RTC_DRV_PXA
 	tristate "PXA27x/PXA3xx"
 	depends on ARCH_PXA
@@ -1670,6 +1692,7 @@ config RTC_DRV_CADENCE
 config RTC_DRV_FTRTC010
 	tristate "Faraday Technology FTRTC010 RTC"
 	depends on HAS_IOMEM
+	depends on !X86_TOWNS
 	default ARCH_GEMINI
 	help
 	  If you say Y here you will get support for the

@@ -1490,7 +1490,7 @@ static int scsi_report_lun_scan(struct scsi_target *starget, blist_flags_t bflag
 	 */
 	length = (511 + 1) * sizeof(struct scsi_lun);
 retry:
-	lun_data = kmalloc(length, GFP_KERNEL);
+	lun_data = kzalloc(length, GFP_KERNEL);
 	if (!lun_data) {
 		printk(ALLOC_FAILURE_MSG, __func__);
 		goto out;
@@ -1548,6 +1548,11 @@ retry:
 	    sizeof(struct scsi_lun) > length) {
 		length = get_unaligned_be32(lun_data->scsi_lun) +
 			 sizeof(struct scsi_lun);
+#ifdef CONFIG_X86_TOWNS
+		if (length > 0xffff) {
+			length = (511 + 1) * sizeof(struct scsi_lun);
+		}
+#endif
 		kfree(lun_data);
 		goto retry;
 	}

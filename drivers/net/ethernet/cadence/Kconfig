@@ -5,7 +5,7 @@
 
 config NET_VENDOR_CADENCE
 	bool "Cadence devices"
-	depends on HAS_IOMEM
+	depends on HAS_IOMEM && !X86_TOWNS
 	default y
 	help
 	  If you have a network (Ethernet) card belonging to this class, say Y.

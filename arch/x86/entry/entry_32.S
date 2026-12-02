@@ -364,6 +364,7 @@
  */
 
 .macro SWITCH_TO_KERNEL_STACK
+#ifndef CONFIG_X86_TOWNS
 
 	BUG_IF_WRONG_CR3
 
@@ -495,6 +496,7 @@
 	jmp .Lcopy_pt_regs_\@
 
 .Lend_\@:
+#endif /* CONFIG_X86_TOWNS */
 .endm
 
 /*
@@ -512,6 +514,7 @@
  * Therefore we switch the stack only after everything is copied over.
  */
 .macro SWITCH_TO_ENTRY_STACK
+#ifndef CONFIG_X86_TOWNS
 
 	/* Bytes to copy */
 	movl	$PTREGS_SIZE, %ecx
@@ -547,6 +550,7 @@
 	movl	%ebx, %esp
 
 .Lend_\@:
+#endif /* CONFIG_X86_TOWNS */
 .endm
 
 /*
@@ -557,7 +561,7 @@
  * SWITCH_TO_KERNEL_STACK macro for more details.
  */
 .macro PARANOID_EXIT_TO_KERNEL_MODE
-
+#ifndef CONFIG_X86_TOWNS
 	/*
 	 * Test if we entered the kernel with the entry-stack. Most
 	 * likely we did not, because this code only runs on the
@@ -610,6 +614,7 @@
 	SWITCH_TO_USER_CR3 scratch_reg=%eax
 
 .Lend_\@:
+#endif /* CONFIG_X86_TOWNS */
 .endm
 
 /**

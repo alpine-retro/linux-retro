@@ -159,6 +159,10 @@ struct vc_data {
 	struct uni_pagedict **uni_pagedict_loc; /* [!] Location of uni_pagedict variable for this console */
 	u32 **vc_uni_lines;			/* unicode screen content */
 	/* additional information is in vt_kern.h */
+#ifdef	CONFIG_CONSOLE_KANJI
+	unsigned int	vc_kanji_flag;
+	unsigned char	vc_kanji_mode,vc_kanji_prev_byte;
+#endif
 };
 
 struct vc {

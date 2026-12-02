@@ -17,7 +17,14 @@
 extern bool __vmalloc_start_set; /* set once high_memory is set */
 #endif
 
+#if defined(CONFIG_X86_TOWNS) && defined(CONFIG_VGA_CONSOLE)
+#define VMALLOC_START  (((unsigned long)high_memory + (1024*1024*8) + \
+			VMALLOC_OFFSET) \
+			 & ~(VMALLOC_OFFSET - 1))
+/* Do not replace (1024*1024*8) to VMALLOC_OFFSET (TAKO) */
+#else
 #define VMALLOC_START	((unsigned long)high_memory + VMALLOC_OFFSET)
+#endif /* CONFIG_X86_TOWNS & CONFIG_VGA_CONSOLE */
 #ifdef CONFIG_X86_PAE
 #define LAST_PKMAP 512
 #else

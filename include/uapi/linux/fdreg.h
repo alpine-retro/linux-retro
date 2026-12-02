@@ -20,6 +20,53 @@
 /* 82077's data rate select register (W) */
 #define FD_DSR		4
 
+#ifdef CONFIG_X86_TOWNS
+#define FD_STATUS	0
+#define FD_TRACK	2
+#define FD_SECTOR	4
+#define FD_DATA		6
+#define	FD_COMMAND	0
+#define DRV_STATUS	8
+#define DRV_CONTROL	8
+#define DRV_SELECT	12
+#define	FD_HEAD		1
+
+#define DRV_STATUS0	0x208	/* drive status register */	
+#define DRV_CONTROL0	0x208	/* drive control register */	
+#define DRV_SELECT0	0x20c	/* drive select register */	
+
+/* Bits of main status register */
+#define STATUS_BUSY			0x01	/* FDC busy */
+#define STATUS_DATA_REQ			0x02	/* DATA REQUEST */
+#define STATUS_INDEX			0x02	/* INDEX HOLE */
+#define STATUS_LOST_DATA		0x04	/* LOST DATA */
+#define STATUS_TRACK_00 		0x04	/* TRACK 0 */
+#define STATUS_CRC_ERROR		0x08	/* CRC ERROR */
+#define STATUS_REC_NOT_FOUND		0x10	/* RECORD NOT FOUND */
+#define STATUS_SEEK_ERROR		0x10	/* SEEK ERROR */
+#define STATUS_WRITE_FAULT		0x20	/* WRITE FAULT */
+#define STATUS_HEAD_ENG			0x20	/* HEAD ENGAGED */
+#define STATUS_RECORD_TYPE		0x20	/* RECORD TYPE */
+#define STATUS_WRITE_PROTECT		0x40	/* WRITE PROTECT */
+#define STATUS_NOT_READY		0x80	/* NOT READY */
+#define	STATUS_ERROR			0x7c
+#define	STATUS_SERROR			0x18
+
+/* Values for FD_COMMAND */
+#define FD_RECALIBRATE	0x08		/* move to track 0 */
+#define FD_STEPIN	0x5C		/* step in with update track */
+#define FD_SEEK		0x1C		/* seek track */
+#define FD_READ		0x86		/* read sector*/
+#define FD_WRITE	0xA6		/* write sector */
+#define FD_FORMAT	0xF4		/* write track */
+#define FD_IRQ_CLEAR	0xD0
+#define FD_IRQ		0xD8
+
+/* DMA commands */
+#define DMA_READ	0x44
+#define DMA_WRITE	0x48
+
+#else /* !CONFIG_X86_TOWNS */
 /* Fd controller regs. S&C, about page 340 */
 #define FD_STATUS	4
 #define FD_DATA		5
@@ -109,11 +156,14 @@
 /* DMA commands */
 #define DMA_READ	0x46
 #define DMA_WRITE	0x4A
+#endif /* CONFIG_X86_TOWNS */
 
 /* FDC version return types */
 #define FDC_NONE	0x00
 #define FDC_UNKNOWN	0x10	/* DO NOT USE THIS TYPE EXCEPT IF IDENTIFICATION
 				   FAILS EARLY */
+#define FDC_MB8877	0x01	/* TOWNS */
+#define FDC_MB89312	0x02	/* TOWNS */
 #define FDC_8272A	0x20	/* Intel 8272a, NEC 765 */
 #define FDC_765ED	0x30	/* Non-Intel 1MB-compatible FDC, can't detect */
 #define FDC_82072	0x40	/* Intel 82072; 8272a + FIFO + DUMPREGS */

@@ -33,6 +33,9 @@ static u64 i8253_read(struct clocksource *cs)
 	unsigned long flags;
 	int count;
 	u32 jifs;
+#ifdef CONFIG_X86_TOWNS
+	int count2,count3,count4,count5;
+#endif /* CONFIG_X86_TOWNS */	
 
 	raw_spin_lock_irqsave(&i8253_lock, flags);
 	/*
@@ -49,10 +52,40 @@ static u64 i8253_read(struct clocksource *cs)
 	 * count), it cannot be newer.
 	 */
 	jifs = jiffies;
+#ifdef CONFIG_X86_TOWNS
+	outb_p(0x06, PIT_MODE);	/* latch the count ASAP */
+#else
 	outb_p(0x00, PIT_MODE);	/* latch the count ASAP */
+#endif /* CONFIG_X86_TOWNS */
 	count = inb_p(PIT_CH0);	/* read the latched count */
 	count |= inb_p(PIT_CH0) << 8;
 
+#ifdef CONFIG_X86_TOWNS
+	if((inb(0x60) & 2) == 0) {
+		outb_p(0x40, PIT_MODE);	/* latch the count ASAP */
+		count2 = inb_p(0x42);	/* read the latched count */
+		count2 |= inb(0x42) << 8;
+	} else {
+		count2 = 0;
+	}
+	count3 = (count + PIT_LATCH) / 2;
+	count4 = count / 2;
+	count5 = (count - PIT_LATCH) / 2;
+#define CDIFF(x,y) (((x)>(y)) ? ((x)-(y)) : ((y)-(x)))
+	if(CDIFF(count3,count2)<CDIFF(count4,count2)) {
+		if(CDIFF(count3,count2)<CDIFF(count5,count2)) {
+			count=count3;
+		} else {
+			count=count5;
+		}
+	} else {
+		if(CDIFF(count4,count2)<CDIFF(count5,count2)) {
+			count=count4;
+		} else {
+			count=count5;
+		}
+	}
+#else	
 	/* VIA686a test code... reset the latch if count > max + 1 */
 	if (count > PIT_LATCH) {
 		outb_p(0x34, PIT_MODE);
@@ -60,6 +93,7 @@ static u64 i8253_read(struct clocksource *cs)
 		outb_p(PIT_LATCH >> 8, PIT_CH0);
 		count = PIT_LATCH - 1;
 	}
+#endif /* TOWNS */
 
 	/*
 	 * It's possible for count to appear to go the wrong way for a
@@ -131,6 +165,7 @@ void clockevent_i8253_disable(void)
 	outb_p(0, PIT_CH0);
 	outb_p(0, PIT_CH0);
 
+	/* TOWNS(same as PC): 0x30= ch 0, LSB/MSB, mode 0, binary*/
 	outb_p(0x30, PIT_MODE);
 }
 
@@ -146,6 +181,7 @@ static int pit_shutdown(struct clock_event_device *evt)
 static int pit_set_oneshot(struct clock_event_device *evt)
 {
 	raw_spin_lock(&i8253_lock);
+	/* TOWNS(same as x86): 0x38= ch 0, LSB/MSB, mode 4(software triggered strobe), binary*/
 	outb_p(0x38, PIT_MODE);
 	raw_spin_unlock(&i8253_lock);
 	return 0;
@@ -155,10 +191,18 @@ static int pit_set_periodic(struct clock_event_device *evt)
 {
 	raw_spin_lock(&i8253_lock);
 
+#ifdef	CONFIG_X86_TOWNS
+	/* binary, mode 3, LSB/MSB, ch 0 */
+	outb_p(0x36, PIT_MODE);
+#else
 	/* binary, mode 2, LSB/MSB, ch 0 */
 	outb_p(0x34, PIT_MODE);
+#endif /* CONFIG_X86_TOWNS */
 	outb_p(PIT_LATCH & 0xff, PIT_CH0);	/* LSB */
 	outb_p(PIT_LATCH >> 8, PIT_CH0);	/* MSB */
+#ifdef	CONFIG_X86_TOWNS
+	outb_p(0x81,0x60);                /* timer-0 enable */
+#endif /* CONFIG_X86_TOWNS */
 
 	raw_spin_unlock(&i8253_lock);
 	return 0;

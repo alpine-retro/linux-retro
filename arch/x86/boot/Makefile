@@ -14,7 +14,13 @@
 # Set it to -DSVGA_MODE=NORMAL_VGA if you just want the EGA/VGA mode.
 # The number is the same as you would ordinarily press at bootup.
 
-SVGA_MODE	:= -DSVGA_MODE=NORMAL_VGA
+ifdef CONFIG_X86_TOWNS
+ifdef CONFIG_CONSOLE_96x32
+SVGA_MODE = -DSVGA_MODE=EXTENDED_VGA
+else
+SVGA_MODE := -DSVGA_MODE=NORMAL_VGA
+endif
+endif
 
 targets		:= vmlinux.bin setup.bin setup.elf bzImage
 targets		+= fdimage fdimage144 fdimage288 image.iso hdimage

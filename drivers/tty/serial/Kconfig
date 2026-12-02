@@ -509,7 +509,7 @@ config SERIAL_IMX_EARLYCON
 
 config SERIAL_UARTLITE
 	tristate "Xilinx uartlite serial port support"
-	depends on HAS_IOMEM
+	depends on HAS_IOMEM && !X86_TOWNS
 	select SERIAL_CORE
 	help
 	  Say Y here if you want to use the Xilinx uartlite serial controller.
@@ -1010,6 +1010,7 @@ config SERIAL_QE
 
 config SERIAL_SCCNXP
 	tristate "SCCNXP serial port support"
+	depends on !X86_TOWNS
 	select SERIAL_CORE
 	help
 	  This selects support for an advanced UART from NXP (Philips).
@@ -1052,6 +1053,7 @@ config SERIAL_SC16IS7XX_SPI
 
 config SERIAL_TIMBERDALE
 	tristate "Support for timberdale UART"
+	depends on !X86_TOWNS
 	select SERIAL_CORE
 	depends on X86_32 || COMPILE_TEST
 	help
@@ -1096,6 +1098,7 @@ config SERIAL_GRLIB_GAISLER_APBUART_CONSOLE
 
 config SERIAL_ALTERA_JTAGUART
 	tristate "Altera JTAG UART support"
+	depends on !X86_TOWNS
 	select SERIAL_CORE
 	help
 	  This driver supports the Altera JTAG UART port.
@@ -1118,6 +1121,7 @@ config SERIAL_ALTERA_JTAGUART_CONSOLE_BYPASS
 
 config SERIAL_ALTERA_UART
 	tristate "Altera UART support"
+	depends on !X86_TOWNS
 	select SERIAL_CORE
 	help
 	  This driver supports the Altera softcore UART port.
@@ -1247,6 +1251,7 @@ config SERIAL_MPS2_UART
 
 config SERIAL_ARC
 	tristate "ARC UART driver support"
+	depends on !X86_TOWNS
 	select SERIAL_CORE
 	help
 	  Driver for on-chip UART for ARC(Synopsys) for the legacy
@@ -1296,6 +1301,7 @@ config SERIAL_RP2_NR_UARTS
 config SERIAL_FSL_LPUART
 	tristate "Freescale lpuart serial port support"
 	depends on HAS_DMA
+	depends on !X86_TOWNS
 	select SERIAL_CORE
 	help
 	  Support for the on-chip lpuart on some Freescale SOCs.

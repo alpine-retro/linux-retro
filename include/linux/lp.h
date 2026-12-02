@@ -74,6 +74,7 @@ struct lp_struct {
  */
 
 
+#ifndef CONFIG_X86_TOWNS
 /* 
  * defines for 8255 control port
  * base + 2 
@@ -84,6 +85,7 @@ struct lp_struct {
 #define LP_PINITP	0x04  /* unchanged output, active low */
 #define LP_PAUTOLF	0x02  /* inverted output, active low */
 #define LP_PSTROBE	0x01  /* short high output on raising edge */
+#endif /* CONFIG_X86_TOWNS */
 
 /* 
  * the value written to ports to test existence. PC-style ports will 

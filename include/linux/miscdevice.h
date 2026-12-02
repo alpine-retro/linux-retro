@@ -81,6 +81,23 @@ struct miscdevice  {
 	const char *name;
 	const struct file_operations *fops;
 	struct list_head list;
+#define TOWNS_MISCDEV_BASE 64
+
+#define TOWNS_PAD00_MINOR (TOWNS_MISCDEV_BASE+2)
+#define TOWNS_PAD01_MINOR (TOWNS_MISCDEV_BASE+3)
+#define TOWNS_PAD02_MINOR (TOWNS_MISCDEV_BASE+4)
+#define TOWNS_PAD03_MINOR (TOWNS_MISCDEV_BASE+5)
+#define TOWNS_PAD10_MINOR (TOWNS_MISCDEV_BASE+6)
+#define TOWNS_PAD11_MINOR (TOWNS_MISCDEV_BASE+7)
+#define TOWNS_PAD12_MINOR (TOWNS_MISCDEV_BASE+8)
+#define TOWNS_PAD13_MINOR (TOWNS_MISCDEV_BASE+9)
+#define TOWNS_AJOY0_MINOR (TOWNS_MISCDEV_BASE+10)
+#define TOWNS_AJOY1_MINOR (TOWNS_MISCDEV_BASE+11)
+#define TOWNS_RMC0_MINOR (TOWNS_MISCDEV_BASE+12)
+#define TOWNS_RMC1_MINOR (TOWNS_MISCDEV_BASE+13)
+#define TOWNS_KROM_MINOR (TOWNS_MISCDEV_BASE+14)
+#define TOWNS_PADPROBE_MINOR (TOWNS_MISCDEV_BASE+15)
+
 	struct device *parent;
 	struct device *this_device;
 	const struct attribute_group **groups;

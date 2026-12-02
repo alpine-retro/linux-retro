@@ -2,6 +2,7 @@
 /*
  *	Implement 'Simple Boot Flag Specification 2.0'
  */
+#ifndef CONFIG_X86_TOWNS
 #include <linux/types.h>
 #include <linux/kernel.h>
 #include <linux/init.h>
@@ -100,3 +101,4 @@ static int __init sbf_init(void)
 	return 0;
 }
 arch_initcall(sbf_init);
+#endif /* TOWNS */

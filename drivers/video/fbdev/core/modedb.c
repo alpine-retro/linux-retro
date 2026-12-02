@@ -33,6 +33,21 @@
  *  Standard video mode definitions (taken from XFree86)
  */
 
+#ifdef CONFIG_X86_TOWNS
+static const struct fb_videomode modedb[] = {
+	/* 768x512 @ 4bpp */
+	{ NULL, 0, 768, 512, 25431, 96, 32, 16, 4, 96, 4,
+		0, FB_VMODE_NONINTERLACED | FB_VMODE_YWRAP, 0 },
+
+	/* 768x512 @ 8bpp */
+	{ NULL, 0, 768, 512, 25431, 96, 32, 16, 4, 96, 4,
+		0, FB_VMODE_NONINTERLACED | FB_VMODE_YWRAP, 0 },
+
+	/* 512x480 @ 16bpp */
+	{ NULL, 0, 512, 480, 40690, 64, 32, 16, 4, 64, 4,
+		0, FB_VMODE_NONINTERLACED | FB_VMODE_YWRAP, 0 },
+};
+#else /* ! CONFIG_X86_TOWNS */
 static const struct fb_videomode modedb[] = {
 
 	/* 640x400 @ 70 Hz, 31.5 kHz hsync */
@@ -530,6 +545,7 @@ const struct dmt_videomode dmt_modes[DMT_SIZE] = {
 };
 EXPORT_SYMBOL(dmt_modes);
 #endif /* CONFIG_FB_MODE_HELPERS */
+#endif /* CONFIG_X86_TOWNS */
 
 /**
  *	fb_try_mode - test a video mode

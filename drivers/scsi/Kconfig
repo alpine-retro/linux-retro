@@ -794,7 +794,7 @@ config SCSI_INIA100
 
 config SCSI_PPA
 	tristate "IOMEGA parallel port (ppa - older drives)"
-	depends on SCSI && PARPORT_PC
+	depends on SCSI && (PARPORT_PC || PARPORT_FM)
 	depends on HAS_IOPORT
 	help
 	  This driver supports older versions of IOMEGA's parallel port ZIP
@@ -822,7 +822,7 @@ config SCSI_PPA
 
 config SCSI_IMM
 	tristate "IOMEGA parallel port (imm - newer drives)"
-	depends on SCSI && PARPORT_PC
+	depends on SCSI && (PARPORT_PC || PARPORT_FM)
 	help
 	  This driver supports newer versions of IOMEGA's parallel port ZIP
 	  drive (a 100 MB removable media device).
@@ -1481,6 +1481,48 @@ config ZFCP
           This driver is also available as a module. This module will be
           called zfcp. If you want to compile it as a module, say M here
           and read <file:Documentation/kbuild/modules.rst>.
+
+config SCSI_FM
+	bool "FM-TOWNS SCSI support"
+	depends on X86_TOWNS
+	help
+	  If you want to use a SCSI hard disk, SCSI tape drive, SCSI CDROM or
+	  any other SCSI device on FM-TOWNS, say Y.
+
+config SCSI_FM_2BYTE_DMA
+	bool "Fujitsu SCSI 2byteDMA support"
+	depends on SCSI_FM
+	help
+	  This will change FM-TOWNS' SCSI DMA to word transfer mode.
+	  With this option, you will obtain larger DMA transfer rate.
+
+config SCSI_FM_CLUSTER
+	bool "SCSI enable clustering (experimental)"
+	depends on SCSI_FM && EXPERIMENTAL
+	help
+	  If you say Y here, Linux will issue only one SCSI request whose
+	  addresses are contiguous.
+	  Occasionally, the SCSI transfer rate will be larger than ever.
+	  See Documentation/TOWNS/fmdscsi.txt for more information.
+
+config SCSI_FM_DEMAND
+	bool "SCSI demand mode DMA (experimental)"
+	depends on SCSI_FM && EXPERIMENTAL && !M386
+	help
+	  This will change FM-TOWNS' SCSI DMA to on demand mode.
+	  The SCSI tranfer rate for read from devices will be much faster.
+	  See Documentation/TOWNS/fmdscsi.txt for more information.
+	  !!! NOTE !!! Don't say Y here, if you have i386 based machine.
+	  This option will hung up i386 based machine.
+
+config SCSI_FM_SORT
+	bool "SCSI LBA sort (experimental)"
+	depends on SCSI_FM && EXPERIMENTAL
+	help
+	  Sort SCSI requests by address when cue these requests. Doing this
+	  will reduce device's seek action and will improve access times.
+	  By the way, the access times will be slower on some HDDs.
+	  See Documentation/TOWNS/fmdscsi.txt for more information.
 
 config SCSI_PMCRAID
 	tristate "PMC SIERRA Linux MaxRAID adapter support"

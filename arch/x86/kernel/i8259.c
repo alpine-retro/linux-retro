@@ -1,4 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0
+/*
+ *	Copyright (C) 1992 TECO (TOWNS version patch)
+ *	Copyright (C) 1993 (yama) (Another TOWNS version patch)
+ */
 #include <linux/linkage.h>
 #include <linux/errno.h>
 #include <linux/signal.h>
@@ -32,8 +36,10 @@
  */
 static void init_8259A(int auto_eoi);
 
+#ifndef CONFIG_X86_TOWNS
 static bool pcat_compat __ro_after_init;
 static int i8259A_auto_eoi;
+#endif /* CONFIG_X86_TOWNS */
 DEFINE_RAW_SPINLOCK(i8259A_lock);
 
 /*
@@ -120,6 +126,7 @@ static void make_8259A_irq(unsigned int irq)
 	lapic_assign_legacy_vector(irq, true);
 }
 
+#ifndef CONFIG_X86_TOWNS
 /*
  * This function assumes to be called rarely. Switching between
  * 8259A registers is slow.
@@ -142,6 +149,7 @@ static inline int i8259A_irq_real(unsigned int irq)
 	outb(0x0A, PIC_SLAVE_CMD);	/* back to the IRR register */
 	return value;
 }
+#endif /* CONFIG_X86_TOWNS */
 
 /*
  * Careful! The 8259A is a fragile beast, it pretty
@@ -156,6 +164,7 @@ static void mask_and_ack_8259A(struct irq_data *data)
 	unsigned long flags;
 
 	raw_spin_lock_irqsave(&i8259A_lock, flags);
+#ifndef CONFIG_X86_TOWNS
 	/*
 	 * Lightweight spurious IRQ detection. We do not want
 	 * to overdo spurious IRQ handling - it's usually a sign
@@ -173,24 +182,37 @@ static void mask_and_ack_8259A(struct irq_data *data)
 	 */
 	if (cached_irq_mask & irqmask)
 		goto spurious_8259A_irq;
+#endif /* CONFIG_X86_TOWNS */
 	cached_irq_mask |= irqmask;
 
+#ifndef CONFIG_X86_TOWNS
 handle_real_irq:
+#endif /* CONFIG_X86_TOWNS */
 	if (irq & 8) {
 		inb(PIC_SLAVE_IMR);	/* DUMMY - (do we need this?) */
 		outb(cached_slave_mask, PIC_SLAVE_IMR);
+#ifdef CONFIG_X86_TOWNS
+		outb(0x67,0x00);	/* Specific EOI to cascade */
+		outb(0x20,0x10);
+#else
 		/* 'Specific EOI' to slave */
 		outb(0x60+(irq&7), PIC_SLAVE_CMD);
 		 /* 'Specific EOI' to master-IRQ2 */
 		outb(0x60+PIC_CASCADE_IR, PIC_MASTER_CMD);
+#endif
 	} else {
 		inb(PIC_MASTER_IMR);	/* DUMMY - (do we need this?) */
 		outb(cached_master_mask, PIC_MASTER_IMR);
+#ifdef CONFIG_X86_TOWNS
+		outb(0x20,PIC_MASTER_CMD);	/* 'Specific EOI to master */
+#else
 		outb(0x60+irq, PIC_MASTER_CMD);	/* 'Specific EOI to master */
+#endif /* CONFIG_X86_TOWNS */
 	}
 	raw_spin_unlock_irqrestore(&i8259A_lock, flags);
 	return;
 
+#ifndef CONFIG_X86_TOWNS
 spurious_8259A_irq:
 	/*
 	 * this is the slow path - should happen rarely.
@@ -221,16 +243,22 @@ spurious_8259A_irq:
 		 */
 		goto handle_real_irq;
 	}
+#endif /* CONFIG_X86_TOWNS*/
 }
 
 struct irq_chip i8259A_chip = {
+#ifdef CONFIG_X86_TOWNS
+	.name = "FM-PIC",
+#else
 	.name		= "XT-PIC",
+#endif /* CONFIG_X86_TOWNS */
 	.irq_mask	= disable_8259A_irq,
 	.irq_disable	= disable_8259A_irq,
 	.irq_unmask	= enable_8259A_irq,
 	.irq_mask_ack	= mask_and_ack_8259A,
 };
 
+#ifndef CONFIG_X86_TOWNS
 static char irq_trigger[2];
 /* ELCR registers (0x4d0, 0x4d1) control edge/level of IRQ */
 static void restore_ELCR(char *trigger)
@@ -245,27 +273,34 @@ static void save_ELCR(char *trigger)
 	trigger[0] = inb(PIC_ELCR1) & 0xF8;
 	trigger[1] = inb(PIC_ELCR2) & 0xDE;
 }
+#endif /* CONFIG_X86_TOWNS */
 
 static void i8259A_resume(void)
 {
+#ifndef CONFIG_X86_TOWNS
 	init_8259A(i8259A_auto_eoi);
 	restore_ELCR(irq_trigger);
+#endif /* CONFIG_X86_TOWNS */
 }
 
 static int i8259A_suspend(void)
 {
+#ifndef CONFIG_X86_TOWNS
 	save_ELCR(irq_trigger);
+#endif /* CONFIG_X86_TOWNS */
 	return 0;
 }
 
 static void i8259A_shutdown(void)
 {
+#ifndef CONFIG_X86_TOWNS
 	/* Put the i8259A into a quiescent state that
 	 * the kernel initialization code can get it
 	 * out of.
 	 */
 	outb(0xff, PIC_MASTER_IMR);	/* mask all of 8259A-1 */
 	outb(0xff, PIC_SLAVE_IMR);	/* mask all of 8259A-2 */
+#endif /* CONFIG_X86_TOWNS */
 }
 
 static struct syscore_ops i8259_syscore_ops = {
@@ -276,6 +311,7 @@ static struct syscore_ops i8259_syscore_ops = {
 
 static void mask_8259A(void)
 {
+#ifndef CONFIG_X86_TOWNS
 	unsigned long flags;
 
 	raw_spin_lock_irqsave(&i8259A_lock, flags);
@@ -284,10 +320,12 @@ static void mask_8259A(void)
 	outb(0xff, PIC_SLAVE_IMR);	/* mask all of 8259A-2 */
 
 	raw_spin_unlock_irqrestore(&i8259A_lock, flags);
+#endif /* X86_TOWNS */
 }
 
 static void unmask_8259A(void)
 {
+#ifndef CONFIG_X86_TOWNS
 	unsigned long flags;
 
 	raw_spin_lock_irqsave(&i8259A_lock, flags);
@@ -296,10 +334,12 @@ static void unmask_8259A(void)
 	outb(cached_slave_mask, PIC_SLAVE_IMR);	  /* restore slave IRQ mask */
 
 	raw_spin_unlock_irqrestore(&i8259A_lock, flags);
+#endif /* X86_TOWNS */
 }
 
 static int probe_8259A(void)
 {
+#ifndef CONFIG_X86_TOWNS
 	unsigned char new_val, probe_val = ~(1 << PIC_CASCADE_IR);
 	unsigned long flags;
 
@@ -339,10 +379,14 @@ static int probe_8259A(void)
 
 	raw_spin_unlock_irqrestore(&i8259A_lock, flags);
 	return nr_legacy_irqs();
+#else
+	return 0;
+#endif /* CONFIG_X86_TOWNS */
 }
 
 static void init_8259A(int auto_eoi)
 {
+#ifndef CONFIG_X86_TOWNS
 	unsigned long flags;
 
 	i8259A_auto_eoi = auto_eoi;
@@ -391,6 +435,7 @@ static void init_8259A(int auto_eoi)
 	outb(cached_slave_mask, PIC_SLAVE_IMR);	  /* restore slave IRQ mask */
 
 	raw_spin_unlock_irqrestore(&i8259A_lock, flags);
+#endif /* CONFIG_X86_TOWNS */
 }
 
 /*
@@ -451,5 +496,7 @@ device_initcall(i8259A_init_ops);
 
 void __init legacy_pic_pcat_compat(void)
 {
+#ifndef CONFIG_X86_TOWNS
 	pcat_compat = true;
+#endif /* CONFIG_X86_TOWNS */
 }

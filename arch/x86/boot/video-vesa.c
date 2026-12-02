@@ -10,6 +10,7 @@
 /*
  * VESA text modes
  */
+#ifndef CONFIG_X86_TOWNS
 
 #include "boot.h"
 #include "video.h"
@@ -277,3 +278,4 @@ static __videocard video_vesa =
 	.xmode_first	= VIDEO_FIRST_VESA,
 	.xmode_n	= 0x200,
 };
+#endif /* X86_TOWNS */

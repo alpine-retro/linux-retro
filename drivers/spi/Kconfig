@@ -4,7 +4,7 @@
 #
 menuconfig SPI
 	bool "SPI support"
-	depends on HAS_IOMEM
+	depends on HAS_IOMEM && !X86_TOWNS
 	help
 	  The "Serial Peripheral Interface" is a low level synchronous
 	  protocol.  Chips that support SPI can have data transfer rates

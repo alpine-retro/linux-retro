@@ -91,11 +91,13 @@ static DEFINE_PER_CPU(struct nmi_stats, nmi_stats);
 static int ignore_nmis __read_mostly;
 
 int unknown_nmi_panic;
+#ifndef CONFIG_X86_TOWNS
 /*
  * Prevent NMI reason port (0x61) being accessed simultaneously, can
  * only be used in NMI handler.
  */
 static DEFINE_RAW_SPINLOCK(nmi_reason_lock);
+#endif /* CONFIG_X86_TOWNS */
 
 static int __init setup_unknown_nmi_panic(char *str)
 {
@@ -116,6 +118,7 @@ static int __init nmi_warning_debugfs(void)
 }
 fs_initcall(nmi_warning_debugfs);
 
+#ifndef CONFIG_X86_TOWNS
 static void nmi_check_duration(struct nmiaction *action, u64 duration)
 {
 	int remainder_ns, decimal_msecs;
@@ -132,7 +135,9 @@ static void nmi_check_duration(struct nmiaction *action, u64 duration)
 		"INFO: NMI handler (%ps) took too long to run: %lld.%03d msecs\n",
 		action->handler, duration, decimal_msecs);
 }
+#endif /* CONFIG_X86_TOWNS */
 
+#ifndef CONFIG_X86_TOWNS
 static int nmi_handle(unsigned int type, struct pt_regs *regs)
 {
 	struct nmi_desc *desc = nmi_to_desc(type);
@@ -179,6 +184,7 @@ static int nmi_handle(unsigned int type, struct pt_regs *regs)
 	return handled;
 }
 NOKPROBE_SYMBOL(nmi_handle);
+#endif /* CONFIG_X86_TOWNS */
 
 int __register_nmi_handler(unsigned int type, struct nmiaction *action)
 {
@@ -266,6 +272,7 @@ void set_emergency_nmi_handler(unsigned int type, nmi_handler_t handler)
 	smp_wmb();
 }
 
+#ifndef CONFIG_X86_TOWNS
 static void
 pci_serr_error(unsigned char reason, struct pt_regs *regs)
 {
@@ -355,12 +362,27 @@ unknown_nmi_error(unsigned char reason, struct pt_regs *regs)
 	pr_emerg_ratelimited("Dazed and confused, but trying to continue\n");
 }
 NOKPROBE_SYMBOL(unknown_nmi_error);
+#endif /* CONFIG_X86_TOWNS */
 
+#ifndef CONFIG_X86_TOWNS
 static DEFINE_PER_CPU(bool, swallow_nmi);
+#endif /* CONFIG_X86_TOWNS */
 static DEFINE_PER_CPU(unsigned long, last_nmi_rip);
 
 static noinstr void default_do_nmi(struct pt_regs *regs)
 {
+#ifdef CONFIG_X86_TOWNS
+	if((inb(0x604) & 0x02) == 0x02) {
+	  outb(0xb2,0x602); /* keyboard-NMI ack */
+	  /*
+	  send_sig(SIGINT,init_tasks[1],1);
+	  */
+	} else {
+	  printk("Uhhuh. NMI received for unknown reason.\n");
+	  printk("Dazed and confused, but trying to continue\n");
+	  printk("Do you have a strange power saving mode enabled?\n");
+	}
+#else /* CONFIG_X86_TOWNS */
 	unsigned char reason = 0;
 	int handled;
 	bool b2b = false;
@@ -476,6 +498,7 @@ static noinstr void default_do_nmi(struct pt_regs *regs)
 
 out:
 	instrumentation_end();
+#endif /* CONFIG_X86_TOWNS */
 }
 
 /*

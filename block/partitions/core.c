@@ -82,6 +82,9 @@ static int (*const check_part[])(struct parsed_partitions *) = {
 #ifdef CONFIG_SYSV68_PARTITION
 	sysv68_partition,
 #endif
+#ifdef CONFIG_FM_PARTITION
+	fujitsu_fm_partition,
+#endif
 	NULL
 };
 

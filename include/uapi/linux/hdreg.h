@@ -330,6 +330,13 @@ struct hd_geometry {
 
 /* hd/ide ctl's that pass (arg) ptrs to user space are numbered 0x030n/0x031n */
 #define HDIO_GETGEO		0x0301	/* get device geometry */
+#ifdef CONFIG_X86_TOWNS
+# define HDIO_FMGETGEO 0x03F1
+   struct fmhd_geometry {
+      unsigned char id;
+      unsigned long start;
+   };
+#endif
 #define HDIO_GET_UNMASKINTR	0x0302	/* get current unmask setting */
 #define HDIO_GET_MULTCOUNT	0x0304	/* get current IDE blockmode setting */
 #define HDIO_GET_QDMA		0x0305	/* get use-qdma flag */

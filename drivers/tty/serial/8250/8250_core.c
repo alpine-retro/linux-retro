@@ -3,6 +3,7 @@
  *  Universal/legacy driver for 8250/16550-type serial ports
  *
  *  Based on drivers/char/serial.c, by Linus Torvalds, Theodore Ts'o.
+ *   and, for TOWNS by TECO, Yama, K.Fukuchi
  *
  *  Copyright (C) 2001 Russell King.
  *
@@ -38,7 +39,11 @@
 
 #include "8250.h"
 
+#ifdef CONFIG_X86_TOWNS
+#define PASS_LIMIT	64
+#else
 #define PASS_LIMIT	512
+#endif /* CONFIG_X86_TOWNS */
 
 struct irq_info {
 	struct			hlist_node node;
@@ -209,7 +214,11 @@ static void serial8250_timeout(struct timer_list *t)
 	struct uart_8250_port *up = from_timer(up, t, timer);
 
 	up->port.handle_irq(&up->port);
+#ifdef CONFIG_X86_TOWNS
+	mod_timer(&up->timer, jiffies + uart_poll_timeout(&up->port)+60*HZ);
+#else
 	mod_timer(&up->timer, jiffies + uart_poll_timeout(&up->port));
+#endif /* CONFIG_X86_TOWNS */
 }
 
 static void serial8250_backup_timeout(struct timer_list *t)
@@ -255,8 +264,13 @@ static void serial8250_backup_timeout(struct timer_list *t)
 	uart_port_unlock_irqrestore(&up->port, flags);
 
 	/* Standard timer interval plus 0.2s to keep the port running */
+#ifdef CONFIG_X86_TOWNS
+	mod_timer(&up->timer,
+		jiffies + uart_poll_timeout(&up->port) + HZ/5 + 60*HZ);
+#else
 	mod_timer(&up->timer,
 		jiffies + uart_poll_timeout(&up->port) + HZ / 5);
+#endif /* CONFIG_X86_TOWNS */
 }
 
 static void univ8250_setup_timer(struct uart_8250_port *up)
@@ -608,6 +622,7 @@ void serial8250_resume_port(int line)
 
 	up->canary = 0;
 
+#ifndef CONFIG_X86_TOWNS
 	if (up->capabilities & UART_NATSEMI) {
 		/* Ensure it's still in high speed mode */
 		serial_port_out(port, UART_LCR, 0xE0);
@@ -617,6 +632,7 @@ void serial8250_resume_port(int line)
 		serial_port_out(port, UART_LCR, 0);
 		port->uartclk = 921600*16;
 	}
+#endif /* CONFIG_X86_TOWNS */
 	uart_resume_port(&serial8250_reg, port);
 }
 EXPORT_SYMBOL(serial8250_resume_port);

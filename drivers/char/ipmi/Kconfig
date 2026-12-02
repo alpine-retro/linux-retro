@@ -5,7 +5,7 @@
 
 menuconfig IPMI_HANDLER
 	tristate 'IPMI top-level message handler'
-	depends on HAS_IOMEM
+	depends on HAS_IOMEM && !X86_TOWNS
 	select IPMI_DMI_DECODE if DMI
 	help
 	  This enables the central IPMI message handler, required for IPMI

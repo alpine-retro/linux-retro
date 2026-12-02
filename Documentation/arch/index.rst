@@ -23,5 +23,6 @@ implementation.
    s390/index
    sh/index
    sparc/index
+   towns/index
    x86/index
    xtensa/index

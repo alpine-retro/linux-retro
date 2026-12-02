@@ -10,7 +10,11 @@
 
 #ifndef RTC_PORT
 #define RTC_PORT(x)	(0x70 + (x))
+#ifdef CONFIG_X86_TOWNS
+#define RTC_ALWAYS_BCD	0	/* RTC operates in binary mode */
+#else
 #define RTC_ALWAYS_BCD	1	/* RTC operates in binary mode */
+#endif	/* CONFIG_X86_TOWNS */
 #endif
 
 #if defined(CONFIG_X86_32)

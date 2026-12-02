@@ -103,6 +103,24 @@ config GDROM
 	  Most users will want to say "Y" here.
 	  You can also build this as a module which will be called gdrom.
 
+config FMICCARD
+	tristate "TOWNS IC memory card support"
+	depends on X86_TOWNS
+	help
+	  Support for FM-TOWNS' IC memory card.
+
+	  To compile this driver as a module, choose M here: the
+	  module will be called fmiccard.
+
+config TOWNS_CD
+	tristate "FM-TOWNS CDROM support"
+	depends on X86_TOWNS
+	help
+	  If you want to use a FM-TOWNS internal CDROM under Linux, say Y.
+
+	  To compile this driver as a module, choose M here: the
+	  module will be called towns_cd.
+
 source "drivers/block/mtip32xx/Kconfig"
 
 source "drivers/block/zram/Kconfig"
@@ -301,7 +319,7 @@ config CDROM_PKTCDVD_WCACHE
 
 config ATA_OVER_ETH
 	tristate "ATA over Ethernet support"
-	depends on NET
+	depends on NET && !X86_TOWNS
 	help
 	This driver provides Support for ATA over Ethernet block
 	devices like the Coraid EtherDrive (R) Storage Blade.

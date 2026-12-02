@@ -51,6 +51,7 @@ static char *virtual_dma_addr;
 static int virtual_dma_mode;
 static int doing_pdma;
 
+#ifndef CONFIG_X86_TOWNS
 static irqreturn_t floppy_hardint(int irq, void *dev_id)
 {
 	unsigned char st;
@@ -115,6 +116,7 @@ static irqreturn_t floppy_hardint(int irq, void *dev_id)
 #endif
 	return IRQ_HANDLED;
 }
+#endif /* CONFIG_X86_TOWNS */
 
 static void fd_disable_dma(void)
 {
@@ -140,13 +142,14 @@ static int vdma_get_dma_residue(unsigned int dummy)
 	return virtual_dma_count + virtual_dma_residue;
 }
 
-
 static int fd_request_irq(void)
 {
+#ifndef CONFIG_X86_TOWNS
 	if (can_use_virtual_dma)
 		return request_irq(FLOPPY_IRQ, floppy_hardint,
 				   0, "floppy", NULL);
 	else
+#endif /* CONFIG_X86_TOWNS */
 		return request_irq(FLOPPY_IRQ, floppy_interrupt,
 				   0, "floppy", NULL);
 }
@@ -214,6 +217,9 @@ static int hard_dma_setup(char *addr, unsigned long size, int mode, int io)
 	/* actual, physical DMA */
 	doing_pdma = 0;
 	clear_dma_ff(FLOPPY_DMA);
+#ifdef CONFIG_X86_TOWNS
+	dma_select_ch(FLOPPY_DMA);
+#endif /* CONFIG_X86_TOWNS */
 	set_dma_mode(FLOPPY_DMA, mode);
 	set_dma_addr(FLOPPY_DMA, isa_virt_to_bus(addr));
 	set_dma_count(FLOPPY_DMA, size);
@@ -245,8 +251,12 @@ static struct fd_routine_l {
 };
 
 
+#ifdef CONFIG_X86_TOWNS
+static int FDC1 = 0x200;
+#else
 static int FDC1 = 0x3f0;
 static int FDC2 = -1;
+#endif /* CONFIG_X86_TOWNS */
 
 /*
  * Floppy types are stored in the rtc's CMOS RAM and so rtc_lock
@@ -273,8 +283,13 @@ static int FDC2 = -1;
 	val;						\
 })
 
+#ifdef CONFIG_X86_TOWNS
+#define N_FDC 1
+#define N_DRIVE 4
+#else
 #define N_FDC 2
 #define N_DRIVE 8
+#endif
 
 #define EXTRA_FLOPPY_PARAMS
 

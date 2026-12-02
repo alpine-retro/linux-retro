@@ -15,6 +15,7 @@ menuconfig ATA
 	tristate "Serial ATA and Parallel ATA drivers (libata)"
 	depends on HAS_IOMEM
 	depends on BLOCK
+	depends on !X86_TOWNS
 	select SCSI
 	select GLOB
 	help

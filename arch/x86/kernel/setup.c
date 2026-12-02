@@ -77,6 +77,14 @@ unsigned long _brk_end   = (unsigned long)__brk_base;
 
 struct boot_params boot_params;
 
+#if defined(CONFIG_X86_TOWNS) && defined(CONFIG_WRITE_BACK)
+int towns_use_wb = 0;
+EXPORT_SYMBOL(towns_use_wb);
+#endif
+#if defined(CONFIG_X86_TOWNS) && defined(CONFIG_CTRL_CYRIX)
+char towns_use_cyrix = 0;
+#endif /* CONFIG_X86_TOWNS and CONFIG_CTRL_CYRIX */
+
 /*
  * These are the four main kernel memory regions, we put them into
  * the resource tree so that kdump tools and other debugging tools
@@ -491,6 +499,24 @@ static void __init arch_reserve_crashkernel(void)
 				    low_size, high);
 }
 
+#ifdef CONFIG_X86_TOWNS
+static struct resource standard_io_resources[] = {
+	{ .name	= "pic", .start	= 0x0000, .end = 0x001f,
+		.flags	= IORESOURCE_BUSY | IORESOURCE_IO },
+	{ .name	= "reset/power", .start	= 0x0020, .end = 0x002f,
+		.flags	= IORESOURCE_BUSY | IORESOURCE_IO },
+	{ .name	= "cpu id", .start = 0x0030, .end = 0x003f,
+		.flags	= IORESOURCE_BUSY | IORESOURCE_IO },
+	{ .name	= "timer", .start = 0x0040, .end = 0x005f,
+		.flags	= IORESOURCE_BUSY | IORESOURCE_IO },
+	{ .name	= "irq status", .start	= 0x0060, .end	= 0x006f,
+		.flags	= IORESOURCE_BUSY | IORESOURCE_IO },
+	{ .name	= "dma", .start	= 0x00a0, .end	= 0x00bf,
+		.flags	= IORESOURCE_BUSY | IORESOURCE_IO },
+	{ .name	= "fpu", .start	= 0x00f0, .end	= 0x00ff,
+		.flags	= IORESOURCE_BUSY | IORESOURCE_IO }
+};
+#else
 static struct resource standard_io_resources[] = {
 	{ .name = "dma1", .start = 0x00, .end = 0x1f,
 		.flags = IORESOURCE_BUSY | IORESOURCE_IO },
@@ -513,6 +539,7 @@ static struct resource standard_io_resources[] = {
 	{ .name = "fpu", .start = 0xf0, .end = 0xff,
 		.flags = IORESOURCE_BUSY | IORESOURCE_IO }
 };
+#endif /* CONFIG_X86_TOWNS */
 
 void __init reserve_standard_io_resources(void)
 {
@@ -524,6 +551,7 @@ void __init reserve_standard_io_resources(void)
 
 }
 
+#ifndef CONFIG_X86_TOWNS
 static bool __init snb_gfx_workaround_needed(void)
 {
 #ifdef CONFIG_PCI
@@ -555,7 +583,9 @@ static bool __init snb_gfx_workaround_needed(void)
 
 	return false;
 }
+#endif /* X86_TOWNS */
 
+#ifndef CONFIG_X86_TOWNS
 /*
  * Sandy Bridge graphics has trouble with certain ranges, exclude
  * them from allocation.
@@ -593,6 +623,7 @@ static void __init trim_snb_memory(void)
 			       bad_pages[i]);
 	}
 }
+#endif /* X86_TOWNS */
 
 static void __init trim_bios_range(void)
 {
@@ -666,8 +697,10 @@ static void __init early_reserve_memory(void)
 
 	memblock_x86_reserve_range_setup_data();
 
+#ifndef CONFIG_X86_TOWNS
 	reserve_bios_regions();
 	trim_snb_memory();
+#endif /* X86_TOWNS */
 }
 
 /*
@@ -905,7 +938,9 @@ void __init setup_arch(char **cmdline_p)
 		efi_init();
 
 	reserve_ibft_region();
+#ifndef CONFIG_X86_TOWNS
 	x86_init.resources.dmi_setup();
+#endif /* CONFIG_X86_TOWNS */
 
 	/*
 	 * VMware detection requires dmi to be available, so this
@@ -1046,6 +1081,7 @@ void __init setup_arch(char **cmdline_p)
 	 */
 	cpu_init_replace_early_idt();
 
+#ifndef CONFIG_X86_TOWNS
 	/*
 	 * Update mmu_cr4_features (and, indirectly, trampoline_cr4_features)
 	 * with the current CR4 value.  This may not be necessary, but
@@ -1056,6 +1092,7 @@ void __init setup_arch(char **cmdline_p)
 	 * PCIDE for now).
 	 */
 	mmu_cr4_features = __read_cr4() & ~X86_CR4_PCIDE;
+#endif /* CONFIG_X86_TOWNS */
 
 	memblock_set_current_limit(get_max_mapped());
 
@@ -1163,7 +1200,9 @@ void __init setup_arch(char **cmdline_p)
 
 	x86_init.resources.reserve_resources();
 
+#ifndef CONFIG_X86_TOWNS
 	e820__setup_pci_gap();
+#endif /* CONFIG_X86_TOWNS */
 
 #ifdef CONFIG_VT
 #if defined(CONFIG_VGA_CONSOLE)
@@ -1175,6 +1214,7 @@ void __init setup_arch(char **cmdline_p)
 
 	x86_init.timers.wallclock_init();
 
+#ifndef CONFIG_X86_TOWNS
 	/*
 	 * This needs to run before setup_local_APIC() which soft-disables the
 	 * local APIC temporarily and that masks the thermal LVT interrupt,
@@ -1182,8 +1222,14 @@ void __init setup_arch(char **cmdline_p)
 	 * interrupt delivery.
 	 */
 	therm_lvt_init();
+#endif /* CONFIG_X86_TOWNS */
 
 	mcheck_init();
+
+#ifdef CONFIG_X86_TOWNS
+	/* on TOWNS, init TSC must be here */
+	tsc_init();
+#endif
 
 	register_refined_jiffies(CLOCK_TICK_RATE);
 
@@ -1199,8 +1245,13 @@ void __init setup_arch(char **cmdline_p)
 
 static struct resource video_ram_resource = {
 	.name	= "Video RAM area",
+#ifdef CONFIG_X86_TOWNS
+	.start	= 0xc0000,
+	.end	= 0xeffff,
+#else
 	.start	= 0xa0000,
 	.end	= 0xbffff,
+#endif /* CONFIG_X86_TOWNS */
 	.flags	= IORESOURCE_BUSY | IORESOURCE_MEM
 };
 

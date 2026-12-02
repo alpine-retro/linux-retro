@@ -5,6 +5,7 @@
 
 menuconfig C2PORT
 	tristate "Silicon Labs C2 port support"
+	depends on !X86_TOWNS
 	help
 	  This option enables support for Silicon Labs C2 port used to
 	  program Silicon micro controller chips (and other 8051 compatible).

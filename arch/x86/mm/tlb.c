@@ -655,7 +655,9 @@ void switch_mm_irqs_off(struct mm_struct *unused, struct mm_struct *next,
 	cpu_tlbstate_update_lam(new_lam, mm_untag_mask(next));
 
 	if (next != prev) {
+#ifndef CONFIG_X86_TOWNS
 		cr4_update_pce_mm(next);
+#endif
 		switch_ldt(prev, next);
 	}
 }

@@ -17,4 +17,8 @@
 
 const char kernel_version[] =
 	UTS_RELEASE " (" LINUX_COMPILE_BY "@" LINUX_COMPILE_HOST ") "
+#ifdef CONFIG_X86_TOWNS
+	UTS_VERSION " for FM-TOWNS";
+#else
 	UTS_VERSION;
+#endif /* CONFIG_X86_TOWNS */

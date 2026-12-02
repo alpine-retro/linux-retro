@@ -101,6 +101,7 @@ config KEYBOARD_ATARI
 
 config KEYBOARD_ATKBD
 	tristate "AT keyboard"
+	depends on !X86_TOWNS
 	default y
 	select SERIO
 	select SERIO_LIBPS2
@@ -508,6 +509,7 @@ config KEYBOARD_TEGRA
 config KEYBOARD_OPENCORES
 	tristate "OpenCores Keyboard Controller"
 	depends on HAS_IOMEM
+	depends on !X86_TOWNS
 	help
 	  Say Y here if you want to use the OpenCores Keyboard Controller
 	  http://www.opencores.org/project,keyboardcontroller
@@ -731,6 +733,42 @@ config KEYBOARD_XTKBD
 
 	  To compile this driver as a module, choose M here: the
 	  module will be called xtkbd.
+
+config KEYBOARD_TOWNS
+	tristate "FM-TOWNS keyboard"
+	depends on X86_TOWNS
+	help
+	  Say Y here if you are running Linux on any FM-TOWNS and have a
+	  keyboard attached.	
+
+	  To compile this driver as a module, choose M here: the
+	  module will be called townskbd.
+
+config TOWNS_KB_EXTDEV
+	bool "FM-TOWNS Keyboad Extention support"
+	depends on KEYBOARD_TOWNS
+	help
+	  If you want to enable FM-TOWNS' keyboard extention, say Y.
+	  Currently, this is necessary when you use FMR mouse on FM-TOWNS.
+
+config TOWNS_OYAYUBI_KB
+	bool "FM-TOWNS Oyayubi-shift KB support"
+	depends on KEYBOARD_TOWNS
+	help
+	  This enables FM-TOWNS' Oyayubi-shift extention.
+
+choice
+	prompt "Kana-Kanji Mode Key"
+	depends on TOWNS_OYAYUBI_KB
+	default TOWNS_OYAYUBI_KB_EGG
+
+config TOWNS_OYAYUBI_KB_EGG
+	bool "EGG"
+
+config TOWNS_OYAYUBI_KB_CANNA
+	bool "CANNA"
+
+endchoice
 
 config KEYBOARD_CROS_EC
 	tristate "ChromeOS EC keyboard"

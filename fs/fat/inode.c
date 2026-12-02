@@ -1411,6 +1411,7 @@ static int fat_read_bpb(struct super_block *sb, struct fat_boot_sector *b,
 	bpb->fat32_vol_id = get_unaligned_le32(b->fat32.vol_id);
 
 	/* Validate this looks like a FAT filesystem BPB */
+#ifndef CONFIG_X86_TOWNS
 	if (!bpb->fat_reserved) {
 		if (!silent)
 			fat_msg(sb, KERN_ERR,
@@ -1434,6 +1435,7 @@ static int fat_read_bpb(struct super_block *sb, struct fat_boot_sector *b,
 				(unsigned)b->media);
 		goto out;
 	}
+#endif /* CONFIG_X86_TOWNS */
 
 	if (!is_power_of_2(bpb->fat_sector_size)
 	    || (bpb->fat_sector_size < 512)
@@ -1650,6 +1652,10 @@ int fat_fill_super(struct super_block *sb, struct fs_context *fc,
 	sbi->fat_bits = 0;		/* Don't know yet */
 	sbi->fat_start = bpb.fat_reserved;
 	sbi->fat_length = bpb.fat_fat_length;
+#ifdef CONFIG_X86_TOWNS
+	if (le16_to_cpu(sbi->fat_length) == 0x0000)
+	    sbi->fat_length = cpu_to_le16(0x0100);
+#endif /* CONFIG_X86_TOWNS */
 	sbi->root_cluster = 0;
 	sbi->free_clusters = -1;	/* Don't know yet */
 	sbi->free_clus_valid = 0;

@@ -114,6 +114,10 @@
 
 #include <kunit/test.h>
 
+#ifdef CONFIG_X86_TOWNS
+#include <linux/towns_fb.h>
+#endif /* CONFIG_X86_TOWNS */
+
 static int kernel_init(void *);
 
 /*
@@ -1078,6 +1082,11 @@ void start_kernel(void)
 #endif
 	thread_stack_cache_init();
 	cred_init();
+#ifdef CONFIG_X86_TOWNS
+#ifdef CONFIG_VGA_CONSOLE
+	townsfbres_regist("vgacon");
+#endif
+#endif /* CONFIG_X86_TOWNS */
 	fork_init();
 	proc_caches_init();
 	uts_ns_init();

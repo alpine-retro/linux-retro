@@ -856,7 +856,9 @@ static int uart_set_info(struct tty_struct *tty, struct tty_port *port,
 	if (HIGH_BITS_OFFSET)
 		new_port += (unsigned long) new_info->port_high << HIGH_BITS_OFFSET;
 
+#ifndef CONFIG_X86_TOWNS
 	new_info->irq = irq_canonicalize(new_info->irq);
+#endif /* CONFIG_X86_TOWNS */
 	close_delay = msecs_to_jiffies(new_info->close_delay * 10);
 	closing_wait = new_info->closing_wait == ASYNC_CLOSING_WAIT_NONE ?
 			ASYNC_CLOSING_WAIT_NONE :
@@ -1188,9 +1190,10 @@ static int uart_do_autoconfig(struct tty_struct *tty, struct uart_state *state)
 			uport->ops->release_port(uport);
 
 		flags = UART_CONFIG_TYPE;
+#ifndef CONFIG_X86_TOWNS
 		if (uport->flags & UPF_AUTO_IRQ)
 			flags |= UART_CONFIG_IRQ;
-
+#endif /* CONFIG_X86_TOWNS */
 		/*
 		 * This will claim the ports resources if
 		 * a port is found.
@@ -2603,8 +2606,10 @@ uart_configure_port(struct uart_driver *drv, struct uart_state *state,
 	 * is expected to claim the resources and map the port for us.
 	 */
 	flags = 0;
+#ifndef CONFIG_X86_TOWNS
 	if (port->flags & UPF_AUTO_IRQ)
 		flags |= UART_CONFIG_IRQ;
+#endif /* CONFIG_X86_TOWNS */
 	if (port->flags & UPF_BOOT_AUTOCONF) {
 		if (!(port->flags & UPF_FIXED_TYPE)) {
 			port->type = PORT_UNKNOWN;
@@ -2619,7 +2624,7 @@ uart_configure_port(struct uart_driver *drv, struct uart_state *state,
 	}
 
 	if (port->type != PORT_UNKNOWN) {
-		unsigned long flags;
+		unsigned long flags __maybe_unused;
 
 		uart_report_port(drv, port);
 
@@ -2627,6 +2632,7 @@ uart_configure_port(struct uart_driver *drv, struct uart_state *state,
 		if (uart_console(port))
 			console_lock();
 
+#ifndef CONFIG_X86_TOWNS
 		/* Power up port for set_mctrl() */
 		uart_change_pm(state, UART_PM_STATE_ON);
 
@@ -2640,6 +2646,7 @@ uart_configure_port(struct uart_driver *drv, struct uart_state *state,
 		if (!(port->rs485.flags & SER_RS485_ENABLED))
 			port->ops->set_mctrl(port, port->mctrl);
 		uart_port_unlock_irqrestore(port, flags);
+#endif /* !CONFIG_X86_TOWNS */
 
 		uart_rs485_config(port);
 

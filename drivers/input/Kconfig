@@ -102,7 +102,7 @@ config INPUT_MOUSEDEV
 
 config INPUT_MOUSEDEV_PSAUX
 	bool "Provide legacy /dev/psaux device"
-	depends on INPUT_MOUSEDEV
+	depends on INPUT_MOUSEDEV && !X86_TOWNS
 	help
 	  Say Y here if you want your mouse also be accessible as char device
 	  10:1 - /dev/psaux. The data available through /dev/psaux is exactly

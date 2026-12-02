@@ -51,6 +51,13 @@
 #include <video/vga.h>
 #include <asm/io.h>
 
+#ifdef CONFIG_X86_TOWNS
+#include <linux/uaccess.h>
+#include <linux/towns_fb.h>
+#include <linux/vt_buffer.h>
+#include <linux/townskanji.h>
+#endif /* CONFIG_X86_TOWNS */
+
 static DEFINE_RAW_SPINLOCK(vga_lock);
 static int cursor_size_lastfrom;
 static int cursor_size_lastto;
@@ -61,6 +68,31 @@ static struct vgastate vgastate;
 #define BLANK 0x0020
 
 #define VGA_FONTWIDTH       8   /* VGA does not support fontwidths != 8 */
+
+#ifdef CONFIG_X86_TOWNS
+static char ank_user_font8x16[0x200][16];
+#define H_WIDTH (0x50 - 0x21)
+#define L_WIDTH (0x7f - 0x21)
+#ifdef CONFIG_CONSOLE_KANJI
+static char knj_user_font_high[H_WIDTH][L_WIDTH][16];
+static char knj_user_font_low[H_WIDTH][L_WIDTH][16];
+#endif /* CONFIG_CONSOLE_KANJI */
+static int ch512enabled = 0;
+static void *current_cursor_addr;
+static struct timer_list blink_timer;
+static int blink_count;
+static int cursor_enable;
+static unsigned long current_cursor_pos;
+static int cursor_lastfrom, cursor_lastto;
+unsigned char  *towns_vram_base;
+
+#define V_VIDEO_SIZE_ROW 0x00200
+#define VIDEO_SIZE_ROW 192 /* 768/4 for mini font */
+#define VIDEO_SIZE_COL 86 /* 512/6 for mini font */
+#define PSEUDO_VRAM_SIZE (VIDEO_SIZE_ROW*VIDEO_SIZE_COL*2)
+
+#define BLINKINTERVAL 	(HZ/2)
+#endif /* CONFIG_X86_TOWNS */
 /*
  *  Interface used by the world
  */
@@ -71,11 +103,25 @@ static struct uni_pagedict *vgacon_uni_pagedir;
 static int vgacon_refcount;
 
 /* Description of the hardware situation */
+#ifdef CONFIG_X86_TOWNS
+#ifdef CONFIG_CONSOLE_KANJI
+static void kanji_user_font_init(void);
+#endif /* CONFIG_CONSOLE_KANJI */
+static void ank_user_font_init(void);
+void blink_cursor(struct timer_list *);
+static void update_cursor(void);
+unsigned long v_addr_offset(void *);
+unsigned long   vga_vram_base		__read_mostly;	/* Base of video memory */
+unsigned long   vga_vram_end		__read_mostly;	/* End of video memory */
+#else /* !CONFIG_X86_TOWNS */
 static unsigned long	vga_vram_base		__read_mostly;	/* Base of video memory */
 static unsigned long	vga_vram_end		__read_mostly;	/* End of video memory */
+#endif /* CONFIG_X86_TOWNS */
 static unsigned int	vga_vram_size		__read_mostly;	/* Size of video memory */
+#ifndef CONFIG_X86_TOWNS
 static u16		vga_video_port_reg	__read_mostly;	/* Video register select port */
 static u16		vga_video_port_val	__read_mostly;	/* Video register value port */
+#endif /* CONFIG_X86_TOWNS */
 static unsigned int	vga_video_num_columns;			/* Number of text columns */
 static unsigned int	vga_video_num_lines;			/* Number of text lines */
 static bool		vga_can_do_color;			/* Do we support colors? */
@@ -107,6 +153,7 @@ static int __init no_scroll(char *str)
 
 __setup("no-scroll", no_scroll);
 
+#ifndef CONFIG_X86_TOWNS
 /*
  * By replacing the four outb_p with two back to back outw, we can reduce
  * the window of opportunity to see text mislocated to the RHS of the
@@ -130,10 +177,20 @@ static inline void write_vga(unsigned char reg, unsigned int val)
 	outw(v2, vga_video_port_reg);
 	raw_spin_unlock_irqrestore(&vga_lock, flags);
 }
+#endif /* CONFIG_X86_TOWNS */
 
 static inline void vga_set_mem_top(struct vc_data *c)
 {
+#ifdef CONFIG_X86_TOWNS
+    unsigned long x,y,top;
+    y = (c->vc_visible_origin-vga_vram_base)/vga_video_num_columns;
+    x = (c->vc_visible_origin-vga_vram_base)%vga_video_num_columns;
+    top = y*1024 + x;
+
+    set_crtc(17, top);
+#else /* CONFIG_X86_TOWNS */
 	write_vga(12, (c->vc_visible_origin - vga_vram_base) / 2);
+#endif /* CONFIG_X86_TOWNS */
 }
 
 static void vgacon_scrolldelta(struct vc_data *c, int lines)
@@ -184,9 +241,85 @@ static void vgacon_restore_screen(struct vc_data *c)
 static const char *vgacon_startup(void)
 {
 	const char *display_desc = NULL;
+#ifndef CONFIG_X86_TOWNS
 	u16 saved1, saved2;
 	volatile u16 *p;
+#endif /* CONFIG_X86_TOWNS */
 
+#ifdef CONFIG_X86_TOWNS
+	static char pseudo_vram[PSEUDO_VRAM_SIZE];
+	int i;
+
+	vga_video_num_lines = vga_si->orig_video_lines;
+	vga_video_num_columns = vga_si->orig_video_cols;
+	vga_can_do_color = true;
+	vga_video_type = VIDEO_TYPE_TOWNS;
+	display_desc = "TOWNS";
+	vga_vram_base = (unsigned long)pseudo_vram;
+	if(vga_video_num_lines*VIDEO_SIZE_ROW*2>PSEUDO_VRAM_SIZE) {
+		panic("TOWNS console: too large screen.");
+	}
+	vga_vram_end = vga_vram_base+
+	    vga_video_num_lines*vga_video_num_columns*2;
+	vga_vram_size = vga_vram_end - vga_vram_base;
+
+	outb_p (1, VOUT_ADDR);
+	outb_p (0x28, VOUT_DATA);
+	for (i=0; i<16; i++) {
+		if (i == 1) {  
+			outb_p (1, VOUT_ADDR);
+			outb_p (0x08, VOUT_DATA);
+		}	
+		outb_p (color_table[i], CLUT_CODE) ;
+#if 0
+		outb_p (default_red[i], CLUT_RED) ;
+		outb_p (default_grn[i], CLUT_GREEN) ;
+		outb_p (default_blu[i], CLUT_BLUE) ;
+#else
+/* Simulate AT Version bug? */
+		outb_p (default_red[i]<<2, CLUT_RED) ;
+		outb_p (default_grn[i]<<2, CLUT_GREEN) ;
+		outb_p (default_blu[i]<<2, CLUT_BLUE) ;
+#endif
+	}
+
+	vga_hardscroll_enabled = vga_hardscroll_user_enable;
+	vga_default_font_height = 16;
+	vga_video_font_height = 16;
+	/* This may be suboptimal but is a safe bet - go with it */
+	vga_scan_lines =
+		vga_video_font_height * vga_video_num_lines;
+
+	/* initilize VRAM */
+        memset(towns_vram_base, 0, 0x80000);
+
+	/* initilize pseudo screen memory */
+	memset((void *)vga_vram_base, 0xff, vga_vram_end-vga_vram_base );	/* first write dummy value */
+	scr_memsetw((void *)vga_vram_base, 0x0020, vga_vram_end-vga_vram_base );/* second write null charcter */
+
+	/* cursor initilize */
+	current_cursor_addr=NULL;
+
+	timer_setup(&blink_timer, blink_cursor, 0);
+	blink_timer.expires=jiffies+BLINKINTERVAL;
+
+	blink_count=0;
+	cursor_enable=0;
+	cursor_lastfrom=1;
+	cursor_lastto=16;
+
+#if 0
+	/* this part is moved to linux/init/main.c */
+	/* init CRTC status */
+	townsfbres_regist("vgacon");
+#endif
+
+	/* FONT initilize */
+	ank_user_font_init();
+#ifdef CONFIG_CONSOLE_KANJI
+	kanji_user_font_init();
+#endif
+#else /* !CONFIG_X86_TOWNS */
 	if (!vga_si ||
 	    vga_si->orig_video_isVGA == VIDEO_TYPE_VLFB ||
 	    vga_si->orig_video_isVGA == VIDEO_TYPE_EFI) {
@@ -360,6 +493,7 @@ static const char *vgacon_startup(void)
 		vga_scan_lines =
 		    vga_video_font_height * vga_video_num_lines;
 	}
+#endif /* CONFIG_X86_TOWNS */
 
 	vgacon_xres = vga_si->orig_video_cols * VGA_FONTWIDTH;
 	vgacon_yres = vga_scan_lines;
@@ -392,6 +526,9 @@ static void vgacon_init(struct vc_data *c, bool init)
 		vc_resize(c, vga_video_num_columns, vga_video_num_lines);
 
 	c->vc_complement_mask = 0x7700;
+#ifdef CONFIG_CONSOLE_KANJI
+	c->vc_kanji_flag=0x8000;
+#endif /* CONFIG_CONSOLE_KANJI */
 	if (vga_512_chars)
 		c->vc_hi_font_mask = 0x0800;
 	p = *c->uni_pagedict_loc;
@@ -411,6 +548,9 @@ static void vgacon_init(struct vc_data *c, bool init)
 
 static void vgacon_deinit(struct vc_data *c)
 {
+#ifdef CONFIG_X86_TOWNS
+	timer_delete(&blink_timer);
+#endif /* CONFIG_X86_TOWNS */
 	/* When closing the active console, reset video origin */
 	if (con_is_visible(c)) {
 		c->vc_visible_origin = vga_vram_base;
@@ -474,14 +614,30 @@ static void vgacon_invert_region(struct vc_data *c, u16 * p, int count)
 
 static void vgacon_set_cursor_size(int from, int to)
 {
+#ifndef CONFIG_X86_TOWNS
 	unsigned long flags;
 	int curs, cure;
+#endif /* CONFIG_X86_TOWNS */
+#ifdef CONFIG_X86_TOWNS
+	int save_cursor_enable;
+#endif /* CONFIG_X86_TOWNS */
 
 	if ((from == cursor_size_lastfrom) && (to == cursor_size_lastto))
 		return;
 	cursor_size_lastfrom = from;
 	cursor_size_lastto = to;
 
+#ifdef CONFIG_X86_TOWNS
+	save_cursor_enable=cursor_enable;
+	cursor_enable=0;
+	update_cursor();
+
+	cursor_lastfrom = from;
+	cursor_lastto = to;
+
+	cursor_enable=save_cursor_enable;
+	update_cursor();
+#else /* CONFIG_X86_TOWNS */
 	raw_spin_lock_irqsave(&vga_lock, flags);
 	if (vga_video_type >= VIDEO_TYPE_VGAC) {
 		outb_p(VGA_CRTC_CURSOR_START, vga_video_port_reg);
@@ -501,6 +657,7 @@ static void vgacon_set_cursor_size(int from, int to)
 	outb_p(VGA_CRTC_CURSOR_END, vga_video_port_reg);
 	outb_p(cure, vga_video_port_val);
 	raw_spin_unlock_irqrestore(&vga_lock, flags);
+#endif /* CONFIG_X86_TOWNS */
 }
 
 static void vgacon_cursor(struct vc_data *c, bool enable)
@@ -514,8 +671,23 @@ static void vgacon_cursor(struct vc_data *c, bool enable)
 
 	c_height = c->vc_cell_height;
 
+#ifndef	CONFIG_X86_TOWNS
 	write_vga(14, (c->vc_pos - vga_vram_base) / 2);
+#endif /* CONFIG_X86_TOWNS */
 
+#ifdef	CONFIG_X86_TOWNS
+	if (!enable) {
+		timer_delete(&blink_timer);
+		cursor_enable=0;
+		update_cursor();
+	} else {
+		blink_count=1;
+		mod_timer(&blink_timer,jiffies+BLINKINTERVAL);
+		cursor_enable=1;
+		current_cursor_pos=c->vc_pos;
+		update_cursor();
+	}
+#endif /* CONFIG_X86_TOWNS */
 	if (!enable) {
 	        if (vga_video_type >= VIDEO_TYPE_VGAC)
 			vgacon_set_cursor_size(31, 30);
@@ -557,13 +729,18 @@ static void vgacon_doresize(struct vc_data *c,
 		unsigned int width, unsigned int height)
 {
 	unsigned long flags;
+#ifndef CONFIG_X86_TOWNS
 	unsigned int scanlines = height * c->vc_cell_height;
 	u8 scanlines_lo = 0, r7 = 0, vsync_end = 0, mode, max_scan;
+#endif
 
 	raw_spin_lock_irqsave(&vga_lock, flags);
 
 	vgacon_xres = width * VGA_FONTWIDTH;
 	vgacon_yres = height * c->vc_cell_height;
+#ifdef CONFIG_X86_TOWNS
+	townsfbres_doresize(width, height);
+#else
 	if (vga_video_type >= VIDEO_TYPE_VGAC) {
 		outb_p(VGA_CRTC_MAX_SCAN, vga_video_port_reg);
 		max_scan = inb_p(vga_video_port_val);
@@ -610,6 +787,7 @@ static void vgacon_doresize(struct vc_data *c,
 		outb_p(VGA_CRTC_V_SYNC_END, vga_video_port_reg);
 		outb_p(vsync_end, vga_video_port_val);
 	}
+#endif /* CONFIG_X86_TOWNS */
 
 	raw_spin_unlock_irqrestore(&vga_lock, flags);
 }
@@ -650,6 +828,20 @@ static void vga_set_palette(struct vc_data *vc, const unsigned char *table)
 {
 	int i, j;
 
+#ifdef CONFIG_X86_TOWNS
+	outb_p (1, VOUT_ADDR);
+	outb_p (0x28, VOUT_DATA);
+	for (i=j=0; i<16; i++) {
+		if (i == 1) {  
+			outb_p (1, VOUT_ADDR);
+			outb_p (0x08, VOUT_DATA);
+		}	
+		outb_p (color_table[i], CLUT_CODE) ;
+		outb_p (vc->vc_palette[j++], CLUT_RED) ;
+		outb_p (vc->vc_palette[j++], CLUT_GREEN) ;
+		outb_p (vc->vc_palette[j++], CLUT_BLUE) ;
+	}
+#else /* !CONFIG_X86_TOWNS */
 	vga_w(vgastate.vgabase, VGA_PEL_MSK, 0xff);
 	for (i = j = 0; i < 16; i++) {
 		vga_w(vgastate.vgabase, VGA_PEL_IW, table[i]);
@@ -657,16 +849,407 @@ static void vga_set_palette(struct vc_data *vc, const unsigned char *table)
 		vga_w(vgastate.vgabase, VGA_PEL_D, vc->vc_palette[j++] >> 2);
 		vga_w(vgastate.vgabase, VGA_PEL_D, vc->vc_palette[j++] >> 2);
 	}
+#endif /* CONFIG_X86_TOWNS */
 }
 
 static void vgacon_set_palette(struct vc_data *vc, const unsigned char *table)
 {
+#ifdef CONFIG_X86_TOWNS
+	if (vga_palette_blanked || !con_is_visible(vc))
+#else
 	if (vga_video_type != VIDEO_TYPE_VGAC || vga_palette_blanked
 	    || !con_is_visible(vc))
+#endif /* !CONFIG_X86_TOWNS */
 		return;
 	vga_set_palette(vc, table);
 }
 
+#ifdef CONFIG_X86_TOWNS
+unsigned long v_addr_offset(void *t_addr)
+{
+	int	nx,ny;
+	
+	nx=(((char*)t_addr)-((char*)vga_vram_base))%(vga_video_num_columns*2);
+	ny=(((char*)t_addr)-((char*)vga_vram_base))/(vga_video_num_columns*2);
+
+	return ((ny<<13)+(nx<<1));
+}
+
+static void *v_addr_conv(void *t_addr)
+{
+	return towns_vram_base+v_addr_offset(t_addr);
+}
+
+#define ANK_XFER_WAIT 100 // original=100
+
+static void ank_user_font_init(void)
+{
+    unsigned long flags;
+    unsigned long code,i;
+    unsigned long ankbase, src_addr, dest_addr;
+
+    ankbase=((unsigned long) towns_vram_base) +(1024*512)+0x3d800;
+    // GCC >= 8.0 : src_addr, dest_addr are increased automatically
+    src_addr = ankbase;
+    dest_addr = ((unsigned long) ank_user_font8x16);
+    for(code=1; code<0x100-2; code++) {
+	// GCC < 8.0
+	//	src_addr = ankbase + (code<<4);
+	//	dest_addr = ((unsigned long) ank_user_font8x16) + (code<<4);
+	if (code < 3) { // ank transfer wait
+	    pr_info("ank xfer:code=%ld src=0x%lx dst=0x%lx: ",code, src_addr, dest_addr);
+	}
+	raw_spin_lock_irqsave(&vga_lock, flags);
+	__asm__("cld\n\t"
+		"movsl\n\t"
+		"movsl\n\t"
+		"movsl\n\t"
+		"movsl\n\t"
+		:
+		:"D" (dest_addr),
+		"S" (src_addr));
+	raw_spin_unlock_irqrestore(&vga_lock, flags);
+	for(i = 0; i < ANK_XFER_WAIT ; i++) outb(0, 0x6c); /* wait */
+    }
+}
+
+#ifdef CONFIG_CONSOLE_KANJI
+static void kanji_user_font_init(void)
+{
+	int i, code_1, code_2;
+	unsigned long flags;
+
+	for(code_1=0x21;code_1<=0x4f;code_1++) {
+	    for(code_2=0x21;code_2<=0x7e;code_2++) {
+		raw_spin_lock_irqsave(&vga_lock, flags);	
+		outb(code_1,0xff94);
+		outb(code_2,0xff95);
+		for(i=0;i<16;i++) {
+		    knj_user_font_low[code_1-0x21][code_2-0x21][i] = inb(0xff96);
+		    knj_user_font_high[code_1-0x21][code_2-0x21][i] = inb(0xff97);
+		}
+		raw_spin_unlock_irqrestore(&vga_lock, flags);
+	    }
+	}
+}
+#endif /* CONFIG_CONSOLE_KANJI */
+
+static void ank_font_read(unsigned int code,char *bits)
+{
+	int i;
+#if 0
+	if ((code&1)) {
+	    code++;
+	}
+#endif
+	for(i=0;i<16;i++) {
+		*bits++ = ank_user_font8x16[code][i];
+	}
+}
+
+#ifdef CONFIG_CONSOLE_KANJI
+static void kanji_font_read(unsigned char code_1,unsigned char code_2,
+		     unsigned char *bits_h,unsigned char *bits_l)
+{
+	int i;
+	unsigned long flags;
+
+	if(code_1 >= 0x50){
+	    raw_spin_lock_irqsave(&vga_lock, flags);	
+	    outb(code_1,0xff94);
+	    outb(code_2,0xff95);
+	    for(i=0;i<16;i++,bits_h++,bits_l++) {
+		*bits_l=inb(0xff96);
+		*bits_h=inb(0xff97);
+	    }
+	    raw_spin_unlock_irqrestore(&vga_lock, flags);
+	} else {
+	  for(i=0;i<16;i++,bits_h++,bits_l++)
+		{
+		*bits_l = knj_user_font_low[code_1-0x21][code_2-0x21][i];
+		*bits_h = knj_user_font_high[code_1-0x21][code_2-0x21][i];
+		}
+	  }
+}
+
+int set_get_kanji_font(struct kanji_font_map __user *arg, int set)
+{
+	int i;
+	int code = 0;
+	char code_1, code_2;
+
+	switch(set)
+		{
+		case 0:
+		  if(!access_ok((void __user *)arg,
+				sizeof(struct kanji_font_map)))
+			return -EFAULT;
+
+		  get_user(code, &arg->jis_code);
+		  code_1 = code >> 8;
+		  code_2 = code & 0xff;
+
+		  if(!access_ok((void __user *)arg,
+				sizeof(struct kanji_font_map)))
+			return -EFAULT;
+
+		  if((0x20 < code_1) && (code_1 < 0x50)
+		     && (0x20 < code_2) && (code_2 < 0x7f))
+		    {
+		    for(i=0; i<16; i++)
+			put_user(
+			  knj_user_font_low[code_1-0x21][code_2-0x21][i],
+			  &(arg->map_low[i]));
+		    for(i=0; i<16; i++)
+			put_user(
+			  knj_user_font_high[code_1-0x21][code_2-0x21][i],
+			  &(arg->map_high[i]));
+		    }
+		  else
+		    return -EINVAL;
+		  break;
+
+		case 1:
+		  if(!access_ok((void __user *)arg,
+				sizeof(struct kanji_font_map)))
+			return -EFAULT;
+
+		  get_user(code, &arg->jis_code);
+		  code_1 = code >> 8;
+		  code_2 = code & 0xff;
+
+		  if((0x20 < code_1) && (code_1 < 0x50)
+		     && (0x20 < code_2) && (code_2 < 0x7f))
+		    {
+		    for(i=0; i<16; i++)
+			get_user(knj_user_font_low[code_1-0x21][code_2-0x21][i],
+				 &(arg->map_low[i]));
+		    for(i=0; i<16; i++)
+			get_user(knj_user_font_high[code_1-0x21][code_2-0x21][i],
+				 &(arg->map_high[i]));
+		    }
+		  else
+		    return -EINVAL;
+		  break;
+		}
+	return 0;
+}
+#endif /* CONFIG_CONSOLE_KANJI */
+
+static unsigned long bits_mask[16]={
+0x00000000,0x11111111,0x22222222,0x33333333,0x44444444,0x55555555,0x66666666,0x77777777,
+0x88888888,0x99999999,0xaaaaaaaa,0xbbbbbbbb,0xcccccccc,0xdddddddd,0xeeeeeeee,0xffffffff
+};
+
+static unsigned long conv_data[256]={
+0x00000000,0xf0000000,0x0f000000,0xff000000,0x00f00000,0xf0f00000,0x0ff00000,0xfff00000,
+0x000f0000,0xf00f0000,0x0f0f0000,0xff0f0000,0x00ff0000,0xf0ff0000,0x0fff0000,0xffff0000,
+0x0000f000,0xf000f000,0x0f00f000,0xff00f000,0x00f0f000,0xf0f0f000,0x0ff0f000,0xfff0f000,
+0x000ff000,0xf00ff000,0x0f0ff000,0xff0ff000,0x00fff000,0xf0fff000,0x0ffff000,0xfffff000,
+0x00000f00,0xf0000f00,0x0f000f00,0xff000f00,0x00f00f00,0xf0f00f00,0x0ff00f00,0xfff00f00,
+0x000f0f00,0xf00f0f00,0x0f0f0f00,0xff0f0f00,0x00ff0f00,0xf0ff0f00,0x0fff0f00,0xffff0f00,
+0x0000ff00,0xf000ff00,0x0f00ff00,0xff00ff00,0x00f0ff00,0xf0f0ff00,0x0ff0ff00,0xfff0ff00,
+0x000fff00,0xf00fff00,0x0f0fff00,0xff0fff00,0x00ffff00,0xf0ffff00,0x0fffff00,0xffffff00,
+0x000000f0,0xf00000f0,0x0f0000f0,0xff0000f0,0x00f000f0,0xf0f000f0,0x0ff000f0,0xfff000f0,
+0x000f00f0,0xf00f00f0,0x0f0f00f0,0xff0f00f0,0x00ff00f0,0xf0ff00f0,0x0fff00f0,0xffff00f0,
+0x0000f0f0,0xf000f0f0,0x0f00f0f0,0xff00f0f0,0x00f0f0f0,0xf0f0f0f0,0x0ff0f0f0,0xfff0f0f0,
+0x000ff0f0,0xf00ff0f0,0x0f0ff0f0,0xff0ff0f0,0x00fff0f0,0xf0fff0f0,0x0ffff0f0,0xfffff0f0,
+0x00000ff0,0xf0000ff0,0x0f000ff0,0xff000ff0,0x00f00ff0,0xf0f00ff0,0x0ff00ff0,0xfff00ff0,
+0x000f0ff0,0xf00f0ff0,0x0f0f0ff0,0xff0f0ff0,0x00ff0ff0,0xf0ff0ff0,0x0fff0ff0,0xffff0ff0,
+0x0000fff0,0xf000fff0,0x0f00fff0,0xff00fff0,0x00f0fff0,0xf0f0fff0,0x0ff0fff0,0xfff0fff0,
+0x000ffff0,0xf00ffff0,0x0f0ffff0,0xff0ffff0,0x00fffff0,0xf0fffff0,0x0ffffff0,0xfffffff0,
+0x0000000f,0xf000000f,0x0f00000f,0xff00000f,0x00f0000f,0xf0f0000f,0x0ff0000f,0xfff0000f,
+0x000f000f,0xf00f000f,0x0f0f000f,0xff0f000f,0x00ff000f,0xf0ff000f,0x0fff000f,0xffff000f,
+0x0000f00f,0xf000f00f,0x0f00f00f,0xff00f00f,0x00f0f00f,0xf0f0f00f,0x0ff0f00f,0xfff0f00f,
+0x000ff00f,0xf00ff00f,0x0f0ff00f,0xff0ff00f,0x00fff00f,0xf0fff00f,0x0ffff00f,0xfffff00f,
+0x00000f0f,0xf0000f0f,0x0f000f0f,0xff000f0f,0x00f00f0f,0xf0f00f0f,0x0ff00f0f,0xfff00f0f,
+0x000f0f0f,0xf00f0f0f,0x0f0f0f0f,0xff0f0f0f,0x00ff0f0f,0xf0ff0f0f,0x0fff0f0f,0xffff0f0f,
+0x0000ff0f,0xf000ff0f,0x0f00ff0f,0xff00ff0f,0x00f0ff0f,0xf0f0ff0f,0x0ff0ff0f,0xfff0ff0f,
+0x000fff0f,0xf00fff0f,0x0f0fff0f,0xff0fff0f,0x00ffff0f,0xf0ffff0f,0x0fffff0f,0xffffff0f,
+0x000000ff,0xf00000ff,0x0f0000ff,0xff0000ff,0x00f000ff,0xf0f000ff,0x0ff000ff,0xfff000ff,
+0x000f00ff,0xf00f00ff,0x0f0f00ff,0xff0f00ff,0x00ff00ff,0xf0ff00ff,0x0fff00ff,0xffff00ff,
+0x0000f0ff,0xf000f0ff,0x0f00f0ff,0xff00f0ff,0x00f0f0ff,0xf0f0f0ff,0x0ff0f0ff,0xfff0f0ff,
+0x000ff0ff,0xf00ff0ff,0x0f0ff0ff,0xff0ff0ff,0x00fff0ff,0xf0fff0ff,0x0ffff0ff,0xfffff0ff,
+0x00000fff,0xf0000fff,0x0f000fff,0xff000fff,0x00f00fff,0xf0f00fff,0x0ff00fff,0xfff00fff,
+0x000f0fff,0xf00f0fff,0x0f0f0fff,0xff0f0fff,0x00ff0fff,0xf0ff0fff,0x0fff0fff,0xffff0fff,
+0x0000ffff,0xf000ffff,0x0f00ffff,0xff00ffff,0x00f0ffff,0xf0f0ffff,0x0ff0ffff,0xfff0ffff,
+0x000fffff,0xf00fffff,0x0f0fffff,0xff0fffff,0x00ffffff,0xf0ffffff,0x0fffffff,0xffffffff,
+};
+
+static void update_cursor(void)
+{
+	void *new_cursor_addr;
+	char *l;
+        unsigned long flags;
+	int i;
+	int lastfrom,lastto,cursorerror;
+
+	lastfrom=cursor_lastfrom-1;
+	lastto=cursor_lastto-1;
+	if(lastfrom>lastto || lastto<0 || lastfrom>15) {
+		cursorerror=1;
+	} else {
+		cursorerror=0;
+		if(lastfrom<0) {
+			lastfrom=0;
+		}
+		if(lastto>15) {
+			lastto=0;
+		}
+	}
+
+	if((blink_count&1)==0
+	   || !cursor_enable
+	   || current_cursor_pos<vga_vram_base
+	   || vga_vram_end<=current_cursor_pos
+	   || cursorerror) {
+		new_cursor_addr=NULL;
+	} else {
+		new_cursor_addr=v_addr_conv((unsigned short*)current_cursor_pos);
+	}
+
+	if(current_cursor_addr!=new_cursor_addr) {
+	    raw_spin_lock_irqsave(&vga_lock, flags);	
+	    if(current_cursor_addr!=NULL) {
+		l=current_cursor_addr+V_VIDEO_SIZE_ROW*lastfrom;
+		for(i=lastfrom;i<=lastto;i++) {
+		    *((unsigned long *)l)^=0xffffffff;
+		    l+=V_VIDEO_SIZE_ROW;
+		}
+	    }
+	    current_cursor_addr=new_cursor_addr;
+	    if(current_cursor_addr!=NULL) {
+		l=current_cursor_addr+V_VIDEO_SIZE_ROW*lastfrom;
+		for(i=lastfrom;i<=lastto;i++) {
+		    *((unsigned long *)l)^=0xffffffff;
+		    l+=V_VIDEO_SIZE_ROW;
+		}
+	    }
+	    raw_spin_unlock_irqrestore(&vga_lock, flags);
+	}
+}
+
+inline void fm_bitblt(void *vaddr,void *bits,unsigned long mask,unsigned long maskb)
+{
+	unsigned char *v;
+	unsigned char *b;
+	unsigned long fonts;
+        unsigned long flags;
+	int i;
+
+	b=(unsigned char *)bits;
+	v=(unsigned char *)vaddr;
+	raw_spin_lock_irqsave(&vga_lock, flags);	
+	for(i=0;i<16;i++) {
+		fonts=conv_data[*b];
+		fonts=(fonts&mask)|((~fonts)&maskb);
+		*(u_long *)v=fonts;
+		b++;
+		v+=V_VIDEO_SIZE_ROW;
+	}
+	if(vaddr==current_cursor_addr) {
+		current_cursor_addr=NULL;
+	}
+	raw_spin_unlock_irqrestore(&vga_lock, flags);
+}
+
+
+void fm_scr_writew(u16 val, u16 *addr)
+{
+	u32 offset;
+	unsigned char *vaddr,*vaddr2;
+	unsigned long mask,maskb;
+	char bits[16];
+#ifdef CONFIG_CONSOLE_KANJI
+	unsigned char bits2[16];
+	unsigned short *addr2;
+#endif
+
+	offset=((u32)addr)-((u32)vga_vram_base);
+	if((offset&1)==0) {
+		*addr = val;
+		vaddr=v_addr_conv(addr);
+		vaddr2=NULL;
+		if(ch512enabled) {
+			mask=bits_mask[(val>>8)&0x7];
+			maskb=bits_mask[(val>>12)&0x7];
+		} else {
+			mask=bits_mask[(val>>8)&0xf];
+			maskb=bits_mask[(val>>12)&0x7];
+		}
+#ifdef CONFIG_CONSOLE_KANJI
+		if((val&0x8000)==0) {
+#endif /* CONFIG_CONSOLE_KANJI */
+			if(ch512enabled && (val&0x800)!=0) {
+				ank_font_read((val&0xff)|0x100,bits);
+			} else {
+				ank_font_read(val&0xff,bits);
+			}
+#ifdef CONFIG_CONSOLE_KANJI
+		} else {
+			if((val&0x80)!=0) {
+				addr2=addr-1;
+				if(addr2<(unsigned short *)vga_vram_base) {
+					addr2+=(vga_vram_end-vga_vram_base)/sizeof(unsigned short);
+				}
+				vaddr2=v_addr_conv(addr2);
+				kanji_font_read((*addr2)&0x7f,val&0x7f,bits,bits2);
+			} else {
+				addr2=addr;
+				vaddr2=vaddr;
+				addr=addr2+1;
+				if(addr>=(unsigned short *)vga_vram_end) {
+					addr-=(vga_vram_end-vga_vram_base)/sizeof(unsigned short);
+				}
+				vaddr=v_addr_conv(addr);
+				kanji_font_read(val&0x7f,(*addr)&0x7f,bits,bits2);
+			}
+		}
+#endif /* CONFIG_CONSOLE_KANJI */
+		fm_bitblt(vaddr,bits,mask,maskb);
+#ifdef CONFIG_CONSOLE_KANJI
+		if(vaddr2!=NULL) {
+			fm_bitblt(vaddr2,bits2,mask,maskb);
+		}
+#endif /* CONFIG_CONSOLE_KANJI */
+		update_cursor();
+	} else {
+		scr_writew((*(((unsigned char*)addr)-1)) | (val<<8),
+			   (u16*)(((unsigned char*)addr)-1));
+		scr_writew(((*(((unsigned char*)addr)+2))<<8) | (val>>8),
+			   (u16*)(((unsigned char*)addr)+1));
+	}
+}
+
+void blink_cursor(struct timer_list *t)
+{
+	blink_count++;
+	update_cursor();
+	mod_timer(&blink_timer,jiffies+BLINKINTERVAL);
+}
+
+static void render_screen(void)
+{
+	unsigned short *s;
+	int save_cursor_enable;
+
+	save_cursor_enable=cursor_enable;
+	cursor_enable=0;
+	update_cursor();
+
+        memset(towns_vram_base, 0, 0x80000);
+	s=(void *)vga_vram_base;
+	while(s<((unsigned short *)vga_vram_end)) {
+		fm_scr_writew(*s,s);
+		s++;
+	}
+
+	cursor_enable=save_cursor_enable;
+	update_cursor();
+}
+#endif /* CONFIG_X86_TOWNS */
+
+#ifndef CONFIG_X86_TOWNS
 /* structure holding original VGA register settings */
 static struct {
 	unsigned char SeqCtrlIndex;	/* Sequencer Index reg.   */
@@ -682,9 +1265,13 @@ static struct {
 	unsigned char ModeControl;	/* CRT-Controller:17h */
 	unsigned char ClockingMode;	/* Seq-Controller:01h */
 } vga_state;
+#endif /* CONFIG_X86_TOWNS */
 
 static void vga_vesa_blank(struct vgastate *state, enum vesa_blank_mode mode)
 {
+#ifdef CONFIG_X86_TOWNS
+	outb(0,0xfda0);
+#else /* !CONFIG_X86_TOWNS */
 	/* save original values of VGA controller registers */
 	if (!vga_vesa_blanked) {
 		raw_spin_lock_irq(&vga_lock);
@@ -751,10 +1338,14 @@ static void vga_vesa_blank(struct vgastate *state, enum vesa_blank_mode mode)
 	vga_w(state->vgabase, VGA_SEQ_I, vga_state.SeqCtrlIndex);
 	outb_p(vga_state.CrtCtrlIndex, vga_video_port_reg);
 	raw_spin_unlock_irq(&vga_lock);
+#endif /* CONFIG_X86_TOWNS */
 }
 
 static void vga_vesa_unblank(struct vgastate *state)
 {
+#ifdef CONFIG_X86_TOWNS
+	outb(0xf,0xfda0);
+#else /* !CONFIG_X86_TOWNS */
 	/* restore original values of VGA controller registers */
 	raw_spin_lock_irq(&vga_lock);
 	vga_w(state->vgabase, VGA_MIS_W, vga_state.CrtMiscIO);
@@ -782,12 +1373,27 @@ static void vga_vesa_unblank(struct vgastate *state)
 	vga_w(state->vgabase, VGA_SEQ_I, vga_state.SeqCtrlIndex);
 	outb_p(vga_state.CrtCtrlIndex, vga_video_port_reg);
 	raw_spin_unlock_irq(&vga_lock);
+#endif /* CONFIG_X86_TOWNS */
 }
 
 static void vga_pal_blank(struct vgastate *state)
 {
 	int i;
 
+#ifdef CONFIG_X86_TOWNS
+	outb_p (1, VOUT_ADDR);
+	outb_p (0x28, VOUT_DATA);
+	for (i=0; i<16; i++) {
+		if (i == 1) {  
+			outb_p (1, VOUT_ADDR);
+			outb_p (0x08, VOUT_DATA);
+		}	
+		outb_p (i, CLUT_CODE) ;
+		outb_p (0, CLUT_RED) ;
+		outb_p (0, CLUT_GREEN) ;
+		outb_p (0, CLUT_BLUE) ;
+	}
+#else
 	vga_w(state->vgabase, VGA_PEL_MSK, 0xff);
 	for (i = 0; i < 16; i++) {
 		vga_w(state->vgabase, VGA_PEL_IW, i);
@@ -795,6 +1401,7 @@ static void vga_pal_blank(struct vgastate *state)
 		vga_w(state->vgabase, VGA_PEL_D, 0);
 		vga_w(state->vgabase, VGA_PEL_D, 0);
 	}
+#endif /* CONFIG_X86_TOWNS */
 }
 
 static bool vgacon_blank(struct vc_data *c, enum vesa_blank_mode blank,
@@ -815,7 +1422,13 @@ static bool vgacon_blank(struct vc_data *c, enum vesa_blank_mode blank,
 		/* Tell console.c that it has to restore the screen itself */
 		return 1;
 	case VESA_VSYNC_SUSPEND:	/* Normal blanking */
+#ifdef CONFIG_X86_TOWNS
+		if (!mode_switch &&
+		    (vga_video_type == VIDEO_TYPE_VGAC ||
+		     vga_video_type == VIDEO_TYPE_TOWNS)) {
+#else
 		if (!mode_switch && vga_video_type == VIDEO_TYPE_VGAC) {
+#endif /* CONFIG_X86_TOWNS */
 			vga_pal_blank(&vgastate);
 			vga_palette_blanked = true;
 			return 0;
@@ -827,7 +1440,12 @@ static bool vgacon_blank(struct vc_data *c, enum vesa_blank_mode blank,
 			vga_is_gfx = true;
 		return 1;
 	default:		/* VESA blanking */
+#ifdef CONFIG_X86_TOWNS
+		if (vga_video_type == VIDEO_TYPE_VGAC ||
+		    vga_video_type == VIDEO_TYPE_TOWNS) {
+#else
 		if (vga_video_type == VIDEO_TYPE_VGAC) {
+#endif /* CONFIG_X86_TOWNS */
 			vga_vesa_blank(&vgastate, blank - 1);
 			vga_vesa_blanked = blank;
 		}
@@ -856,9 +1474,15 @@ static bool vgacon_blank(struct vc_data *c, enum vesa_blank_mode blank,
 static int vgacon_do_font_op(struct vgastate *state, char *arg, int set,
 		bool ch512)
 {
+#ifdef CONFIG_X86_TOWNS
+	int i,j;
+#else
 	unsigned short video_port_status = vga_video_port_reg + 6;
 	int font_select = 0x00, beg, i;
 	char *charmap;
+#endif /* CONFIG_X86_TOWNS */
+
+#ifndef CONFIG_X86_TOWNS
 	bool clear_attribs = false;
 	if (vga_video_type != VIDEO_TYPE_EGAM) {
 		charmap = (char *) VGA_MAP_MEM(colourmap, 0);
@@ -867,6 +1491,7 @@ static int vgacon_do_font_op(struct vgastate *state, char *arg, int set,
 		charmap = (char *) VGA_MAP_MEM(blackwmap, 0);
 		beg = 0x0a;
 	}
+#endif /* !CONFIG_X86_TOWNS */
 
 	/*
 	 * All fonts are loaded in slot 0 (0:1 for 512 ch)
@@ -875,8 +1500,34 @@ static int vgacon_do_font_op(struct vgastate *state, char *arg, int set,
 	if (!arg)
 		return -EINVAL;	/* Return to default font not supported */
 
+#ifndef CONFIG_X86_TOWNS
 	font_select = ch512 ? 0x04 : 0x00;
+#endif /* !CONFIG_X86_TOWNS */
 
+#ifdef CONFIG_X86_TOWNS
+	if (arg) {
+		if (set) {
+			for(i=0; i<(ch512 ? 0x200 : 0x100); i++) {
+				for(j=0; j<16; j++) {
+					ank_user_font8x16[i][j] = arg[(i<<5)+j];
+				}
+			}
+		} else {
+			for(i=0; i<(ch512 ? 0x200 : 0x100); i++) {
+				for(j=0; j<16; j++) {
+					arg[(i<<5)+j] = ank_user_font8x16[i][j];
+				}
+				for(j=16; j<32; j++) {
+					arg[(i<<5)+j] = 0;
+				}
+			}
+		}
+	} else {
+		if (set) {
+			ank_user_font_init();
+		}
+	}
+#else
 	raw_spin_lock_irq(&vga_lock);
 	/* First, the Sequencer */
 	vga_wseq(state->vgabase, VGA_SEQ_RESET, 0x1);
@@ -927,7 +1578,19 @@ static int vgacon_do_font_op(struct vgastate *state, char *arg, int set,
 				}
 		}
 	}
+#endif /* CONFIG_X86_TOWNS */
+	
+#ifdef CONFIG_X86_TOWNS
+	/* if 512 char mode is already enabled don't re-enable it. */
+	if ((set)&&(ch512!=ch512enabled))	/* attribute controller */
+	{
+		ch512enabled=ch512;
+	}
 
+	if(set) {
+		render_screen();
+	}
+#else /* !CONFIG_X86_TOWNS */
 	raw_spin_lock_irq(&vga_lock);
 	/* First, the sequencer, Synchronous reset */
 	vga_wseq(state->vgabase, VGA_SEQ_RESET, 0x01);	
@@ -976,9 +1639,11 @@ static int vgacon_do_font_op(struct vgastate *state, char *arg, int set,
 			}
 		}
 	}
+#endif /* CONFIG_X86_TOWNS */
 	return 0;
 }
 
+#ifndef CONFIG_X86_TOWNS
 /*
  * Adjust the screen to fit a font of a certain height
  */
@@ -1038,6 +1703,7 @@ static int vgacon_adjust_height(struct vc_data *vc, unsigned fontheight)
 	}
 	return 0;
 }
+#endif /* !CONFIG_X86_TOWNS */
 
 static int vgacon_font_set(struct vc_data *c, const struct console_font *font,
 			   unsigned int vpitch, unsigned int flags)
@@ -1045,19 +1711,27 @@ static int vgacon_font_set(struct vc_data *c, const struct console_font *font,
 	unsigned charcount = font->charcount;
 	int rc;
 
+#ifndef CONFIG_X86_TOWNS
 	if (vga_video_type < VIDEO_TYPE_EGAM)
 		return -EINVAL;
+#endif /* CONFIG_X86_TOWNS */
 
 	if (font->width != VGA_FONTWIDTH || font->height > 32 || vpitch != 32 ||
 	    (charcount != 256 && charcount != 512))
 		return -EINVAL;
 
+#ifdef CONFIG_X86_TOWNS
+	if (font->height!= 16)
+	    return -EINVAL;
+#endif
 	rc = vgacon_do_font_op(&vgastate, font->data, 1, charcount == 512);
 	if (rc)
 		return rc;
 
+#ifndef CONFIG_X86_TOWNS
 	if (!(flags & KD_FONT_FLAG_DONT_RECALC))
 		rc = vgacon_adjust_height(c, font->height);
+#endif /* CONFIG_X86_TOWNS */
 	return rc;
 }
 
@@ -1221,6 +1895,12 @@ void vgacon_register_screen(struct screen_info *si)
 	conswitchp = &vga_con;
 	vga_si = si;
 }
+
+#ifdef CONFIG_X86_TOWNS
+EXPORT_SYMBOL(vga_vram_base);
+EXPORT_SYMBOL(vga_vram_end);
+EXPORT_SYMBOL(fm_scr_writew);
+#endif /* CONFIG_X86_TOWNS */
 
 MODULE_DESCRIPTION("VGA based console driver");
 MODULE_LICENSE("GPL");

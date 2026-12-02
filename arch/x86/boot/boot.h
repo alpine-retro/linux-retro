@@ -38,8 +38,13 @@ extern struct boot_params boot_params;
 
 static inline void io_delay(void)
 {
+#ifdef	CONFIG_X86_TOWNS
+	const u16 DELAY_PORT = 0x60;
+	asm volatile("inb %0,%%al" : : "dN" (DELAY_PORT) : "ax");
+#else
 	const u16 DELAY_PORT = 0x80;
 	outb(0, DELAY_PORT);
+#endif /* CONFIG_X86_TOWNS */
 }
 
 /* These functions are used to reference data in other segments. */
@@ -313,9 +318,11 @@ char *strchr(const char *s, int c);
 /* tty.c */
 void puts(const char *);
 void putchar(int);
+#ifndef CONFIG_X86_TOWNS
 int getchar(void);
 void kbd_flush(void);
 int getchar_timeout(void);
+#endif /* CONFIG_X86_TOWNS */
 
 /* video.c */
 void set_video(void);
@@ -324,6 +331,11 @@ void set_video(void);
 int set_mode(u16 mode);
 int mode_defined(u16 mode);
 void probe_cards(int unsafe);
+
+#ifdef CONFIG_X86_TOWNS
+/* cpu.c */
+void towns_cyrix_hack(void);
+#endif /* CONFIG_X86_TOWNS */
 
 /* video-vesa.c */
 void vesa_store_edid(void);

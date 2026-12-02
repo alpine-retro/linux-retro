@@ -13,6 +13,189 @@
 
 #include <uapi/asm/boot.h>
 
+#ifdef CONFIG_X86_TOWNS
+#include "boot.h"
+
+static u8 palette_table[] = {
+	0x00,0x00,0x00,
+	0xC0,0x00,0x00,
+	0x00,0xC0,0x00,
+	0xC0,0xC0,0x00,
+	0x00,0x00,0xC0,
+	0xC0,0x00,0xC0,
+	0x00,0xC0,0xC0,
+	0xC0,0xC0,0xC0,
+	0x00,0x00,0x00,
+	0xF0,0x00,0x00,
+	0x00,0xF0,0x00,
+	0xF0,0xF0,0x00,
+	0x00,0x00,0xF0,
+	0xF0,0x00,0xF0,
+	0x00,0xF0,0xF0,
+	0xF0,0xF0,0xF0,
+};
+
+static u16 crt_reg_tbl_2[] = {
+	 0x086,0x610,0x000,0x000,
+	 0x71b,0x006,0x00c,0x012,
+	 0x20c,0x189,0x689,0x189,
+	 0x689,0x052,0x1e2,0x052,
+	 0x1e2,0x000,0x189,0x080,
+	 0x100,0x000,0x189,0x080,
+	 0x100,0x064,0x007,0x101,
+	0xc00f,0x00c,0x003,0x1ca,
+};
+
+static u16 crt_reg_tbl_96x32[] = {
+	 0x060,0x322,0x000,0x000,
+	 0x397,0x000,0x004,0x000,
+	 0x433,0x08a,0x38a,0x08a,
+	 0x38a,0x034,0x434,0x034,
+	 0x434,0x000,0x08a,0x000,
+	 0x080,0x000,0x08a,0x000,
+	 0x080,0x058,0x001,0x000,
+	0x800f,0x000,0x000,0x1ca,
+};
+
+static u16 crt_reg_tbl[] = {
+	 0x060,0x2c0,0x000,0x000,
+	 0x31f,0x000,0x004,0x000,
+	 0x419,0x08a,0x30a,0x08a,
+	 0x30a,0x046,0x406,0x046,
+	 0x406,0x000,0x08a,0x000,
+	 0x080,0x000,0x08a,0x000,
+	 0x080,0x058,0x001,0x000,
+	0x800f,0x002,0x000,0x192,
+};
+
+static void palette_init(void)
+{
+    u8 i;
+    u8 *p = palette_table;
+
+    for(i=0; i<16; i++){
+	outb(i, 0xfd90);	// palette code
+	outb(*p++, 0xfd94);	// red
+	outb(*p++, 0xfd96);	// green
+	outb(*p++, 0xfd92);	// blue
+    }
+}
+
+static void video_init(void)
+{
+    outb(0, 0x448);	// video control register [00]
+    outb(0x15, 0x44a);	// layer 0,1 = 16color (lower byte of 0x0815)
+
+    outb(1, 0x448);	// video priority register [01]
+    outb(0x08, 0x44a);	// layer=0,YS enable, high blightness, layer:0 is front
+    palette_init();
+
+    outb(0x28, 0x44a);	// layer=1,YS enable, high blightness, layer:0 is front
+    palette_init();
+}
+
+static void vram_mask(u8 reg)
+{
+    outb(reg, 0x458);	// num of packed pixel mask register
+    outb(0xff, 0x45a);  // data = 0xffff
+    outb(0xff, 0x45b);
+}
+
+static void crtc_onoff(u8 val)
+{
+    outb(0x1c, 0x440);	// control register 0
+    outb(val, 0x443);	// higher byte
+}
+
+static void crtc_set(u16 *tbl)
+{
+    u8 i;
+    u16 *p = tbl;
+
+    for(i=0; i<32; i++){
+	outb(i, 0x440);	// register number
+	outw(*p++, 0x442);	// value
+    }
+}
+
+static void crtc_init(u16 *tbl)
+{
+    u8 a = (tbl[0x1c]>>8) | 0x80;
+
+    crtc_onoff(0xc0);	// start, external sync
+    crtc_set(tbl);
+    crtc_onoff(a);	// start (CRT_Reg_Tbl+0x1C*2)|0x80 = 0x8f
+}
+
+static void screen_init(void)
+{
+    u16 bx = 0xc000;
+
+    asm volatile("cli");
+
+    outb(0x00, 0xfda0);	// crt output control: not display
+
+    outb(0x0f, 0xff81);	// read=c0 plane, write=all plane
+    outb(0x67, 0xff82);	// disp c3,c2,c1,c0, page 0
+
+    vram_mask(0x00);
+    vram_mask(0x01);
+
+    crtc_init(crt_reg_tbl);
+
+    video_init();
+
+    /* clear screen(only through real VRAM) */
+    outb(0x00, 0xff83); // VRAM page 0
+    asm volatile("pushw %%es;"
+		 "movw %0, %%es;"
+		 "rep;"
+		 "stosw;"
+		 "popw %%es;"
+		 : : "b"(bx), "a"(0), "D"(0), "c"(32*1024/2): "memory");
+
+    outb(0x0f, 0xfda0);	// display layer 0,1
+}
+
+void set_video(void)
+{
+    u16 mode = boot_params.hdr.vid_mode; // (0x01fa)
+
+    RESET_HEAP();
+
+    screen_init();
+
+    boot_params.screen_info.orig_x = 0;
+    boot_params.screen_info.orig_y = 0;
+    boot_params.screen_info.orig_video_page = 0;
+    boot_params.screen_info.orig_video_isVGA = 0;
+
+    boot_params.screen_info.orig_video_ega_bx = 0x10;
+
+    switch (mode) {
+     case EXTENDED_VGA: /* 768x512(96x32) */
+	 crtc_init(crt_reg_tbl_96x32);
+	 boot_params.screen_info.orig_video_cols  = 96;
+	 boot_params.screen_info.orig_video_lines = 32;
+	 boot_params.screen_info.orig_video_mode = 1;
+	 break;
+
+     case NORMAL_VGA: /* 640x480(80x30): this is default */
+	 boot_params.screen_info.orig_video_cols  = 80;
+	 boot_params.screen_info.orig_video_lines = 30;
+	 boot_params.screen_info.orig_video_mode = 0;
+	 break;
+
+     default: /* 15KHz,640x400(80x25) */
+	 crtc_init(crt_reg_tbl_2);
+	 boot_params.screen_info.orig_video_cols  = 80;
+	 boot_params.screen_info.orig_video_lines = 25;
+	 boot_params.screen_info.orig_video_mode = 2;
+	 break;
+    }
+
+}
+#else /* ! X86_TOWNS */
 #include "boot.h"
 #include "video.h"
 #include "vesa.h"
@@ -341,3 +524,4 @@ void set_video(void)
 	if (do_restore)
 		restore_screen();
 }
+#endif /* X86_TOWNS */

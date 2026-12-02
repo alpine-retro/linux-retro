@@ -6,6 +6,7 @@
 config NET_VENDOR_INTEL
 	bool "Intel devices"
 	default y
+	depends on !X86_TOWNS
 	help
 	  If you have a network (Ethernet) card belonging to this class, say Y.
 

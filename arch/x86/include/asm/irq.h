@@ -18,10 +18,12 @@
  */
 #define __irq_entry __invalid_section
 
+#ifndef CONFIG_X86_TOWNS
 static inline int irq_canonicalize(int irq)
 {
 	return ((irq == 2) ? 9 : irq);
 }
+#endif /* CONFIG_X86_TOWNS */
 
 extern int irq_init_percpu_irqstack(unsigned int cpu);
 

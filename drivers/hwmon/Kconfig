@@ -5,7 +5,7 @@
 
 menuconfig HWMON
 	tristate "Hardware Monitoring support"
-	depends on HAS_IOMEM
+	depends on HAS_IOMEM && !X86_TOWNS
 	default y
 	help
 	  Hardware monitoring devices let you monitor the hardware health

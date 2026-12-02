@@ -5,7 +5,7 @@
 
 menuconfig TCG_TPM
 	tristate "TPM Hardware Support"
-	depends on HAS_IOMEM
+	depends on HAS_IOMEM && !X86_TOWNS
 	imply SECURITYFS
 	select CRYPTO
 	select CRYPTO_HASH_INFO

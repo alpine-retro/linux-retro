@@ -1496,6 +1496,17 @@ static bool sd_need_revalidate(struct gendisk *disk, struct scsi_disk *sdkp)
 	return test_bit(GD_NEED_PART_SCAN, &disk->state);
 }
 
+#ifndef CONFIG_X86_TOWNS
+unsigned int sd_sector_size(struct gendisk *hd,unsigned int dev)
+{
+        Scsi_Disk *sd;
+
+        sd = (Scsi_Disk*)(hd->real_devices);
+
+        return sd[DEVICE_NR(dev)].sector_size;
+}
+#endif /* CONFIG_X86_TOWNS */
+
 /**
  *	sd_open - open a scsi disk device
  *	@disk: disk to open
@@ -1614,14 +1625,27 @@ static int sd_getgeo(struct block_device *bdev, struct hd_geometry *geo)
 	/* override with calculated, extended default, or driver values */
 	if (host->hostt->bios_param)
 		host->hostt->bios_param(sdp, bdev, capacity, diskinfo);
+#ifndef CONFIG_X86_TOWNS
 	else
 		scsicam_bios_param(bdev, capacity, diskinfo);
+#endif /* CONFIG_X86_TOWNS */
 
 	geo->heads = diskinfo[0];
 	geo->sectors = diskinfo[1];
 	geo->cylinders = diskinfo[2];
 	return 0;
 }
+#ifdef CONFIG_X86_TOWNS
+static int sd_hdio_fmgetgeo(struct block_device *bdev, struct fmhd_geometry __user *loc)
+{
+	struct scsi_disk *sdkp = scsi_disk(bdev->bd_disk);
+	struct scsi_device *sdp = sdkp->device;
+
+	put_user(sdp->id, (char __user *) &loc->id);
+	put_user((unsigned) get_start_sect(bdev), (long __user *) &loc->start);
+	return 0;
+}
+#endif /* CONFIG_X86_TOWNS */
 
 /**
  *	sd_ioctl - process an ioctl
@@ -1665,6 +1689,15 @@ static int sd_ioctl(struct block_device *bdev, blk_mode_t mode,
 
 	if (is_sed_ioctl(cmd))
 		return sed_ioctl(sdkp->opal_dev, cmd, p);
+
+#ifdef CONFIG_X86_TOWNS
+	if (cmd == HDIO_FMGETGEO) {
+		if (!p)
+			return -EINVAL;
+		return sd_hdio_fmgetgeo(bdev, p);
+	}
+#endif /* CONFIG_X86_TOWNS */
+
 	return scsi_ioctl(sdp, mode & BLK_OPEN_WRITE, cmd, p);
 }
 

@@ -104,9 +104,15 @@ void __init native_init_IRQ(void)
 
 	lapic_assign_system_vectors();
 
+#ifdef CONFIG_X86_TOWNS
+	/* IRQ7 is cascade interrupt to second interrupt controller */
+	if (request_irq(7, no_action, 0, "cascade", NULL))
+	    pr_err("%s: request_irq() failed\n", "cascade");
+#else
 	if (!acpi_ioapic && !of_ioapic && nr_legacy_irqs()) {
 		/* IRQ2 is cascade interrupt to second interrupt controller */
 		if (request_irq(2, no_action, IRQF_NO_THREAD, "cascade", NULL))
 			pr_err("%s: request_irq() failed\n", "cascade");
 	}
+#endif /* CONFIG_X86_TOWNS */
 }

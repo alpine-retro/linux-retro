@@ -84,7 +84,11 @@ static void __init __serial8250_isa_init_ports(void)
 		struct uart_port *port = &up->port;
 
 		port->iobase   = old_serial_port[i].port;
+#ifdef CONFIG_X86_TOWNS
+		port->irq      = old_serial_port[i].irq;
+#else
 		port->irq      = irq_canonicalize(old_serial_port[i].irq);
+#endif /* CONFIG_X86_TOWNS */
 		port->irqflags = 0;
 		port->uartclk  = old_serial_port[i].baud_base * 16;
 		port->flags    = old_serial_port[i].flags;

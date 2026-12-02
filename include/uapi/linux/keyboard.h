@@ -38,7 +38,11 @@
 #define KT_ASCII	9
 #define KT_LOCK		10
 #define KT_LETTER	11	/* symbol that can be acted upon by CapsLock */
+#ifdef CONFIG_X86_TOWNS
+#define KT_TOWNS	12
+#else
 #define KT_SLOCK	12
+#endif /* CONFIG_X86_TOWNS */
 #define KT_DEAD2	13
 #define KT_BRL		14
 
@@ -446,6 +450,16 @@
 #define K_CAPSSHIFT_SLOCK	K(KT_SLOCK,KG_CAPSSHIFT)
 
 #define NR_LOCK		9
+
+#ifdef CONFIG_X86_TOWNS
+#define NR_TOWNS	5
+
+#define K_JIS7		K(KT_TOWNS,0)
+#define K_EUC		K(KT_TOWNS,1)
+#define K_SJIS		K(KT_TOWNS,2)
+#define K_CAPSOFF	K(KT_TOWNS,3)
+#define K_PWOFF		K(KT_TOWNS,4)
+#endif /* CONFIG_X86_TOWNS */
 
 #define K_BRL_BLANK     K(KT_BRL, 0)
 #define K_BRL_DOT1      K(KT_BRL, 1)

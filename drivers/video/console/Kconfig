@@ -38,6 +38,50 @@ config MDA_CONSOLE
 
 	  If unsure, say N.
 
+config CONSOLE_KANJI
+	bool "KANJI support in console"
+	depends on X86_TOWNS && VGA_CONSOLE
+
+choice
+	prompt "Default Console Kanji Code"
+	depends on CONSOLE_KANJI
+	default CONSOLE_KANJI_EUC
+
+config CONSOLE_KANJI_SJIS
+	bool "SJIS"
+	help
+	  Specify character set(SJIS) for default console.
+	  You may change character set while you operate computer by pressing
+	  some keys or by executing kanjimode command.
+
+config CONSOLE_KANJI_EUC
+	bool "EUC"
+	help
+	  Specify character set(EUC) for default console.
+	  You may change character set while you operate computer by pressing
+	  some keys or by executing kanjimode command.
+
+endchoice
+
+choice
+	prompt "Default Console Size"
+	depends on X86_TOWNS && VGA_CONSOLE
+	default CONSOLE_80x30
+
+config CONSOLE_96x32
+	bool "96x32"
+	help
+	  Specify default console size (96x32). You can cange it by
+	  supplying kernel command line option at boot time.
+
+config CONSOLE_80x30
+	bool "80x30"
+	help
+	  Specify default console size (80x30). You can cange it by
+	  supplying kernel command line option at boot time.
+
+endchoice
+
 config SGI_NEWPORT_CONSOLE
 	tristate "SGI Newport Console support"
 	depends on SGI_IP22 && HAS_IOMEM

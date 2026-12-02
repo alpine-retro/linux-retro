@@ -180,6 +180,7 @@ static void __set_cyc2ns_scale(unsigned long khz, int cpu, unsigned long long ts
 	c2n->data[1] = data;
 }
 
+#ifndef CONFIG_X86_TOWNS
 static void set_cyc2ns_scale(unsigned long khz, int cpu, unsigned long long tsc_now)
 {
 	unsigned long flags;
@@ -193,6 +194,8 @@ static void set_cyc2ns_scale(unsigned long khz, int cpu, unsigned long long tsc_
 	sched_clock_idle_wakeup_event();
 	local_irq_restore(flags);
 }
+#endif /* !CONFIG_X86_TOWNS */
+
 
 /*
  * Initialize cyc2ns for boot cpu
@@ -285,30 +288,17 @@ notrace u64 sched_clock(void)
 	preempt_enable_notrace();
 	return now;
 }
-
 int check_tsc_unstable(void)
 {
 	return tsc_unstable;
 }
 EXPORT_SYMBOL_GPL(check_tsc_unstable);
 
-#ifdef CONFIG_X86_TSC
 int __init notsc_setup(char *str)
 {
 	mark_tsc_unstable("boot parameter notsc");
 	return 1;
 }
-#else
-/*
- * disable flag for tsc. Takes effect by clearing the TSC cpu flag
- * in cpu/common.c
- */
-int __init notsc_setup(char *str)
-{
-	setup_clear_cpu_cap(X86_FEATURE_TSC);
-	return 1;
-}
-#endif
 
 __setup("notsc", notsc_setup);
 
@@ -353,6 +343,9 @@ __setup("tsc=", tsc_setup);
  */
 static u64 tsc_read_refs(u64 *p, int hpet)
 {
+#ifdef CONFIG_X86_TOWNS
+	*p = 0;
+#else
 	u64 t1, t2;
 	u64 thresh = tsc_khz ? tsc_khz >> 5 : TSC_DEFAULT_THRESHOLD;
 	int i;
@@ -367,9 +360,11 @@ static u64 tsc_read_refs(u64 *p, int hpet)
 		if ((t2 - t1) < thresh)
 			return t2;
 	}
+#endif /* CONFIG_X86_TOWNS */
 	return ULLONG_MAX;
 }
 
+#ifndef CONFIG_X86_TOWNS
 /*
  * Calculate the TSC frequency from HPET reference
  */
@@ -406,6 +401,7 @@ static unsigned long calc_pmtimer_ref(u64 deltatsc, u64 pm1, u64 pm2)
 
 	return (unsigned long) deltatsc;
 }
+#endif /* CONFIG_X86_TOWNS */
 
 #define CAL_MS		10
 #define CAL_LATCH	(PIT_TICK_RATE / (1000 / CAL_MS))
@@ -429,6 +425,7 @@ static unsigned long pit_calibrate_tsc(u32 latch, unsigned long ms, int loopmin)
 	unsigned long tscmin, tscmax;
 	int pitcnt;
 
+#ifndef CONFIG_X86_TOWNS
 	if (!has_legacy_pic()) {
 		/*
 		 * Relies on tsc_early_delay_calibrate() to have given us semi
@@ -442,7 +439,14 @@ static unsigned long pit_calibrate_tsc(u32 latch, unsigned long ms, int loopmin)
 		udelay(10 * USEC_PER_MSEC);
 		return ULONG_MAX;
 	}
+#endif /* !CONFIG_X86_TOWNS */
 
+#ifdef CONFIG_X86_TOWNS
+	outb((inb(0x60) >> 2) & 0x05,0x60);
+	outb(0x70,0x46);			/* binary, mode 0, LSB/MSB, Ch 1 */
+	outb((PIT_TICK_RATE / (1000 / 50)) & 0xff, 0x42);	/* it is incidence LSB of count I/O is same value*/
+	outb((PIT_TICK_RATE / (1000 / 50)) >> 8, 0x42);	/* MSB of count */
+#else
 	/* Set the Gate high, disable speaker */
 	outb((inb(0x61) & ~0x02) | 0x01, 0x61);
 
@@ -454,13 +458,18 @@ static unsigned long pit_calibrate_tsc(u32 latch, unsigned long ms, int loopmin)
 	outb(0xb0, 0x43);
 	outb(latch & 0xff, 0x42);
 	outb(latch >> 8, 0x42);
+#endif /* CONFIG_X86_TOWNS */
 
 	tsc = t1 = t2 = get_cycles();
 
 	pitcnt = 0;
 	tscmax = 0;
 	tscmin = ULONG_MAX;
+#ifdef CONFIG_X86_TOWNS
+	while ((inb(0x60) & 0x02) == 0) {
+#else
 	while ((inb(0x61) & 0x20) == 0) {
+#endif /* CONFIG_X86_TOWNS */
 		t2 = get_cycles();
 		delta = t2 - tsc;
 		tsc = t2;
@@ -489,6 +498,7 @@ static unsigned long pit_calibrate_tsc(u32 latch, unsigned long ms, int loopmin)
 	return delta;
 }
 
+#ifndef CONFIG_X86_TOWNS
 /*
  * This reads the current MSB of the PIT counter, and
  * checks if we are running on sufficiently fast and
@@ -651,6 +661,7 @@ success:
 	pr_info("Fast TSC calibration using PIT\n");
 	return delta;
 }
+#endif /* CONFIG_X86_TOWNS */
 
 /**
  * native_calibrate_tsc - determine TSC frequency
@@ -658,6 +669,9 @@ success:
  */
 unsigned long native_calibrate_tsc(void)
 {
+#ifdef CONFIG_X86_TOWNS
+	return 0;
+#else
 	unsigned int eax_denominator, ebx_numerator, ecx_hz, edx;
 	unsigned int crystal_khz;
 
@@ -728,8 +742,10 @@ unsigned long native_calibrate_tsc(void)
 #endif
 
 	return crystal_khz * ebx_numerator / eax_denominator;
+#endif /* CONFIG_X86_TOWNS */
 }
 
+#ifndef CONFIG_X86_TOWNS
 static unsigned long cpu_khz_from_cpuid(void)
 {
 	unsigned int eax_base_mhz, ebx_max_mhz, ecx_bus_mhz, edx;
@@ -746,6 +762,7 @@ static unsigned long cpu_khz_from_cpuid(void)
 
 	return eax_base_mhz * 1000;
 }
+#endif /* CONFIG_X86_TOWNS */
 
 /*
  * calibrate cpu using pit, hpet, and ptimer methods. They are available
@@ -753,7 +770,11 @@ static unsigned long cpu_khz_from_cpuid(void)
  */
 static unsigned long pit_hpet_ptimer_calibrate_cpu(void)
 {
+#ifdef CONFIG_X86_TOWNS
+	u64 tsc1, tsc2, ref1, ref2;
+#else
 	u64 tsc1, tsc2, delta, ref1, ref2;
+#endif /* CONFIG_X86_TOWNS */
 	unsigned long tsc_pit_min = ULONG_MAX, tsc_ref_min = ULONG_MAX;
 	unsigned long flags, latch, ms;
 	int hpet = is_hpet_enabled(), i, loopmin;
@@ -814,6 +835,7 @@ static unsigned long pit_hpet_ptimer_calibrate_cpu(void)
 		if (tsc1 == ULLONG_MAX || tsc2 == ULLONG_MAX)
 			continue;
 
+#ifndef CONFIG_X86_TOWNS
 		tsc2 = (tsc2 - tsc1) * 1000000LL;
 		if (hpet)
 			tsc2 = calc_hpet_ref(tsc2, ref1, ref2);
@@ -837,6 +859,7 @@ static unsigned long pit_hpet_ptimer_calibrate_cpu(void)
 				hpet ? "HPET" : "PMTIMER", i + 1);
 			return tsc_ref_min;
 		}
+#endif /* CONFIG_X86_TOWNS */
 
 		/*
 		 * Check whether PIT failed more than once. This
@@ -905,6 +928,9 @@ static unsigned long pit_hpet_ptimer_calibrate_cpu(void)
  */
 unsigned long native_calibrate_cpu_early(void)
 {
+#ifdef CONFIG_X86_TOWNS
+	return 0;
+#else
 	unsigned long flags, fast_calibrate = cpu_khz_from_cpuid();
 
 	if (!fast_calibrate)
@@ -915,6 +941,7 @@ unsigned long native_calibrate_cpu_early(void)
 		local_irq_restore(flags);
 	}
 	return fast_calibrate;
+#endif /* CONFIG_X86_TOWNS */
 }
 
 
@@ -1041,7 +1068,9 @@ static int time_cpufreq_notifier(struct notifier_block *nb, unsigned long val,
 		if (!(freq->flags & CPUFREQ_CONST_LOOPS))
 			mark_tsc_unstable("cpufreq changes");
 
+#ifndef CONFIG_X86_TOWNS
 		set_cyc2ns_scale(tsc_khz, freq->policy->cpu, rdtsc());
+#endif
 	}
 
 	return 0;
@@ -1313,6 +1342,7 @@ static DECLARE_DELAYED_WORK(tsc_irqwork, tsc_refine_calibration_work);
  */
 static void tsc_refine_calibration_work(struct work_struct *work)
 {
+#ifndef CONFIG_X86_TOWNS
 	static u64 tsc_start = ULLONG_MAX, ref_start;
 	static int hpet;
 	u64 tsc_stop, ref_stop, delta;
@@ -1395,13 +1425,16 @@ restart:
 out:
 	if (tsc_unstable)
 		goto unreg;
+#endif /* CONFIG_X86_TOWNS */
 
 	if (boot_cpu_has(X86_FEATURE_ART)) {
 		have_art = true;
 		clocksource_tsc.base = &art_base_clk;
 	}
 	clocksource_register_khz(&clocksource_tsc, tsc_khz);
+#ifndef CONFIG_X86_TOWNS
 unreg:
+#endif /* CONFIG_X86_TOWNS */
 	clocksource_unregister(&clocksource_tsc_early);
 }
 

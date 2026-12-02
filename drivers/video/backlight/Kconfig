@@ -4,6 +4,7 @@
 #
 
 menu "Backlight & LCD device support"
+	depends on !X86_TOWNS
 
 #
 # LCD

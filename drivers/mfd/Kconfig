@@ -137,6 +137,7 @@ config MFD_AAT2870_CORE
 
 config MFD_AT91_USART
 	tristate "AT91 USART Driver"
+	depends on !X86_TOWNS
 	select MFD_CORE
 	depends on ARCH_AT91 || COMPILE_TEST
 	help
@@ -240,6 +241,7 @@ config MFD_CROS_EC_DEV
 	tristate "ChromeOS Embedded Controller multifunction device"
 	select MFD_CORE
 	depends on CROS_EC
+	depends on !X86_TOWNS
 	default CROS_EC
 	help
 	  Select this to get support for ChromeOS Embedded Controller
@@ -761,6 +763,7 @@ config MFD_JANZ_CMODIO
 
 config MFD_KEMPLD
 	tristate "Kontron module PLD device"
+	depends on !X86_TOWNS
 	select MFD_CORE
 	help
 	  This is the core driver for the PLD (Programmable Logic Device) found
@@ -1010,6 +1013,7 @@ config MFD_MT6370
 
 config MFD_MT6397
 	tristate "MediaTek MT6397 PMIC Support"
+	depends on !X86_TOWNS
 	select MFD_CORE
 	select IRQ_DOMAIN
 	help
@@ -1351,6 +1355,7 @@ config MFD_SL28CPLD
 config MFD_SM501
 	tristate "Silicon Motion SM501"
 	depends on HAS_DMA
+	depends on !X86_TOWNS
 	help
 	  This is the core driver for the Silicon Motion SM501 multimedia
 	  companion chip. This device is a multifunction device which may
@@ -1500,6 +1505,7 @@ config MFD_SUN6I_PRCM
 
 config MFD_SYSCON
 	bool "System Controller Register R/W Based on Regmap"
+	depends on !X86_TOWNS
 	select REGMAP_MMIO
 	help
 	  Select this option to enable accessing system control registers
@@ -1511,6 +1517,7 @@ config MFD_TI_AM335X_TSCADC
 	select MFD_CORE
 	select REGMAP
 	select REGMAP_MMIO
+	depends on !X86_TOWNS
 	help
 	  If you say yes here you get support for Texas Instruments series
 	  of Touch Screen /ADC chips.

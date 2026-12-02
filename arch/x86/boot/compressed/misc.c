@@ -54,9 +54,10 @@ memptr free_mem_ptr;
 memptr free_mem_end_ptr;
 int spurious_nmi_count;
 
+#ifndef CONFIG_X86_TOWNS
 static char *vidmem;
 static int vidport;
-
+#endif
 /* These might be accessed before .bss is cleared, so use .data instead. */
 static int lines __section(".data");
 static int cols __section(".data");
@@ -95,17 +96,26 @@ static int cols __section(".data");
 
 static void scroll(void)
 {
+#ifndef CONFIG_X86_TOWNS
 	int i;
 
 	memmove(vidmem, vidmem + cols * 2, (lines - 1) * cols * 2);
 	for (i = (lines - 1) * cols * 2; i < lines * cols * 2; i += 2)
 		vidmem[i] = ' ';
+#endif /* CONFIG_X86_TOWNS */
 }
 
+#ifdef CONFIG_X86_TOWNS
+#define XMTRDY          0x01
+
+#define TXR             0       /*  Transmit register (WRITE) */
+#define LSR             2       /*  Line Status               */
+#else
 #define XMTRDY          0x20
 
 #define TXR             0       /*  Transmit register (WRITE) */
 #define LSR             5       /*  Line Status               */
+#endif /* CONFIG_X86_TOWNS */
 static void serial_putchar(int ch)
 {
 	unsigned timeout = 0xffff;
@@ -118,7 +128,11 @@ static void serial_putchar(int ch)
 
 void __putstr(const char *s)
 {
+#ifdef CONFIG_X86_TOWNS
+	int x,y;
+#else
 	int x, y, pos;
+#endif /* CONFIG_X86_TOWNS */
 	char c;
 
 	if (early_serial_base) {
@@ -144,7 +158,9 @@ void __putstr(const char *s)
 				y--;
 			}
 		} else {
+#ifndef CONFIG_X86_TOWNS
 			vidmem[(x + cols * y) * 2] = c;
+#endif
 			if (++x >= cols) {
 				x = 0;
 				if (++y >= lines) {
@@ -158,11 +174,13 @@ void __putstr(const char *s)
 	boot_params_ptr->screen_info.orig_x = x;
 	boot_params_ptr->screen_info.orig_y = y;
 
+#ifndef CONFIG_X86_TOWNS
 	pos = (x + cols * y) * 2;	/* Update cursor position */
 	outb(14, vidport);
 	outb(0xff & (pos >> 9), vidport+1);
 	outb(15, vidport);
 	outb(0xff & (pos >> 1), vidport+1);
+#endif
 }
 
 static noinline void __putnum(unsigned long value, unsigned int base,
@@ -419,6 +437,7 @@ asmlinkage __visible void *extract_kernel(void *rmode, unsigned char *output)
 
 	sanitize_boot_params(boot_params_ptr);
 
+#ifndef CONFIG_X86_TOWNS
 	if (boot_params_ptr->screen_info.orig_video_mode == 7) {
 		vidmem = (char *) 0xb0000;
 		vidport = 0x3b4;
@@ -426,6 +445,7 @@ asmlinkage __visible void *extract_kernel(void *rmode, unsigned char *output)
 		vidmem = (char *) 0xb8000;
 		vidport = 0x3d4;
 	}
+#endif /* !CONFIG_X86_TOWNS */
 
 	lines = boot_params_ptr->screen_info.orig_video_lines;
 	cols = boot_params_ptr->screen_info.orig_video_cols;

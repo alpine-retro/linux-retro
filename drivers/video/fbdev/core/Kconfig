@@ -67,7 +67,7 @@ config FB_CFB_IMAGEBLIT
 
 config FB_CFB_REV_PIXELS_IN_BYTE
 	bool
-	depends on FB_CORE
+	depends on FB_CORE && !X86_TOWNS
 	help
 	  Allow generic frame-buffer functions to work on displays with 1, 2
 	  and 4 bits per pixel depths which has opposite order of pixels in
@@ -99,7 +99,7 @@ config FB_SYS_IMAGEBLIT
 
 config FB_PROVIDE_GET_FB_UNMAPPED_AREA
 	bool
-	depends on FB
+	depends on FB && !X86_TOWNS
 	help
 	  Allow generic frame-buffer to provide get_fb_unmapped_area
 	  function to provide shareable character device support on nommu.

@@ -68,7 +68,11 @@ struct floppy_struct {
 /*
  * Formatting (obsolete)
  */
+#ifdef CONFIG_X86_TOWNS
+#define FD_FILL_BYTE 0xE5 /* format fill byte. */
+#else
 #define FD_FILL_BYTE 0xF6 /* format fill byte. */
+#endif /* CONFIG_X86_TOWNS */
 
 struct format_descr {
 	unsigned int device,head,track;

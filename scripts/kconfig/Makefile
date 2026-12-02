@@ -161,6 +161,12 @@ help:
 			printf '  %-25s - %s\n' '$(notdir $(f))' "$${help#*: }"; \
 		fi;)
 
+#
+# always define -DCONFIG_X86_TOWNS, because we don't know at makemenu if you wish to
+# configure for FM-TOWNS
+#
+HOST_EXTRACFLAGS += -DCONFIG_X86_TOWNS
+
 # ===========================================================================
 # object files used by all kconfig flavours
 common-objs	:= confdata.o expr.o lexer.lex.o menu.o parser.tab.o \

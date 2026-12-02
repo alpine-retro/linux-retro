@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 config SSB_POSSIBLE
 	bool
-	depends on HAS_IOMEM && HAS_DMA
+	depends on HAS_IOMEM && HAS_DMA && !X86_TOWNS
 	default y
 
 menuconfig SSB

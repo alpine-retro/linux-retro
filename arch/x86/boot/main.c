@@ -56,6 +56,7 @@ static void copy_boot_params(void)
 	}
 }
 
+#ifndef CONFIG_X86_TOWNS
 /*
  * Query the keyboard lock status as given by the BIOS, and
  * set the keyboard repeat rate to maximum.  Unclear why the latter
@@ -74,7 +75,9 @@ static void keyboard_init(void)
 	ireg.ax = 0x0305;	/* Set keyboard repeat rate */
 	intcall(0x16, &ireg, NULL);
 }
+#endif /* CONFIG_X86_TOWNS */
 
+#ifndef CONFIG_X86_TOWNS
 /*
  * Get Intel SpeedStep (IST) information.
  */
@@ -99,6 +102,7 @@ static void query_ist(void)
 	boot_params.ist_info.event      = oreg.ecx;
 	boot_params.ist_info.perf_level = oreg.edx;
 }
+#endif /* CONFIG_X86_TOWNS */
 
 /*
  * Tell the BIOS what CPU mode we intend to run in.
@@ -145,11 +149,17 @@ void main(void)
 	/* End of heap check */
 	init_heap();
 
+#ifndef CONFIG_X86_TOWNS
 	/* Make sure we have all the proper CPU support */
 	if (validate_cpu()) {
 		puts("Unable to boot - please use a kernel appropriate for your CPU.\n");
 		die();
 	}
+#endif /* CONFIG_X86_TOWNS */
+
+#ifdef CONFIG_X86_TOWNS
+	towns_cyrix_hack();
+#endif /* CONFIG_X86_TOWNS */
 
 	/* Tell the BIOS what CPU mode we intend to run in */
 	set_bios_mode();
@@ -157,11 +167,15 @@ void main(void)
 	/* Detect memory layout */
 	detect_memory();
 
+#ifndef CONFIG_X86_TOWNS
 	/* Set keyboard repeat rate (why?) and query the lock flags */
 	keyboard_init();
+#endif /* CONFIG_X86_TOWNS */
 
+#ifndef CONFIG_X86_TOWNS
 	/* Query Intel SpeedStep (IST) information */
 	query_ist();
+#endif /* CONFIG_X86_TOWNS */
 
 	/* Query APM information */
 #if defined(CONFIG_APM) || defined(CONFIG_APM_MODULE)

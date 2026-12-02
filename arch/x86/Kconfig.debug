@@ -122,19 +122,29 @@ config X86_DECODER_SELFTEST
 
 choice
 	prompt "IO delay type"
-	default IO_DELAY_0X80
+	default IO_DELAY_0X80 if !X86_TOWNS
+	default IO_DELAY_TOWNS if X86_TOWNS
 
 config IO_DELAY_0X80
 	bool "port 0x80 based port-IO delay [recommended]"
+	depends on !X86_TOWNS
 	help
 	  This is the traditional Linux IO delay used for in/out_p.
 	  It is the most tested hence safest selection here.
 
 config IO_DELAY_0XED
 	bool "port 0xed based port-IO delay"
+	depends on !X86_TOWNS
 	help
 	  Use port 0xed as the IO delay. This frees up port 0x80 which is
 	  often used as a hardware-debug port.
+
+config IO_DELAY_TOWNS
+	bool "TOWNS port 0x60 based port-IO delay"
+	depends on X86_TOWNS
+	help
+	  This is the traditional TOWNS IO delay used for in/out_p.
+	  It is the most tested hence safest selection here.
 
 config IO_DELAY_UDELAY
 	bool "udelay based port-IO delay"

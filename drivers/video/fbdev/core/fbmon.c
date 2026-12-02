@@ -409,6 +409,7 @@ static void calc_mode_timings(int xres, int yres, int refresh,
 static int get_est_timing(unsigned char *block, struct fb_videomode *mode)
 {
 	int num = 0;
+#ifndef CONFIG_X86_TOWNS
 	unsigned char c;
 
 	c = block[0];
@@ -488,6 +489,7 @@ static int get_est_timing(unsigned char *block, struct fb_videomode *mode)
 		DPRINTK("      1152x870@75Hz\n");
 	}
 	DPRINTK("      Manufacturer's mask: %x\n",c&0x7F);
+#endif /* CONFIG_X86_TOWNS */
 	return num;
 }
 
@@ -496,11 +498,15 @@ static int get_std_timing(unsigned char *block, struct fb_videomode *mode,
 {
 	int i;
 
+#ifdef CONFIG_X86_TOWNS
+	i = DMT_SIZE+1; /* avoid to be found DMT mode */
+#else
 	for (i = 0; i < DMT_SIZE; i++) {
 		u32 std_2byte_code = block[0] << 8 | block[1];
 		if (std_2byte_code == dmt_modes[i].std_2byte_code)
 			break;
 	}
+#endif /* CONFIG_X86_TOWNS */
 
 	if (i < DMT_SIZE && dmt_modes[i].mode) {
 		/* DMT mode found */
@@ -540,12 +546,14 @@ static int get_std_timing(unsigned char *block, struct fb_videomode *mode,
 		calc_mode_timings(xres, yres, refresh, mode);
 	}
 
+#ifndef CONFIG_X86_TOWNS
 	/* Check the mode we got is within valid spec of the monitor */
 	if (specs && specs->dclkmax
 	    && PICOS2KHZ(mode->pixclock) * 1000 > specs->dclkmax) {
 		DPRINTK("        mode exceed max DCLK\n");
 		return 0;
 	}
+#endif /* CONFIG_X86_TOWNS */
 
 	return 1;
 }

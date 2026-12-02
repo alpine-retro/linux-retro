@@ -276,6 +276,9 @@ struct input_mask {
 #define BUS_INTEL_ISHTP		0x1F
 #define BUS_AMD_SFH		0x20
 
+#define BUS_PADPORT		0xf0
+#define BUS_TOWNS		0xf1
+
 /*
  * MT_TOOL types
  */

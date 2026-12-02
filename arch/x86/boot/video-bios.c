@@ -12,6 +12,7 @@
  *
  * We have two options for this; silent and scanned.
  */
+#ifndef CONFIG_X86_TOWNS
 
 #include "boot.h"
 #include "video.h"
@@ -124,3 +125,4 @@ static __videocard video_bios =
 	.xmode_first	= VIDEO_FIRST_BIOS,
 	.xmode_n	= 0x80,
 };
+#endif /* X86_TOWNS */

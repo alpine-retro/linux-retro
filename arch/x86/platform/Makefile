@@ -12,3 +12,4 @@ obj-y	+= olpc/
 obj-y	+= scx200/
 obj-y	+= ts5500/
 obj-y	+= uv/
+obj-y	+= towns/

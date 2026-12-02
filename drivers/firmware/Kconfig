@@ -5,6 +5,7 @@
 #
 
 menu "Firmware Drivers"
+	depends on !X86_TOWNS
 
 source "drivers/firmware/arm_scmi/Kconfig"
 

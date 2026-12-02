@@ -25,11 +25,16 @@
 
 static struct resource system_rom_resource = {
 	.name	= "System ROM",
+#ifdef CONFIG_X86_TOWNS
+	.start	= 0xf8000,
+#else
 	.start	= 0xf0000,
+#endif /* CONFIG_X86_TOWNS */
 	.end	= 0xfffff,
 	.flags	= IORESOURCE_BUSY | IORESOURCE_READONLY | IORESOURCE_MEM
 };
 
+#ifndef CONFIG_X86_TOWNS
 static struct resource extension_rom_resource = {
 	.name	= "Extension ROM",
 	.start	= 0xe0000,
@@ -75,7 +80,9 @@ static struct resource video_rom_resource = {
 	.end	= 0xc7fff,
 	.flags	= IORESOURCE_BUSY | IORESOURCE_READONLY | IORESOURCE_MEM
 };
+#endif /* CONFIG_X86_TOWNS */
 
+#ifndef CONFIG_X86_TOWNS
 /* does this oprom support the given pci device, or any of the devices
  * that the driver supports?
  */
@@ -176,7 +183,9 @@ size_t pci_biosrom_size(struct pci_dev *pdev)
 	return oprom ? resource_size(oprom) : 0;
 }
 EXPORT_SYMBOL(pci_biosrom_size);
+#endif /* CONFIG_X86_TOWNS */
 
+#ifndef CONFIG_X86_TOWNS
 #define ROMSIGNATURE 0xaa55
 
 static int __init romsignature(const unsigned char *rom)
@@ -195,9 +204,13 @@ static int __init romchecksum(const unsigned char *rom, unsigned long length)
 		sum += c;
 	return !length && !sum;
 }
+#endif /* CONFIG_X86_TOWNS */
 
 void __init probe_roms(void)
 {
+#ifdef CONFIG_X86_TOWNS
+	request_resource(&iomem_resource, &system_rom_resource);
+#else
 	unsigned long start, length, upper;
 	const unsigned char *rom;
 	unsigned char c;
@@ -266,5 +279,6 @@ void __init probe_roms(void)
 
 		start = adapter_rom_resources[i++].end & ~2047UL;
 	}
+#endif /* CONFIG_X86_TOWNS */
 }
 

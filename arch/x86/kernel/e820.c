@@ -64,11 +64,13 @@ struct e820_table *e820_table __refdata			= &e820_table_init;
 struct e820_table *e820_table_kexec __refdata		= &e820_table_kexec_init;
 struct e820_table *e820_table_firmware __refdata	= &e820_table_firmware_init;
 
+#ifndef CONFIG_X86_TOWNS
 /* For PCI or other memory-mapped resources */
 unsigned long pci_mem_start = 0xaeedbabe;
 #ifdef CONFIG_PCI
 EXPORT_SYMBOL(pci_mem_start);
 #endif
+#endif /* CONFIG_X86_TOWNS */
 
 /*
  * This function checks if any part of the range <start,end> is mapped
@@ -450,7 +452,7 @@ static int __init __append_e820_table(struct boot_e820_entry *entries, u32 nr_en
  * will have given us a memory map that we can use to properly
  * set up memory.  If we aren't, we'll fake a memory map.
  */
-static int __init append_e820_table(struct boot_e820_entry *entries, u32 nr_entries)
+static int __init __maybe_unused append_e820_table(struct boot_e820_entry *entries, u32 nr_entries)
 {
 	/* Only one memory region (or negative)? Ignore it */
 	if (nr_entries < 2)
@@ -614,6 +616,7 @@ static void __init e820__update_table_kexec(void)
 	e820__update_table(e820_table_kexec);
 }
 
+#ifndef CONFIG_X86_TOWNS
 #define MAX_GAP_END 0x100000000ull
 
 /*
@@ -682,6 +685,7 @@ __init void e820__setup_pci_gap(void)
 	pr_info("[mem %#010lx-%#010lx] available for PCI devices\n",
 		gapstart, gapstart + gapsize - 1);
 }
+#endif /* CONFIG_X86_TOWNS */
 
 /*
  * Called late during init, in free_initmem().
@@ -1249,6 +1253,11 @@ char *__init e820__memory_setup_default(void)
 {
 	char *who = "BIOS-e820";
 
+#ifdef CONFIG_X86_TOWNS
+#define MEM_MB (boot_params.screen_info.ext_mem_k)
+	e820_table->nr_entries = 0;
+	e820__range_add(0, (MEM_MB<<20), E820_TYPE_RAM);
+#else
 	/*
 	 * Try to copy the BIOS-supplied E820-map.
 	 *
@@ -1271,6 +1280,7 @@ char *__init e820__memory_setup_default(void)
 		e820__range_add(0, LOWMEMSIZE(), E820_TYPE_RAM);
 		e820__range_add(HIGH_MEMORY, mem_size << 10, E820_TYPE_RAM);
 	}
+#endif /* CONFIG_X86_TOWNS */
 
 	/* We just appended a lot of ranges, sanitize the table: */
 	e820__update_table(e820_table);

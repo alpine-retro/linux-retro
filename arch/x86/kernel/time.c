@@ -36,6 +36,16 @@ EXPORT_SYMBOL(profile_pc);
  */
 static irqreturn_t timer_interrupt(int irq, void *dev_id)
 {
+#ifdef	CONFIG_X86_TOWNS
+/* LATCH_TOWNS is used in the interval timer and ftape setup. */
+#define LATCH_TOWNS ((PIT_TICK_RATE + HZ/2) / HZ)	/* For divider */
+
+	outb(0x80 | ((inb(0x60)>>2)&0x07),0x60); /* TM0CLR */
+	outb(0x70,0x46);		/* binary, mode 0, LSB/MSB, ch 1 */
+	outb(LATCH_TOWNS & 0xff , 0x42);	/* LSB */
+	outb(LATCH_TOWNS >> 8 , 0x42);	/* MSB */
+#endif /* CONFIG_X86_TOWNS */
+
 	global_clock_event->event_handler(global_clock_event);
 	return IRQ_HANDLED;
 }
@@ -80,7 +90,9 @@ static __init void x86_late_time_init(void)
 	 * delivering IRQs.
 	 */
 	x86_init.irqs.intr_mode_init();
+#ifndef CONFIG_X86_TOWNS
 	tsc_init();
+#endif
 
 	if (static_cpu_has(X86_FEATURE_WAITPKG))
 		use_tpause_delay();

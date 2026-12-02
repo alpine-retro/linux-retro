@@ -9,6 +9,9 @@
  */
 static inline unsigned int get_bios_ebda(void)
 {
+#ifdef CONFIG_X86_TOWNS
+	return 0;
+#else
 	/*
 	 * There is a real-mode segmented pointer pointing to the
 	 * 4K EBDA area at 0x40E.
@@ -16,6 +19,7 @@ static inline unsigned int get_bios_ebda(void)
 	unsigned int address = *(unsigned short *)phys_to_virt(0x40E);
 	address <<= 4;
 	return address;	/* 0 means none */
+#endif /* X86_TOWNS */
 }
 
 void reserve_bios_regions(void);

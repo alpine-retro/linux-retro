@@ -245,7 +245,7 @@ config FB_FM2
 
 config FB_ARC
 	tristate "Arc Monochrome LCD board support"
-	depends on FB && HAS_IOPORT && (X86 || COMPILE_TEST)
+	depends on FB && HAS_IOPORT && ((X86 && !X86_TOWNS) || COMPILE_TEST)
 	select FB_SYSMEM_HELPERS_DEFERRED
 	help
 	  This enables support for the Arc Monochrome LCD board. The board
@@ -332,7 +332,7 @@ config FB_IMSTT
 
 config FB_VGA16
 	tristate "VGA 16-color graphics support"
-	depends on FB && X86
+	depends on FB && X86 && !X86_TOWNS
 	select APERTURE_HELPERS
 	select FB_CFB_FILLRECT
 	select FB_CFB_COPYAREA
@@ -423,7 +423,7 @@ config FB_UVESA
 
 config FB_VESA
 	bool "VESA VGA graphics support"
-	depends on (FB = y) && X86
+	depends on (FB = y) && X86 && !X86_TOWNS
 	select APERTURE_HELPERS
 	select FB_IOMEM_HELPERS
 	select SYSFB
@@ -447,7 +447,7 @@ config FB_EFI
 
 config FB_N411
 	tristate "N411 Apollo/Hecuba devkit support"
-	depends on FB && X86 && MMU
+	depends on FB && X86 && MMU && !X86_TOWNS
 	select FB_HECUBA
 	help
 	  This enables support for the Apollo display controller in its
@@ -622,7 +622,7 @@ config FB_PVR2
 
 config FB_OPENCORES
 	tristate "OpenCores VGA/LCD core 2.0 framebuffer support"
-	depends on FB && HAS_DMA
+	depends on FB && HAS_DMA && !X86_TOWNS
 	select FB_IOMEM_HELPERS
 	help
 	  This enables support for the OpenCores VGA/LCD core.
@@ -636,7 +636,7 @@ config FB_OPENCORES
 
 config FB_S1D13XXX
 	tristate "Epson S1D13XXX framebuffer support"
-	depends on FB
+	depends on FB && !X86_TOWNS
 	select FB_CFB_FILLRECT
 	select FB_CFB_COPYAREA
 	select FB_CFB_IMAGEBLIT
@@ -1599,7 +1599,7 @@ config FB_UDL
 
 config FB_IBM_GXT4500
 	tristate "Framebuffer support for IBM GXT4000P/4500P/6000P/6500P adaptors"
-	depends on FB
+	depends on FB && !X86_TOWNS
 	select FB_IOMEM_HELPERS
 	help
 	  Say Y here to enable support for the IBM GXT4000P/6000P and
@@ -1660,6 +1660,27 @@ config FB_SH7760
 	  and 8, 15 or 16 bpp color; 90 degrees clockwise display rotation for
 	  panels <= 320 pixel horizontal resolution.
 
+config FB_TOWNS
+	tristate "FM-TOWNS frame bufffer support"
+	depends on FB && X86_TOWNS
+	select FB_CFB_FILLRECT
+	select FB_CFB_COPYAREA
+	select FB_CFB_IMAGEBLIT
+	select VIDEO_NOMODESET
+
+config FB_OLDTOWNS
+	tristate "FM-TOWNS old frame buffer support"
+	depends on X86_TOWNS
+	help
+	  This driver enables the usage of Video RAM or Video Card on
+	  FM-TOWNS. It is necessary to use X Window system or SVGALIB.
+
+config TOWNS_FBRES
+	tristate
+	depends on X86_TOWNS
+	default y if VGA_CONSOLE=y || FB_OLDTOWNS=y || FB_TOWNS=y
+	default m if FB_OLDTOWNS=m || FB_TOWNS=m
+
 config FB_VIRTUAL
 	tristate "Virtual Frame Buffer support (ONLY FOR TESTING!)"
 	depends on FB
@@ -1693,7 +1714,7 @@ config XEN_FBDEV_FRONTEND
 
 config FB_METRONOME
 	tristate "E-Ink Metronome/8track controller support"
-	depends on FB
+	depends on FB && !X86_TOWNS
 	select FB_SYSMEM_HELPERS_DEFERRED
 	help
 	  This driver implements support for the E-Ink Metronome

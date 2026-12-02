@@ -286,7 +286,7 @@ config SCx200_GPIO
 
 config PC8736x_GPIO
 	tristate "NatSemi PC8736x GPIO Support"
-	depends on X86_32 && !UML
+	depends on X86_32 && !X86_TOWNS && !UML
 	default SCx200_GPIO	# mostly N
 	select NSC_GPIO		# needed for support routines
 	help
@@ -299,7 +299,7 @@ config PC8736x_GPIO
 
 config NSC_GPIO
 	tristate "NatSemi Base GPIO Support"
-	depends on X86_32
+	depends on X86_32 && !X86_TOWNS
 	# selected by SCx200_GPIO and PC8736x_GPIO
 	# what about 2 selectors differing: m != y
 	help
@@ -395,7 +395,7 @@ source "drivers/char/tpm/Kconfig"
 
 config TELCLOCK
 	tristate "Telecom clock driver for ATCA SBC"
-	depends on X86
+	depends on X86 && !X86_TOWNS
 	default n
 	help
 	  The telecom clock device is specific to the MPCBL0010 and MPCBL0050
@@ -421,5 +421,46 @@ config ADI
 	  This feature is also known as MCD (Memory Corruption Detection)
 	  and SSM (Silicon Secured Memory).  Intended consumers of this
 	  driver include crash and makedumpfile.
+
+menu "FM-TOWNS drivers"
+	depends on X86_TOWNS
+
+config TOWNS_PADPORT
+	tristate "Fujitsu TOWNS pad port support"
+	help
+	  This allows to use FM-TOWNS' PAD/MOUSE port. If you say Y, you will
+	  be asked for your specificc device in the following questions.
+
+	  To compile this driver as a module, choose M here: the
+	  module will be called padport.
+
+config TOWNS_PAD
+	tristate "FM-TOWNS PAD(towns specific driver) support"
+	depends on TOWNS_PADPORT && KEYBOARD_TOWNS
+	help
+	  Say Y here if you have an analog joystick or FM-TOWNS gamepad that
+	  connects to the PAD port.
+
+	  To compile this driver as a module, choose M here: the
+	  module will be called pad.
+
+config TOWNS_RMC
+	tristate "Fujitsu TOWNS rmc support"
+	depends on TOWNS_PADPORT
+	help
+	  If you intend to use FM-TOWNS wireless commander, say Y here.
+
+	  To compile this driver as a module, choose M here: the
+	  module will be called rmc.
+
+config TOWNS_KROM
+	tristate "Fujitsu TOWNS Kanji ROM support"
+	help
+	  Say Y here if you want to use FM-TOWNS' KANJI ROM.
+
+	  To compile this driver as a module, choose M here: the
+	  module will be called krom.
+
+endmenu
 
 endmenu

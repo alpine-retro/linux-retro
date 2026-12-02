@@ -16,6 +16,7 @@ if INPUT_MOUSE
 config MOUSE_PS2
 	tristate "PS/2 mouse"
 	default y
+	depends on !X86_TOWNS
 	select SERIO
 	select SERIO_LIBPS2
 	select SERIO_I8042 if ARCH_MIGHT_HAVE_PC_SERIO
@@ -392,6 +393,35 @@ config MOUSE_GPIO
 
 	  To compile this driver as a module, choose M here: the
 	  module will be called gpio_mouse.
+
+config MOUSE_TOWNS
+	tristate "TOWNS mouse"
+	depends on TOWNS_PADPORT
+	help
+	  Say Y here if you have the FM-TOWNS computer and want its
+	  native mouse supported.
+
+	  To compile this driver as a module, choose M here: the
+	  module will be called townsmouse0 and townsmouse1.
+
+config MOUSE_FMR
+	tristate "TOWNS FMR-Mouse support"
+	depends on TOWNS_KB_EXTDEV
+	help
+	  Saying Y here will allow you to use FMR mouse on FM-TOWNS.
+
+	  To compile this driver as a module, choose M here: the
+	  module will be called fmrmouse.
+
+config MOUSE_HALCAT
+	tristate "HAL CAT(Experimental)"
+	depends on TOWNS_PADPORT && EXPERIMENTAL
+	help
+	  Say Y here if you have the FM-TOWNS computer and want HAL cat
+	  supported.
+
+	  To compile this driver as a module, choose M here: the
+	  module will be called halcat0 and halcat1.
 
 config MOUSE_MAPLE
 	tristate "Maple mouse (for the Dreamcast)"

@@ -68,7 +68,11 @@ static inline void update_task_stack(struct task_struct *task)
 {
 	/* sp0 always points to the entry trampoline stack, which is constant: */
 #ifdef CONFIG_X86_32
+#ifdef CONFIG_X86_TOWNS
+	load_sp0(task->thread.sp0);
+#else
 	this_cpu_write(cpu_tss_rw.x86_tss.sp1, task->thread.sp0);
+#endif /* CONFIG_X86_TOWNS */
 #else
 	if (!cpu_feature_enabled(X86_FEATURE_FRED) && cpu_feature_enabled(X86_FEATURE_XENPV))
 		/* Xen PV enters the kernel on the thread stack. */

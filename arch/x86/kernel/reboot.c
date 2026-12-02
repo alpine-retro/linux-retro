@@ -39,6 +39,7 @@
 void (*pm_power_off)(void);
 EXPORT_SYMBOL(pm_power_off);
 
+#ifndef CONFIG_X86_TOWNS
 /*
  * This is set if we need to go through the 'emergency' path.
  * When machine_emergency_restart() is called, we may be on
@@ -48,7 +49,9 @@ static int reboot_emergency;
 
 /* This is set by the PCI code if either type 1 or type 2 PCI is detected */
 bool port_cf9_safe = false;
+#endif /* X86_TOWNS */
 
+#ifndef CONFIG_X86_TOWNS
 /*
  * Reboot options and system auto-detection code provided by
  * Dell Inc. so their systems "just work". :-)
@@ -93,11 +96,32 @@ static int __init set_efi_reboot(const struct dmi_system_id *d)
 	}
 	return 0;
 }
+#endif /* CONFIG_X86_TOWNS */
 
 void __noreturn machine_real_restart(unsigned int type)
 {
 	local_irq_disable();
 
+#ifdef CONFIG_X86_TOWNS
+	outb(0xc4, 0x4c0);
+	{
+		int n = 2000;
+		
+		while (--n >= 0)
+			udelay(1000); /* 1ms */
+	}
+	outb(0x00, 0x4c0);
+
+	outb(0x00, 0x404);
+	outb(0x01, 0x480);
+	{
+		int i;
+		for(i=0;i<2000000;i++)	/* 根拠無し、とりあえず2secほど待ってみる */
+			outb(0,0x6C);	/* 1μs WAIT */
+	}
+	outb(0x01,0x20);
+	__asm__("\thlt"::);
+#else /* CONFIG_X86_TOWNS */
 	/*
 	 * Write zero to CMOS register number 0x0f, which the BIOS POST
 	 * routine will recognize as telling it to do a proper reboot.  (Well
@@ -127,6 +151,7 @@ void __noreturn machine_real_restart(unsigned int type)
 		     "m" (real_mode_header->machine_real_restart_asm),
 		     "D" (type));
 #endif
+#endif /* CONFIG_X86_TOWNS */
 	unreachable();
 }
 #ifdef CONFIG_APM_MODULE
@@ -134,6 +159,7 @@ EXPORT_SYMBOL(machine_real_restart);
 #endif
 STACK_FRAME_NON_STANDARD(machine_real_restart);
 
+#ifndef CONFIG_X86_TOWNS
 /*
  * Some Apple MacBook and MacBookPro's needs reboot=p to be able to reboot
  */
@@ -605,6 +631,7 @@ static void emergency_reboot_disable_virtualization(void) { }
 void __attribute__((weak)) mach_reboot_fixups(void)
 {
 }
+#endif /* CONFIG_X86_TOWNS */
 
 /*
  * To the best of our knowledge Windows compatible x86 hardware expects
@@ -627,6 +654,9 @@ void __attribute__((weak)) mach_reboot_fixups(void)
  */
 static void native_machine_emergency_restart(void)
 {
+#ifdef CONFIG_X86_TOWNS
+	machine_real_restart(0);
+#else
 	int i;
 	int attempt = 0;
 	int orig_reboot_type = reboot_type;
@@ -713,6 +743,7 @@ static void native_machine_emergency_restart(void)
 			break;
 		}
 	}
+#endif /* CONFIG_X86_TOWNS */
 }
 
 void native_machine_shutdown(void)
@@ -768,7 +799,9 @@ void native_machine_shutdown(void)
 
 static void __machine_emergency_restart(int emergency)
 {
+#ifndef CONFIG_X86_TOWNS
 	reboot_emergency = emergency;
+#endif /* CONFIG_X86_TOWNS */
 	machine_ops.emergency_restart();
 }
 
@@ -776,8 +809,10 @@ static void native_machine_restart(char *__unused)
 {
 	pr_notice("machine restart\n");
 
+#ifndef CONFIG_X86_TOWNS
 	if (!reboot_force)
 		machine_shutdown();
+#endif
 	__machine_emergency_restart(0);
 }
 
@@ -794,9 +829,21 @@ static void native_machine_halt(void)
 static void native_machine_power_off(void)
 {
 	if (kernel_can_power_off()) {
+#ifdef CONFIG_X86_TOWNS
+		local_irq_disable();
+		{
+		    int n = 2000;
+		    while (--n >= 0)
+			udelay(1000); /* 1ms */
+		}
+
+		outb(0x40,0x20);
+		__asm__("\thlt"::);
+#else
 		if (!reboot_force)
 			machine_shutdown();
 		do_kernel_power_off();
+#endif /* CONFIG_X86_TOWNS */
 	}
 	/* A fallback in case there is no PM info available */
 	tboot_shutdown(TB_SHUTDOWN_HALT);

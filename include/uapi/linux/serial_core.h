@@ -231,6 +231,8 @@
 /* Sunplus UART */
 #define PORT_SUNPLUS	123
 
+#define PORT_8251	124	/* FM-TOWNS */
+
 /* Generic type identifier for ports which type is not important to userspace. */
 #define PORT_GENERIC	(-1)
 

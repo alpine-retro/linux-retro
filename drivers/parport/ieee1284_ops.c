@@ -57,8 +57,12 @@ size_t parport_ieee1284_write_compat (struct parport *port,
 		long wait = msecs_to_jiffies(10);
 		unsigned char mask = (PARPORT_STATUS_ERROR
 				      | PARPORT_STATUS_BUSY);
+#if (defined(CONFIG_PARPORT_FM) || defined(CONFIG_PARPORT_FM_MODULE))
+		unsigned char val = 0;
+#else
 		unsigned char val = (PARPORT_STATUS_ERROR
 				     | PARPORT_STATUS_BUSY);
+#endif /* CONFIG_PARPORT_FM */
 
 		/* Wait until the peripheral's ready */
 		do {
@@ -73,7 +77,11 @@ size_t parport_ieee1284_write_compat (struct parport *port,
 			      PARPORT_STATUS_SELECT |
 			      PARPORT_STATUS_ERROR))
 			    != (PARPORT_STATUS_SELECT |
+#if (defined(CONFIG_PARPORT_FM) || defined(CONFIG_PARPORT_FM_MODULE))
+				0))
+#else
 				PARPORT_STATUS_ERROR))
+#endif /* CONFIG_PARPORT_FM */
 				/* If nFault is asserted (i.e. no
 				 * error) and PAPEROUT and SELECT are
 				 * just red herrings, give the driver

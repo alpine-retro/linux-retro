@@ -124,5 +124,8 @@ obj-$(CONFIG_FB_OF)               += offb.o
 obj-$(CONFIG_FB_SSD1307)	  += ssd1307fb.o
 obj-$(CONFIG_FB_SIMPLE)           += simplefb.o
 
+obj-$(CONFIG_FB_TOWNS)		   += townsfb.o
+obj-$(CONFIG_FB_OLDTOWNS)	   += towns_oldfb.o
+obj-$(CONFIG_X86_TOWNS)		   += townsfbres.o
 # the test framebuffer is last
 obj-$(CONFIG_FB_VIRTUAL)          += vfb.o

@@ -138,7 +138,11 @@
 #include <linux/uaccess.h>
 
 /* if you have more than 8 printers, remember to increase LP_NO */
+#ifdef CONFIG_X86_TOWNS
+#define LP_NO 1
+#else /* not CONFIG_X86_TOWNS */
 #define LP_NO 8
+#endif /* CONFIG_X86_TOWNS */
 
 static DEFINE_MUTEX(lp_mutex);
 static struct lp_struct lp_table[LP_NO];
@@ -210,9 +214,17 @@ static int lp_reset(int minor)
 {
 	int retval;
 	lp_claim_parport_or_block(&lp_table[minor]);
+#ifdef CONFIG_X86_TOWNS
+	w_ctr(minor, LP_PINPRM);
+#else
 	w_ctr(minor, LP_PSELECP);
+#endif /* CONFIG_X86_TOWNS */
 	udelay(LP_DELAY);
+#ifdef CONFIG_X86_TOWNS
+	w_ctr(minor, 0);
+#else
 	w_ctr(minor, LP_PSELECP | LP_PINITP);
+#endif /* CONFIG_X86_TOWNS */
 	retval = r_str(minor);
 	lp_release_parport(&lp_table[minor]);
 	return retval;
@@ -243,7 +255,11 @@ static int lp_check_status(int minor)
 	int error = 0;
 	unsigned int last = lp_table[minor].last_error;
 	unsigned char status = r_str(minor);
+#ifdef CONFIG_X86_TOWNS
+	if (!(status & (LP_PERRORP | LP_POUTPA)) && !(LP_F(minor) & LP_CAREFUL))
+#else
 	if ((status & LP_PERRORP) && !(LP_F(minor) & LP_CAREFUL))
+#endif /* CONFIG_X86_TOWNS */
 		/* No error. */
 		last = 0;
 	else if ((status & LP_POUTPA)) {
@@ -258,7 +274,11 @@ static int lp_check_status(int minor)
 			printk(KERN_INFO "lp%d off-line\n", minor);
 		}
 		error = -EIO;
+#ifdef CONFIG_X86_TOWNS
+	} else if ((status & LP_PERRORP)) {
+#else
 	} else if (!(status & LP_PERRORP)) {
+#endif /* CONFIG_X86_TOWNS */
 		if (last != LP_PERRORP) {
 			last = LP_PERRORP;
 			printk(KERN_INFO "lp%d on fire\n", minor);

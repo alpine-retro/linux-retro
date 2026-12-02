@@ -5,6 +5,7 @@
 
 config NET_VENDOR_WIZNET
 	bool "WIZnet devices"
+	depends on !X86_TOWNS
 	depends on HAS_IOMEM
 	default y
 	help

@@ -264,6 +264,23 @@ config SYSV68_PARTITION
 	  sysv68).
 	  Otherwise, say N.
 
+config FM_PARTITION
+	bool "FM-TOWNS series partition map support" if PARTITION_ADVANCED
+	default y if X86_TOWNS
+	help
+	  Say Y here if you would like to use hard disks under Linux which
+	  were partitioned using FM-TOWNS.
+
+config FM_PARTITION_PHYSICAL_ORDER 
+	bool "Partitions with physical order (EXPERIMENTAL)"
+	depends on FM_PARTITION && EXPERIMENTAL
+	default n if FM_PARTITION
+	help
+	  Say Y here if you would like to access FM-TOWNS partition in
+	  physical order.
+
+	  If unsure, say N.
+
 config CMDLINE_PARTITION
 	bool "Command line partition support" if PARTITION_ADVANCED
 	help

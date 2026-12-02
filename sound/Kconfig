@@ -39,8 +39,15 @@ config SOUND_OSS_CORE_PRECLAIM
 
 source "sound/oss/dmasound/Kconfig"
 
+config TSOUND
+	tristate
+	depends on X86_TOWNS
+	default y if SOUND=y
+	default m if SOUND=m
+
 menuconfig SND
 	tristate "Advanced Linux Sound Architecture"
+	depends on !X86_TOWNS
 	help
 	  Say 'Y' or 'M' to enable ALSA (Advanced Linux Sound Architecture),
 	  the new base sound system.

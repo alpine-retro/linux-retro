@@ -46,6 +46,15 @@ static int pcspkr_event(struct input_dev *dev, unsigned int type,
 	raw_spin_lock_irqsave(&i8253_lock, flags);
 
 	if (count) {
+#ifdef CONFIG_X86_TOWNS
+		/* enable counter 2 */
+		outb_p((inb_p(0x60)>>2)|0x04, 0x60);
+		/* set command for counter 2, 2 byte write */
+		outb_p(0xB6, 0x46);
+		/* select desired HZ */
+		outb_p(count & 0xff, 0x44);
+		outb((count >> 8) & 0xff, 0x44);
+#else /* CONFIG_X86_TOWNS */
 		/* set command for counter 2, 2 byte write */
 		outb_p(0xB6, 0x43);
 		/* select desired HZ */
@@ -53,9 +62,14 @@ static int pcspkr_event(struct input_dev *dev, unsigned int type,
 		outb((count >> 8) & 0xff, 0x42);
 		/* enable counter 2 */
 		outb_p(inb_p(0x61) | 3, 0x61);
+#endif /* CONFIG_X86_TOWNS */
 	} else {
 		/* disable counter 2 */
+#ifdef CONFIG_X86_TOWNS
+		outb((inb_p(0x60)>>2)&0x03, 0x60);
+#else
 		outb(inb_p(0x61) & 0xFC, 0x61);
+#endif /* CONFIG_X86_TOWNS */
 	}
 
 	raw_spin_unlock_irqrestore(&i8253_lock, flags);
@@ -74,7 +88,11 @@ static int pcspkr_probe(struct platform_device *dev)
 
 	pcspkr_dev->name = "PC Speaker";
 	pcspkr_dev->phys = "isa0061/input0";
+#ifdef CONFIG_X86_TOWNS
+	pcspkr_dev->id.bustype = BUS_TOWNS;
+#else
 	pcspkr_dev->id.bustype = BUS_ISA;
+#endif /* CONFIG_X86_TOWNS */
 	pcspkr_dev->id.vendor = 0x001f;
 	pcspkr_dev->id.product = 0x0001;
 	pcspkr_dev->id.version = 0x0100;

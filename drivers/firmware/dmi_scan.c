@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+#ifndef CONFIG_X86_TOWNS
 #include <linux/types.h>
 #include <linux/string.h>
 #include <linux/init.h>
@@ -1217,3 +1218,4 @@ u16 dmi_memdev_handle(int slot)
 	return 0xffff;	/* Not a valid value */
 }
 EXPORT_SYMBOL_GPL(dmi_memdev_handle);
+#endif /* CONFIG_X86_TOWNS */
