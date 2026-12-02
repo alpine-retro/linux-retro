@@ -58,11 +58,11 @@ struct dma_chan {
 };
 
 static struct dma_chan dma_chan_busy[MAX_DMA_CHANNELS] = {
-#ifdef CONFIG_X86_TOWNS
+#if defined(CONFIG_X86_TOWNS) || defined(CONFIG_X86_PC9800)
 	[0] = { 0, 0 },
 #else
 	[4] = { 1, "cascade" },
-#endif /* CONFIG_X86_TOWNS */
+#endif /* CONFIG_X86_TOWNS || CONFIG_X86_PC9800 */
 };
 
 

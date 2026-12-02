@@ -27,16 +27,20 @@ static void i8237A_resume(void)
 	flags = claim_dma_lock();
 
 	dma_outb(0, DMA1_RESET_REG);
+#if !defined(CONFIG_X86_PC9800)
 	dma_outb(0, DMA2_RESET_REG);
+#endif
 
-	for (i = 0; i < 8; i++) {
+	for (i = 0; i < MAX_DMA_CHANNELS; i++) {
 		set_dma_addr(i, 0x000000);
 		/* DMA count is a bit weird so this is not 0 */
 		set_dma_count(i, 1);
 	}
 
+#if !defined(CONFIG_X86_PC9800)
 	/* Enable cascade DMA or channel 0-3 won't work */
 	enable_dma(4);
+#endif
 
 	release_dma_lock(flags);
 }

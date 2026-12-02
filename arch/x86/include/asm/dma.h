@@ -68,7 +68,11 @@
  *
  */
 
+#if defined(CONFIG_X86_PC9800)
+#define MAX_DMA_CHANNELS	4
+#else
 #define MAX_DMA_CHANNELS	8
+#endif
 
 /* 16MB ISA DMA zone */
 #define MAX_DMA_PFN   ((16UL * 1024 * 1024) >> PAGE_SHIFT)
@@ -78,14 +82,21 @@
 
 #ifdef CONFIG_X86_32
 /* The maximum address that we can perform a DMA transfer to on this platform */
+#if defined(CONFIG_X86_PC9800)
+#define MAX_DMA_ADDRESS      (~0UL)
+#else
 #define MAX_DMA_ADDRESS      (PAGE_OFFSET + 0x1000000)
+#endif
 #else
 /* Compat define for old dma zone */
 #define MAX_DMA_ADDRESS ((unsigned long)__va(MAX_DMA_PFN << PAGE_SHIFT))
 #endif
 
 /* 8237 DMA controllers */
-#ifdef	CONFIG_X86_TOWNS
+#if defined(CONFIG_X86_PC9800)
+#define IO_DMA1_BASE	0x01	/* 8 bit DMA, channels 0..3 */
+#define IO_DMA2_BASE	0x00	/* none */
+#elif defined(CONFIG_X86_TOWNS)
 #define IO_DMA1_BASE	0xA0	/* 8 bit slave DMA, channels 0..3 */
 #define IO_DMA2_BASE	0xB0	/* 16 bit master DMA, ch 4(=slave input)..7 */
 #else	/* not CONFIG_X86_TOWNS */
@@ -94,7 +105,49 @@
 #endif	/* not CONFIG_X86_TOWNS */
 
 /* DMA controller registers */
-#ifdef	CONFIG_X86_TOWNS
+#if defined(CONFIG_X86_PC9800)
+#define DMA1_CMD_REG		0x11	/* command register (w) */
+#define DMA1_STAT_REG		0x11	/* status register (r) */
+#define DMA1_REQ_REG		0x13	/* request register (w) */
+#define DMA1_MASK_REG		0x15	/* single-channel mask (w) */
+#define DMA1_MODE_REG		0x17	/* mode register (w) */
+#define DMA1_CLEAR_FF_REG	0x19	/* clear pointer flip-flop (w) */
+#define DMA1_TEMP_REG		0x1B	/* temporary register (r) */
+#define DMA1_RESET_REG		0x1B	/* master clear (w) */
+#define DMA1_CLR_MASK_REG	0x1D	/* clear mask */
+#define DMA1_MASK_ALL_REG	0x1F	/* all-channels mask (w) */
+
+#define DMA_ADDR_0		0x01	/* DMA address registers */
+#define DMA_ADDR_1		0x05
+#define DMA_ADDR_2		0x09
+#define DMA_ADDR_3		0x0D
+
+#define DMA_CNT_0		0x03	/* DMA count registers */
+#define DMA_CNT_1		0x07
+#define DMA_CNT_2		0x0B
+#define DMA_CNT_3		0x0F
+
+#define DMA_PAGE_0		0x27	/* DMA page registers */
+#define DMA_PAGE_1		0x21
+#define DMA_PAGE_2		0x23
+#define DMA_PAGE_3		0x25
+
+#define DMA_Ex_PAGE_0		0xE05	/* DMA extended page registers */
+#define DMA_Ex_PAGE_1		0xE07
+#define DMA_Ex_PAGE_2		0xE09
+#define DMA_Ex_PAGE_3		0xE0B
+
+#define DMA2_CMD_REG		0x00	/* none */
+#define DMA2_STAT_REG		0x00
+#define DMA2_REQ_REG		0x00
+#define DMA2_MASK_REG		0x00
+#define DMA2_MODE_REG		0x00
+#define DMA2_CLEAR_FF_REG	0x00
+#define DMA2_TEMP_REG		0x00
+#define DMA2_RESET_REG		0x00
+#define DMA2_CLR_MASK_REG	0x00
+#define DMA2_MASK_ALL_REG	0x00
+#elif defined(CONFIG_X86_TOWNS)
 #define DMA1_STAT_REG		0xAB	/* status register (r) */
 #define DMA1_MASK_REG		0xAF	/* single-channel mask (w) */
 #define DMA1_MODE_REG		0xAA	/* mode register (w) */
@@ -171,7 +224,11 @@
 /* memory to I/O, no autoinit, increment, single mode */
 #define DMA_MODE_WRITE		0x48
 /* pass thru DREQ->HRQ, DACK<-HLDA only */
+#if defined(CONFIG_X86_PC9800)
+#define DMA_MODE_CASCADE	0x00	/* no cascade channel */
+#else
 #define DMA_MODE_CASCADE	0xC0
+#endif
 
 #define DMA_AUTOINIT		0x10
 
@@ -209,7 +266,9 @@ static inline void release_dma_lock(unsigned long flags)
 /* enable/disable a specific DMA channel */
 static inline void enable_dma(unsigned int dmanr)
 {
-#ifdef CONFIG_X86_TOWNS
+#if defined(CONFIG_X86_PC9800)
+	dma_outb(dmanr & 3, DMA1_MASK_REG);
+#elif defined(CONFIG_X86_TOWNS)
 #ifdef  CONFIG_CTRL_CYRIX
 	extern char towns_use_cyrix;
 #endif /* CONFIG_CTRL_CYRIX */
@@ -264,7 +323,9 @@ static inline void enable_dma(unsigned int dmanr)
 
 static inline void disable_dma(unsigned int dmanr)
 {
-#ifdef CONFIG_X86_TOWNS
+#if defined(CONFIG_X86_PC9800)
+	dma_outb((dmanr & 3) | 4, DMA1_MASK_REG);
+#elif defined(CONFIG_X86_TOWNS)
 	unsigned int tmpreg;
 	if (dmanr<=3) {
 		tmpreg = inb(DMA1_MASK_REG) & 0x0f;
@@ -290,18 +351,22 @@ static inline void disable_dma(unsigned int dmanr)
  */
 static inline void clear_dma_ff(unsigned int dmanr)
 {
-#ifndef	CONFIG_X86_TOWNS
+#if defined(CONFIG_X86_PC9800)
+	dma_outb(0, DMA1_CLEAR_FF_REG);
+#elif !defined(CONFIG_X86_TOWNS)
 	if (dmanr <= 3)
 		dma_outb(0, DMA1_CLEAR_FF_REG);
 	else
 		dma_outb(0, DMA2_CLEAR_FF_REG);
-#endif /* ! CONFIG_X86_TOWNS */
+#endif /* CONFIG_X86_PC9800 / !CONFIG_X86_TOWNS */
 }
 
 /* set mode (above) for a specific DMA channel */
 static inline void set_dma_mode(unsigned int dmanr, char mode)
 {
-#ifdef CONFIG_X86_TOWNS
+#if defined(CONFIG_X86_PC9800)
+	dma_outb(mode | (dmanr & 3), DMA1_MODE_REG);
+#elif defined(CONFIG_X86_TOWNS)
 	if (dmanr<=3) {
 		dma_outb(mode,  DMA1_MODE_REG);
 	} else {
@@ -315,7 +380,33 @@ static inline void set_dma_mode(unsigned int dmanr, char mode)
 #endif	/* not CONFIG_X86_TOWNS */
 }
 
-#ifndef	CONFIG_X86_TOWNS	/* not CONFIG_X86_TOWNS */
+#if defined(CONFIG_X86_PC9800)
+/* Set only the page register bits of the transfer address. */
+static inline void set_dma_page(unsigned int dmanr, unsigned int pagenr)
+{
+	unsigned char low = pagenr & 0xff;
+	unsigned char high = pagenr >> 8;
+
+	switch (dmanr) {
+	case 0:
+		dma_outb(low, DMA_PAGE_0);
+		dma_outb(high, DMA_Ex_PAGE_0);
+		break;
+	case 1:
+		dma_outb(low, DMA_PAGE_1);
+		dma_outb(high, DMA_Ex_PAGE_1);
+		break;
+	case 2:
+		dma_outb(low, DMA_PAGE_2);
+		dma_outb(high, DMA_Ex_PAGE_2);
+		break;
+	case 3:
+		dma_outb(low, DMA_PAGE_3);
+		dma_outb(high, DMA_Ex_PAGE_3);
+		break;
+	}
+}
+#elif !defined(CONFIG_X86_TOWNS)	/* not CONFIG_X86_TOWNS */
 /* Set only the page register bits of the transfer address.
  * This is used for successive transfers when we know the contents of
  * the lower 16 bits of the DMA current address register, but a 64k boundary
@@ -355,7 +446,11 @@ static inline void set_dma_page(unsigned int dmanr, char pagenr)
  */
 static inline void set_dma_addr(unsigned int dmanr, unsigned int a)
 {
-#ifdef CONFIG_X86_TOWNS
+#if defined(CONFIG_X86_PC9800)
+	set_dma_page(dmanr, a >> 16);
+	dma_outb(a & 0xff, ((dmanr & 3) << 2) + IO_DMA1_BASE);
+	dma_outb((a >> 8) & 0xff, ((dmanr & 3) << 2) + IO_DMA1_BASE);
+#elif defined(CONFIG_X86_TOWNS)
 	if (dmanr <= 3)  {
 	    outw( a & 0xffff, DMA1_ADDR );
 	    outw( (a>>16) & 0xffff, DMA1_ADDR+2 );
@@ -387,7 +482,11 @@ static inline void set_dma_addr(unsigned int dmanr, unsigned int a)
 static inline void set_dma_count(unsigned int dmanr, unsigned int count)
 {
 	count--;
-#ifdef CONFIG_X86_TOWNS
+#if defined(CONFIG_X86_PC9800)
+	dma_outb(count & 0xff, ((dmanr & 3) << 2) + 2 + IO_DMA1_BASE);
+	dma_outb((count >> 8) & 0xff,
+		 ((dmanr & 3) << 2) + 2 + IO_DMA1_BASE);
+#elif defined(CONFIG_X86_TOWNS)
 	if (dmanr <= 3)  {
 	    outw( count & 0xffff, DMA1_CNT );
         } else {
@@ -418,7 +517,14 @@ static inline void set_dma_count(unsigned int dmanr, unsigned int count)
  */
 static inline int get_dma_residue(unsigned int dmanr)
 {
-#ifdef CONFIG_X86_TOWNS
+#if defined(CONFIG_X86_PC9800)
+	unsigned short count;
+
+	count = 1 + dma_inb(((dmanr & 3) << 2) + 2 + IO_DMA1_BASE);
+	count += dma_inb(((dmanr & 3) << 2) + 2 + IO_DMA1_BASE) << 8;
+
+	return count;
+#elif defined(CONFIG_X86_TOWNS)
 	if (dmanr <= 3)  {
 	    return ((1 + inw( DMA1_CNT )) & 0xffff);
         } else {
