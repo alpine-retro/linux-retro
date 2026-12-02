@@ -17,6 +17,8 @@
  * Copyright (C) 2026 Awe Morris
  */
 #include <linux/bcd.h>
+#include <linux/i8253.h>
+#include <linux/irqflags.h>
 #include <linux/export.h>
 #include <linux/init.h>
 #include <linux/io.h>
@@ -24,6 +26,7 @@
 #include <linux/timex.h>
 
 #include <asm/pc9800.h>
+#include <asm/msr.h>
 #include <asm/reboot.h>
 #include <asm/setup_data.h>
 #include <asm/x86_init.h>
@@ -238,6 +241,84 @@ static int pc9800_set_wallclock(const struct timespec64 *now)
 	return -ENODEV;
 }
 
+
+/*
+ * PC-98 TSC calibration.
+ *
+ * arch/x86/kernel/tsc.c still contains PC/AT assumptions: it gates and
+ * reads PIT channel 2 through ports 0x61/0x43/0x42 and waits for the
+ * speaker-gate output bit.  None of those exist on a PC-9800, and channel
+ * 2 is the 8251 baud-rate generator there, so it must not be disturbed.
+ *
+ * Use PIT channel 0 instead, in mode 0, with a 10 ms one-shot count.
+ * Channel 0 is not yet owned by the clockevent code at this point; the
+ * normal timer initialisation reprograms it later.  The 10 ms interval
+ * fits in the 16-bit counter for both PC-98 PIT clock families.
+ */
+#define PC98_CAL_MS		10
+#define PC98_PIT_LATCH_CMD	0x00	/* latch counter 0 */
+#define PC98_PIT_CH0_MODE0	0x30	/* channel 0, mode 0, binary, LSB/MSB */
+
+static u16 pc9800_pit_read_ch0(void)
+{
+	u8 lo, hi;
+
+	/* Latch both bytes so the two reads belong to the same count. */
+	outb(PC98_PIT_LATCH_CMD, PIT_MODE);
+	lo = inb(PIT_CH0);
+	hi = inb(PIT_CH0);
+	return lo | (hi << 8);
+}
+
+static unsigned long pc9800_calibrate_tsc(void)
+{
+	unsigned long flags;
+	unsigned long latch;
+	u16 last, now;
+	u64 start, end, delta;
+	int budget = 1000000;
+
+	if (!boot_cpu_has(X86_FEATURE_TSC))
+		return 0;
+
+	latch = pc9800_pit_tick_rate / (1000 / PC98_CAL_MS);
+	if (!latch || latch > 0xffff)
+		return 0;
+
+	local_irq_save(flags);
+
+	/* Channel 0, mode 0, binary, LSB then MSB. */
+	outb(PC98_PIT_CH0_MODE0, PIT_MODE);
+	outb(latch & 0xff, PIT_CH0);
+	outb((latch >> 8) & 0xff, PIT_CH0);
+
+	start = rdtsc_ordered();
+	last = pc9800_pit_read_ch0();
+
+	do {
+		now = pc9800_pit_read_ch0();
+		if (!now || now > last)
+			break;
+		last = now;
+	} while (--budget);
+
+	end = rdtsc_ordered();
+	local_irq_restore(flags);
+
+	/*
+	 * Mode 0 stops at zero.  If the counter did not move, or the polling
+	 * budget expired, the result is not trustworthy.
+	 */
+	if (budget <= 0 || last == latch)
+		return 0;
+
+	delta = end - start;
+	delta *= pc9800_pit_tick_rate;
+	do_div(delta, (u64)(latch - last) * 1000);
+
+	return (unsigned long)delta;
+}
+
 void __init pc9800_init_platform(void)
 {
 	u8 flag = readb((void __iomem *)(__ISA_IO_base + PC98_BIOS_FLAG));
@@ -255,6 +336,10 @@ void __init pc9800_init_platform(void)
 
 	x86_platform.get_wallclock = pc9800_get_wallclock;
 	x86_platform.set_wallclock = pc9800_set_wallclock;
+
+	/* Do not let tsc.c touch the PC/AT speaker gate or PIT CH2. */
+	x86_platform.calibrate_cpu = pc9800_calibrate_tsc;
+	x86_platform.calibrate_tsc = pc9800_calibrate_tsc;
 }
 
 static int __init pc9800_reboot_init(void)
