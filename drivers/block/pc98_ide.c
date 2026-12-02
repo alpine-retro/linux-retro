@@ -256,9 +256,9 @@ static const struct blk_mq_ops pc98ide_mq_ops = {
 	.queue_rq = pc98ide_queue_rq,
 };
 
-static int pc98ide_getgeo(struct gendisk *disk, struct hd_geometry *geo)
+static int pc98ide_getgeo(struct block_device *bdev, struct hd_geometry *geo)
 {
-	struct pc98ide_device *dev = disk->private_data;
+	struct pc98ide_device *dev = bdev->bd_disk->private_data;
 	unsigned int heads = dev->heads ? dev->heads : 8;
 	unsigned int sectors = dev->sectors_per_track ?
 		dev->sectors_per_track : 17;
