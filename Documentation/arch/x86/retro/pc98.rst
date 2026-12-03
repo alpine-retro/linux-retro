@@ -1,0 +1,158 @@
+.. SPDX-License-Identifier: GPL-2.0
+
+============================
+NEC PC-9800 series support
+============================
+
+The PC-9800 series (PC-9801, PC-9821 and compatibles) is a Japanese
+x86 architecture whose system hardware differs from the IBM PC/AT in
+almost every detail: the interrupt controller, the interval timer,
+the RTC, the text console (a GDC), the keyboard controller, the
+serial port (a uPD8251) and the bus layout are all different.
+
+Support is a compile-time platform choice::
+
+    CONFIG_X86_PC9800=y
+
+which depends on ``X86_32`` and ``!SMP``.  A PC-9800 kernel does not
+boot on a PC/AT machine, and vice versa.  The platform code lives in
+``arch/x86/kernel/pc9800.c`` and is installed from
+``x86_early_init_platform_quirks()``, before the memory setup runs.
+
+CPU support
+===========
+
+``CONFIG_M386`` is the safe floor and the configuration validated on
+emulators; 486-class machines run the same kernel image.  On a real
+80386 the fallbacks for ``XADD`` and ``CMPXCHG`` in
+``arch/x86/include/asm/atomic.h`` are exercised; they must be tested
+on a 386 (or a 386 CPU model), not inferred from running a
+``CONFIG_M386`` kernel on a newer CPU.
+
+Memory sizing
+=============
+
+The PC-98 BIOS offers no ``int 12h`` or ``int 15h`` memory services,
+and a PC/AT boot loader cannot probe the machine.  The kernel sizes
+memory from the system common area instead, which is visible through
+the I/O window at 0x400-0x5ff:
+
+======  ============================================================
+0x501   bits 0-2: conventional memory in 128 KiB units, minus one
+0x401   EXPMMSZ: extended memory in 128 KiB units
+0x594   MMSZ16M: memory above the 16 MiB line in MiB (16-bit word)
+======  ============================================================
+
+EXPMMSZ saturates at 15 MiB (0x78): machines with more memory report
+the 15-16 MiB slice in MMSZ16M instead, and the region above 1 MiB is
+contiguous.  Below saturation the 15-16 MiB slice does not exist and
+memory above 16 MiB, if any, starts at exactly 16 MiB.  This mirrors
+``setup_memory_region()`` in the Linux/98 2.4.7 patch set and the SCA
+model in qemu-pc98.
+
+If the boot loader supplies an e820 table, that table is used
+instead, because it can describe holes this scheme cannot.
+
+Timers and TSC
+==============
+
+PIT channel 0 is owned by the kernel clockevent once the timers are
+up.  TSC calibration borrows it only during early boot
+(``pc9800_calibrate_tsc()``), and the PC/AT calibration paths that
+would touch the speaker gate or PIT channel 2 are never used on this
+platform.  Machines without a TSC use the traditional delay loop.
+
+Console
+=======
+
+``CONFIG_PC98_CONSOLE`` provides a VT console on the GDC text plane
+(80x25 with attributes and a hardware cursor).  Kanji support is
+enabled with ``CONFIG_CONSOLE_KANJI``: JIS byte pairs are stored as
+two adjacent character cells and rendered natively by the GDC, with
+no software font.  ``CONFIG_CONSOLE_KANJI_EUC`` selects the default
+EUC-JP translation for user-space input.
+
+``CONFIG_FB_EGC`` adds an fbdev for EGC/GRCG graphics; the Cirrus
+and Trident accelerated boards (PC-9821) have their own fbdev
+drivers.  ``earlyprintk=pc9800`` enables a polling early console on
+the GDC text plane.
+
+Serial
+======
+
+``CONFIG_SERIAL_PC98_8251`` drives the built-in uPD8251 at I/O 0x30
+(data) and 0x32 (status/command), using IRQ 4 and PIT channel 2 as
+the baud clock.  The console comes up as ``ttyPC0``; see
+Documentation/arch/x86/retro/serial-debug.rst for early console and
+KGDB use.
+
+Input
+=====
+
+``CONFIG_KEYBOARD_PC98`` drives the uPD8251 keyboard interface at
+0x41/0x43 on IRQ 1 and reports scancodes through the input layer; a
+10 Hz recovery poll keeps the pressed-key state consistent if an
+interrupt is lost.  ``CONFIG_MOUSE_PC98`` supports the native bus
+mouse.
+
+Storage
+=======
+
+* ``CONFIG_SCSI_PC9801_92`` - the built-in 92-pin SCSI interface
+* ``CONFIG_PATA_PC9800`` - the built-in IDE interface of PC-9821
+* ``CONFIG_BLK_DEV_PC98_IDE`` - a minimal polling PIO driver for
+  machines without libata, exposing the disks as /dev/hda and
+  /dev/hdb
+* ``CONFIG_I82365`` (PCMCIA) knows the PC-98 interrupt mask; PCI and
+  CardBus IRQ routing is handled in ``arch/x86/pci/irq.c``
+
+DMA
+===
+
+The PC-9800 DMA controller is supported by ``arch/x86/kernel/pc9800.c``.
+``pc9800_dma_caps`` describes the platform capability: the
+conservative default is 24 address bits with a 64 KiB boundary and no
+extended page registers.  Machines with extended page registers can
+raise ``address_bits`` and set ``extended_page``; until a specific
+model is confirmed, keep DMA buffers below 16 MiB.
+
+Sound
+=====
+
+``CONFIG_SND_PC98_WSS`` (Mate-X PCM, CS423x WSS),
+``CONFIG_SND_SB16_PC98`` and ``CONFIG_SND_OPNA_PC98`` (PC-9801-86,
+YM2608 PCM) provide ALSA drivers for the common sound options.
+
+Printer port
+============
+
+``CONFIG_PC9800_OLDLP`` supports the old-style printer port
+(no bidirectional mode): data at 0x40, status at 0x42, strobe
+control at 0x46, with ``tunelp(8)``-compatible ioctls.  Do not enable
+the generic parport-based ``CONFIG_PRINTER`` alongside it.
+
+Configuration profiles
+======================
+
+``make ARCH=i386 pc98_defconfig`` selects a 486-class configuration
+with the drivers above; ``pc98_386_defconfig`` is the same set built
+for the 80386 floor.  ``pc98_debug.config`` is a merge fragment that
+turns on KGDB, debug symbols and KDB; see
+Documentation/arch/x86/retro/bringup.rst.
+
+Emulation
+=========
+
+The platform is developed against qemu-pc98 (``-M pc9821``) and
+NP2kai.  Both model the system common area, the GDC, the 8251
+keyboard and serial ports, and the FDD/HDD interfaces.
+
+Limitations
+===========
+
+* There are no real-mode BIOS services (int 10h/12h/13h/15h); the
+  kernel must be entered by a 32-bit loader, see
+  Documentation/arch/x86/retro/boot-protocol.rst.
+* SMP is not supported.
+* The PC-9800 keyboard maps a US layout by default; a JIS keymap
+  must be loaded for the Japanese-specific keys.
