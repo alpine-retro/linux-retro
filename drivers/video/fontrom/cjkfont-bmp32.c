@@ -11,7 +11,7 @@
 #include <linux/cjk_font.h>
 #include <linux/module.h>
 
-extern const u8 cjkfont_bmp16_glyphs[];
+#include "cjkfont-bmp16.h"
 
 /* Spread the 8 bits of a row byte over 16 pixels by doubling each. */
 static u16 bmp32_expand_row(u8 v)
@@ -27,7 +27,7 @@ static u16 bmp32_expand_row(u8 v)
 
 static int bmp32_lookup(void *priv, u32 unicode, u32 *glyph_id)
 {
-	if (unicode > 0xffff)
+	if (!cjkfont_bmp16_covers(unicode))
 		return -ENOENT;
 	*glyph_id = unicode;
 	return 0;

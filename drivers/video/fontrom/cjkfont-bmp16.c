@@ -9,7 +9,10 @@
  *
  * Each codepoint is 32 bytes: the left 8-pixel half as 16 row bytes,
  * then the right half.  A narrow request takes the left half; a wide
- * request interleaves both halves into 2-byte rows.
+ * request interleaves both halves into 2-byte rows.  The first 256
+ * entries of the flat bitmap are CP437 font indices rather than
+ * Unicode glyphs, so lookup() refuses everything below U+0100; blank
+ * glyphs are refused as well, using a generated coverage bitmap.
  *
  * Font data: derived from the cjktty CJK console font, part of the
  * kernel source under GPL-2.0; not a vendor ROM dump.
@@ -19,14 +22,26 @@
 #include <linux/module.h>
 #include <linux/string.h>
 
+#include "cjkfont-bmp16.h"
+
 const u8 cjkfont_bmp16_glyphs[65536 * 32] = {
 #include "cjkfont-bmp16-data.h"
 };
 EXPORT_SYMBOL_GPL(cjkfont_bmp16_glyphs);
 
+#include "cjkfont-bmp16-coverage.h"
+
+bool cjkfont_bmp16_covers(u32 unicode)
+{
+	if (unicode < 0x100 || unicode > 0xffff)
+		return false;
+	return cjkfont_bmp16_coverage[unicode >> 3] & BIT(unicode & 7);
+}
+EXPORT_SYMBOL_GPL(cjkfont_bmp16_covers);
+
 static int bmp16_lookup(void *priv, u32 unicode, u32 *glyph_id)
 {
-	if (unicode > 0xffff)
+	if (!cjkfont_bmp16_covers(unicode))
 		return -ENOENT;
 	*glyph_id = unicode;
 	return 0;

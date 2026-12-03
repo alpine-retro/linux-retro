@@ -92,6 +92,15 @@ covering the Unicode Basic Multilingual Plane at 8x16 and 16x16.
 BMP16 bitmap 2x; it depends on ``cjkfont-bmp16``, and modprobe loads
 that first.  Both can be built in (=y) instead of loaded as modules.
 
+Lookups are gated by a generated coverage bitmap: the first 256
+entries of the flat BMP16 bitmap are CP437 font indices rather than
+Unicode glyphs, and several double-byte slots are blank, so both
+providers answer ``-ENOENT`` for the whole below-U+0100 range and for
+uncovered codepoints (U+3000 is treated as covered because a blank
+ideographic space is a real glyph).  The bitmap is regenerated with
+``scripts/cjk/gen_bmp16_coverage.py``; ``--check`` verifies that the
+generated header is current.
+
 Unlike the ROM providers, these modules carry their font data in the
 kernel source (GPL-2.0, derived from the cjktty console font).  They
 register below the platform ROM, so the machine's own glyphs still
