@@ -6,67 +6,84 @@
 #include <linux/types.h>
 
 /*
- * Sparse CJK glyph container, format v1.
+ * CJKF v1 sparse CJK glyph container.
  *
  * A sparse font blob is a single contiguous byte array (for example a
- * C array included from font data) holding only the glyphs a font
- * actually provides.  The decoder never touches the filesystem or
- * hardware; it validates a blob and registers it as an ordinary glyph
- * provider, so the core treats it like a ROM provider.
+ * C array included from generated font data) holding only the glyphs
+ * a font actually provides.  The authoritative format description
+ * lives in the cjktty_fontgen tooling's SPARSE_FORMAT.md; this header
+ * is the kernel's reader for it.  The decoder never touches the
+ * filesystem or hardware; it validates a blob and registers it as an
+ * ordinary glyph provider, so the core treats it like a ROM provider.
  *
  * Layout, all integers little-endian:
  *
- *   struct cjk_sparse_header       40 bytes
- *   __le16 page_dir[4352]          256-codepoint page slots
- *   bitmap slots                   64 bytes each: 32-byte coverage
- *                                  bitmap then 32-byte wide bitmap
- *   packed glyph data              32 x height x width/8 bytes each
+ *   struct cjk_sparse_header       64 bytes
+ *   license text                   UTF-8, referenced by the header
+ *   sparse page directory          one 76-byte entry per present page
+ *   glyph data blob                concatenated 1bpp cell bitmaps
  *
- * The page directory covers the whole Unicode range (0x000000 to
- * 0x10FFFF, 4352 pages of 256 codepoints).  An entry of 0xFFFF means
- * the page has no glyphs; otherwise it names a bitmap slot.  Bit n of
- * a coverage bitmap marks codepoint page_base + n as present; the
- * wide bitmap is a subset of it and marks codepoints the font draws
- * as wide characters.
+ * Only Unicode pages that contain glyphs are stored.  Each directory
+ * entry covers 256 consecutive codepoints (cp >> 8), names the page's
+ * first glyph inside the data blob and carries a coverage bitmap plus
+ * a wide-character bitmap that is a subset of the coverage bitmap.
+ * Version 1 only uses the SPARSE_MIXED page type, where both bitmaps
+ * are present and entries have a fixed size.
  *
- * Glyphs are packed in ascending codepoint order with a fixed stride
- * of height * width/8 bytes: all rows of the leftmost 8-pixel column
- * first, then all rows of the next column (column planes, as in the
- * BMP16 provider).  A glyph request for width/2 takes the left half of
- * the cell and a request for the full width takes all of it.
+ * Glyph cell data follows the cjktty/bitblit convention: for a narrow
+ * cell, all rows of the leftmost 8-pixel column first, then all rows
+ * of the next column, and so on up to cell_w/8 column planes; a wide
+ * glyph stores its left cell completely, then its right cell.  A
+ * request for the narrow width takes the left cell, a request for
+ * twice the narrow width takes both cells row by row.
  *
- * Generators (scripts/cjk) produce the blob; the decoder only
- * validates and serves it, and is deliberately free of compression,
- * scaling and machine-ROM knowledge.
+ * Glyphs inside a page are packed in ascending codepoint order with
+ * lengths narrow_bytes (narrow) and wide_bytes = 2 * narrow_bytes
+ * (wide), so a glyph's position is its page data offset plus
+ * narrow_bytes times the number of covered codepoints and wide glyphs
+ * below it.
  */
 
-#define CJK_SPARSE_MAGIC		0x46534a43	/* "CJSF" */
+#define CJK_SPARSE_MAGIC		0x464b4a43	/* "CJKF" */
 #define CJK_SPARSE_VERSION		1
-#define CJK_SPARSE_HEADER_SIZE		40
-#define CJK_SPARSE_PAGES		0x1100	/* 0x110000 / 256 */
+#define CJK_SPARSE_HEADER_SIZE		64
 #define CJK_SPARSE_PAGE_BYTES		32	/* 256 coverage bits */
-#define CJK_SPARSE_SLOT_BYTES		(2 * CJK_SPARSE_PAGE_BYTES)
-#define CJK_SPARSE_NO_SLOT		0xffff
+#define CJK_SPARSE_PAGE_ENTRY_SIZE	76
+#define CJK_SPARSE_PAGE_TYPE_SPARSE_MIXED 6
+#define CJK_SPARSE_FLAG_WIDE		0x0001
 
 struct cjk_sparse_header {
-	__le32 magic;
+	__le32 magic;			/* "CJKF" */
 	__le16 version;
-	__le16 header_size;
-	__le16 width;		/* full cell width in pixels, multiple of 8 */
-	__le16 height;		/* cell height in pixels */
-	__le16 flags;		/* must be 0 in v1 */
-	__le16 reserved;
-	__le32 page_dir_off;
-	__le32 bitmap_off;
-	__le32 glyph_off;
-	__le32 glyph_count;
-	__le32 total_size;
-	__le32 reserved2;
+	u8 cell_w;			/* narrow cell width in pixels */
+	u8 cell_h;			/* cell height in pixels */
+	__le16 narrow_bytes;		/* cell_w/8 * cell_h */
+	__le16 wide_bytes;		/* 2 * narrow_bytes */
+	__le16 flags;			/* CJK_SPARSE_FLAG_* */
+	__le16 page_count;
+	__le32 dir_offset;
+	__le32 glyph_offset;		/* file offset of the glyph blob */
+	__le32 glyph_length;
+	__le32 license_offset;
+	__le32 license_length;
+	__le16 baseline;		/* pixels from cell top */
+	__le16 em_size;
+	__le32 unicode_version;		/* e.g. 0x0f00 for 15.0 */
+	u8 reserved[20];
+};
+
+struct cjk_sparse_page {
+	__le32 page_id;			/* cp >> 8 */
+	u8 page_type;			/* CJK_SPARSE_PAGE_TYPE_* */
+	u8 reserved[3];
+	__le32 data_offset;		/* file offset of the first glyph */
+	u8 coverage[CJK_SPARSE_PAGE_BYTES];
+	u8 width[CJK_SPARSE_PAGE_BYTES];
 };
 
 struct cjk_sparse_info {
-	u16 width;
-	u16 height;
+	u16 cell_w;
+	u16 cell_h;
 	u32 glyph_count;
 };
 

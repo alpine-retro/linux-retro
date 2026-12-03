@@ -109,21 +109,24 @@ win, and the data only occupies memory while the module is loaded.
 Sparse font container
 ---------------------
 
-``CONFIG_CJK_FONT_SPARSE`` builds ``cjkfont-sparse``, a decoder for a
-compact container that holds only the glyphs a font actually provides
-(the full BMP16 bitmap has entries for every codepoint and spends most
-of its 2 MiB on blank cells).  The layout is described in
-``include/linux/cjk_sparse.h``: a 40-byte header, a page directory
-over the whole Unicode range, per-page coverage and wide-character
-bitmaps, and packed 1bpp glyph data in ascending codepoint order.  A
-narrow request (half the cell width) takes the left half of the cell.
+``CONFIG_CJK_FONT_SPARSE`` builds ``cjkfont-sparse``, a decoder for
+the CJKF v1 container, which holds only the glyphs a font actually
+provides (the full BMP16 bitmap has entries for every codepoint and
+spends most of its 2 MiB on blank cells).  The layout is described in
+``include/linux/cjk_sparse.h``: a 64-byte header, license text, a
+directory of 76-byte entries for the Unicode pages that have glyphs
+(covering bitmap plus a wide-character bitmap), and packed 1bpp glyph
+data in ascending codepoint order.  A narrow request takes the left
+cell of a wide glyph; a wide request for a narrow glyph falls through
+to the next provider.
 
 The decoder never reads files or hardware and carries no font data.
 Font modules wrap their blob in the container and hand it over with
-``cjk_sparse_register()``; the decoder validates the header, bitmaps
-and glyph area against the blob size, then registers it as an ordinary
-provider with the given priority and flags.  Generators under
-``scripts/cjk/`` produce the blobs.
+``cjk_sparse_register()``; the decoder validates the header, entry
+order, bitmaps and glyph area against the blob size, then registers it
+as an ordinary provider with the given priority and flags.  The
+``cjktty_fontgen.py`` conversion tooling emits this format with
+``--sparse``.
 
 Selecting the font
 ------------------

@@ -60,16 +60,16 @@ config CJK_JIS0208_MAP
 	  generic provider core does not require it.
 
 config CJK_FONT_SPARSE
-	tristate "Sparse CJK font container decoder"
+	tristate "CJKF sparse CJK font container decoder"
 	depends on CJK_FONT_PROVIDER
 	help
-	  Decoder for the sparse CJK glyph container format: one
+	  Decoder for the CJKF v1 sparse glyph container format: one
 	  contiguous byte array holding only the glyphs a font
-	  provides, with a Unicode page directory, coverage and width
-	  bitmaps, and 1bpp glyph data.  Font modules wrap their data
-	  in the container and register it with cjk_sparse_register();
-	  the decoder validates the container and serves narrow and
-	  wide glyph requests.
+	  provides, with a sparse Unicode page directory, coverage and
+	  width bitmaps, and 1bpp glyph data.  Font modules wrap their
+	  data in the container and register it with
+	  cjk_sparse_register(); the decoder validates the container
+	  and serves narrow and wide glyph requests.
 
 	  The decoder itself carries no font data and never reads
 	  files or hardware.
