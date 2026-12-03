@@ -58,6 +58,22 @@ only glyphs of up to 32 bytes (8x16 and 16x16) and absorbs the cost of
 ROM accesses for scrolling and screen redraws.  The cache is flushed
 and its generation is bumped whenever a provider registers or
 unregisters, so an in-flight lookup cannot reinsert a stale glyph.
+
+The cache is Unicode-first: a hit answers the request without walking
+the provider chain.  Its three design knobs are exposed for
+experiments in ``/sys/kernel/debug/cjk_font_knobs`` (``first=``,
+``hash=``, ``ways=``; every write also flushes the cache).  The shipped
+defaults (``first=1 hash=0 ways=1``) measured best on the QEMU PC-98
+target: the plain hash keeps runs of nearby codepoints collision-free
+where the optional multiplicative hash behaves like a random hash
+(40% vs 19% hit rate for a 320-glyph console workload with 256
+entries), and two-way sets halve the set count, which costs more than
+it gains at this capacity.  ``/sys/kernel/debug/cjk_font_query``
+resolves a single request (write ``<uc> <width> <height> [count]``,
+or ``flush``) and reports the serving provider, the glyph size, an
+FNV-1a checksum and the time spent inside the lookup, so userspace can
+measure the walk and the cache without guessing.
+
 Hit and miss counters are visible in ``debugfs`` as ``cjk_font``.
 
 A provider appearing or disappearing triggers a repaint of the
@@ -184,8 +200,12 @@ Containers may store the glyph area as fixed-size LZ4 blocks
 raw blob that way, using LZ4 HC, keeping incompressible blocks raw and
 self-checking its output.  The decoder then keeps one decompressed
 block per font in memory and splices glyphs that cross a block
-boundary, so reads stay cheap.  This is what makes a large font fit a
-6 MiB machine: the UnDotum container shrinks from 578 KiB to 305 KiB.
+boundary, so reads stay cheap.  The shipped containers use 8 KiB
+blocks: they compress 4-18% better than 2 KiB blocks on the reference
+fonts and cross block boundaries four times less often, and the 8 KiB
+block cache costs only 6 KiB more RAM.  This is what makes a large
+font fit a 6 MiB machine: the UnDotum container shrinks from 578 KiB
+to 305 KiB.
 
 ``CONFIG_CJK_FONT_UNDOTUM`` builds ``cjkfont-undotum``, the reference
 font module: UnDotum (GPL v2) rendered at 8x16 and 16x16, packed with
@@ -211,3 +231,47 @@ font (for example ``FONT_8x16``); wide characters are rendered
 through the provider chain, so no multi-megabyte CJK font needs to
 be built into the kernel.  Load ``cjkfont-bmp16`` on machines
 without a usable font ROM.
+
+Scrolling wide consoles
+=======================
+
+A console that holds wide characters scrolls either by redrawing the
+moved rows glyph by glyph or by copying the rendered window with the
+framebuffer's copyarea.  The redraw path re-resolves every wide glyph
+in the window through the provider chain, because marker cells are
+resolved by position through the already scrolled Unicode mirror; the
+copyarea path moves pixels only, and the text buffer and the mirror
+have already been scrolled by the VT core.  Wide halves stay paired
+because the whole rectangle moves at once.
+
+Both paths leave identical VT state and are selected by
+``cjk_scroll_copyarea``, a parameter of the ``fb`` object that
+contains fbcon
+(``/sys/module/fb/parameters/cjk_scroll_copyarea``).  The copyarea
+path is the default; it is skipped for drivers that provide no
+``fb_copyarea``.  The redraw resolves about 425 glyphs per scroll,
+and every lookup that misses the cache, or that asks for a cell
+shape larger than the cache limit, walks the provider chain again;
+the copyarea moves the frame and resolves nothing.  Wall-clock
+figures under emulation are indicative only: repeated QEMU PC-98
+EGC boots measured the copyarea faster on one boot and slower on
+the next, because the emulated PIT rate drifts with host load.
+
+Testing
+=======
+
+``tools/testing/selftests/retro/cjk`` exercises the provider registry,
+the debugfs hooks and the VT behaviour userspace can observe:
+``provider`` checks priority ordering and flags, ``module_lifecycle``
+unloads and reloads ``cjkfont-bmp16``, ``unicode_mirror`` checks that a
+wide character stores its scalar in both halves of the mirror,
+``width_policy`` checks the 0xff/0xfe marker pair in the classic screen
+buffer, and ``font_fallback`` checks the provider walk, the cache
+counters and the ``-ENOENT`` semantics through the query hook.
+
+``tools/testing/selftests/retro/benchmark`` measures glyph lookup
+costs, the cache hit rate for the knob matrix, console scroll
+throughput, frame buffer copy throughput and sparse-font
+decompression.  Every CSV row carries the commit, config, CPU and
+provider metadata next to its value; ``glyph_cache`` restores the
+shipped knob defaults when it finishes.

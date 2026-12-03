@@ -1733,14 +1733,18 @@ static bool fbcon_has_cjk(struct vc_data *vc)
  * first (the mirror is already scrolled by the VT core), then the
  * rendered window is copied and the vacated rows are cleared.
  *
- * The copyarea path is the default because it is also the cheaper one:
- * the redraw path re-resolves every wide glyph in the window on every
- * scroll (about 425 provider lookups for an 80x25 CJK page), while the
- * copyarea only moves pixels.  Measured on QEMU PC-98 EGC with a full
- * page of filler text: 6.4ms per scroll against 11.6ms for the redraw.
- * Drivers without fb_copyarea keep the redraw path, and both paths are
- * exercised by the retro benchmark suite to keep the comparison
- * measurable.
+ * The copyarea path is the default because it does no glyph work at
+ * all: the redraw re-resolves every wide glyph of the window on each
+ * scroll (about 425 provider lookups for an 80x25 CJK page), and all
+ * of that is paid again whenever the glyph cache misses or the cell
+ * shape exceeds the cache's 32-byte limit, as the 16x24 cells of a
+ * 480-line console do.  The copyarea only moves pixels.  Both paths
+ * leave identical VT state.  Timings under emulation are indicative
+ * only: repeated QEMU PC-98 EGC boots measured the copyarea faster
+ * on one boot and slower on the next, because the emulated PIT rate
+ * drifts with host load.  Drivers without fb_copyarea keep the
+ * redraw path, and both paths are exercised by the retro benchmark
+ * suite to keep the comparison measurable.
  */
 static bool cjk_scroll_copyarea = true;
 module_param(cjk_scroll_copyarea, bool, 0644);
