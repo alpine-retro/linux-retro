@@ -57,6 +57,9 @@
 			- Introduce driver model for EISA cards.
 		v1.20  04Feb2008 Ondrej Zary <linux@rainbow-software.org>
 			- convert to isa_driver and pnp_driver and some cleanups
+
+	PC-9800:
+		Shu Iwanaga: 3c569B (PC-9801 C-bus) support.
 */
 
 #define DRV_NAME	"3c509"
@@ -176,7 +179,7 @@ static int debug = -1;
 static int irq[] = {-1, -1, -1, -1, -1, -1, -1, -1};
 /* Maximum events (Rx packets, etc.) to handle at each interrupt. */
 static int max_interrupt_work = 10;
-#ifdef CONFIG_PNP
+#if defined(CONFIG_PNP) && !defined(CONFIG_X86_PC9800)
 static int nopnp;
 #endif
 
@@ -241,7 +244,7 @@ static int el3_isa_id_sequence(__be16 *phys_addr)
 	   3Com got the byte order backwards. */
 	for (i = 0; i < 3; i++)
 		phys_addr[i] = htons(id_read_eeprom(i));
-#ifdef CONFIG_PNP
+#if defined(CONFIG_PNP) && !defined(CONFIG_X86_PC9800)
 	if (!nopnp) {
 		/* The ISA PnP 3c509 cards respond to the ID sequence too.
 		   This check is needed in order not to register them twice. */
@@ -291,11 +294,25 @@ static int el3_isa_match(struct device *pdev, unsigned int ndev)
 
 	iobase = id_read_eeprom(8);
 	if_port = iobase >> 14;
+#ifdef CONFIG_X86_PC9800
+	ioaddr = 0x40d0 + ((iobase & 0x1f) << 8);
+#else
 	ioaddr = 0x200 + ((iobase & 0x1f) << 4);
-	if (irq[el3_cards] > 1 && irq[el3_cards] < 16)
+#endif
+	if (irq[el3_cards] > 1 && irq[el3_cards] < 16) {
 		isa_irq = irq[el3_cards];
-	else
+	} else {
 		isa_irq = id_read_eeprom(9) >> 12;
+#ifdef CONFIG_X86_PC9800
+		/* The EEPROM holds ISA IRQ numbers; PC-9800 IRQ 6 and 13
+		 * are wired to those lines.
+		 */
+		if (isa_irq == 7)
+			isa_irq = 6;
+		else if (isa_irq == 15)
+			isa_irq = 13;
+#endif
+	}
 
 	dev = alloc_etherdev(sizeof(struct el3_private));
 	if (!dev)
@@ -312,7 +329,11 @@ static int el3_isa_match(struct device *pdev, unsigned int ndev)
 	outb(0xd0 + ++current_tag, id_port);
 
 	/* Activate the adaptor at the EEPROM location. */
+#ifdef CONFIG_X86_PC9800
+	outb((ioaddr >> 8) | 0xe0, id_port);
+#else
 	outb((ioaddr >> 4) | 0xe0, id_port);
+#endif
 
 	EL3WINDOW(0);
 	if (inw(ioaddr) != 0x6d50) {
@@ -362,7 +383,11 @@ static int el3_isa_resume(struct device *dev, unsigned int n)
 	/* Set the adaptor tag so that the next card can be found. */
 	outb(0xd0 + ++current_tag, id_port);
 	/* Enable the card */
+#ifdef CONFIG_X86_PC9800
+	outb((ioaddr >> 8) | 0xe0, id_port);
+#else
 	outb((ioaddr >> 4) | 0xe0, id_port);
+#endif
 	EL3WINDOW(0);
 	if (inw(ioaddr) != 0x6d50)
 		return 1;
@@ -385,7 +410,7 @@ static struct isa_driver el3_isa_driver = {
 };
 static int isa_registered;
 
-#ifdef CONFIG_PNP
+#if defined(CONFIG_PNP) && !defined(CONFIG_X86_PC9800)
 static const struct pnp_device_id el3_pnp_ids[] = {
 	{ .id = "TCM5090" }, /* 3Com Etherlink III (TP) */
 	{ .id = "TCM5091" }, /* 3Com Etherlink III */
@@ -1224,12 +1249,20 @@ el3_up(struct net_device *dev)
 {
 	int i, sw_info, net_diag;
 	int ioaddr = dev->base_addr;
+	int hw_irq = dev->irq;
 
 	/* Activating the board required and does no harm otherwise */
 	outw(0x0001, ioaddr + 4);
 
 	/* Set the IRQ line. */
-	outw((dev->irq << 12) | 0x0f00, ioaddr + WN0_IRQ);
+#ifdef CONFIG_X86_PC9800
+	/* PC-9800 IRQ 6 and 13 are wired to the card's 7 and 15. */
+	if (hw_irq == 6)
+		hw_irq = 7;
+	else if (hw_irq == 13)
+		hw_irq = 15;
+#endif
+	outw((hw_irq << 12) | 0x0f00, ioaddr + WN0_IRQ);
 
 	/* Set the station address in window 2 each time opened. */
 	EL3WINDOW(2);
@@ -1368,7 +1401,7 @@ module_param(max_interrupt_work, int, 0);
 MODULE_PARM_DESC(debug, "debug level (0-6)");
 MODULE_PARM_DESC(irq, "IRQ number(s) (assigned)");
 MODULE_PARM_DESC(max_interrupt_work, "maximum events handled per interrupt");
-#ifdef CONFIG_PNP
+#if defined(CONFIG_PNP) && !defined(CONFIG_X86_PC9800)
 module_param(nopnp, int, 0);
 MODULE_PARM_DESC(nopnp, "disable ISA PnP support (0-1)");
 #endif	/* CONFIG_PNP */
@@ -1382,13 +1415,19 @@ static int __init el3_init_module(void)
 	if (debug >= 0)
 		el3_debug = debug;
 
-#ifdef CONFIG_PNP
+#if defined(CONFIG_PNP) && !defined(CONFIG_X86_PC9800)
 	if (!nopnp) {
 		ret = pnp_register_driver(&el3_pnp_driver);
 		if (!ret)
 			pnp_registered = 1;
 	}
 #endif
+#ifdef CONFIG_X86_PC9800
+	/* PC-9800 has a dedicated contention-select port. */
+	id_port = 0x71d0;
+	if (!request_region(id_port, 1, "3c509-control"))
+		id_port = 0;
+#else
 	/* Select an open I/O location at 0x1*0 to do ISA contention select. */
 	/* Start with 0x110 to avoid some sound cards.*/
 	for (id_port = 0x110 ; id_port < 0x200; id_port += 0x10) {
@@ -1401,8 +1440,10 @@ static int __init el3_init_module(void)
 		else
 			release_region(id_port, 1);
 	}
-	if (id_port >= 0x200) {
+	if (id_port >= 0x200)
 		id_port = 0;
+#endif /* CONFIG_X86_PC9800 */
+	if (!id_port) {
 		pr_err("No I/O port available for 3c509 activation.\n");
 	} else {
 		ret = isa_register_driver(&el3_isa_driver, EL3_MAX_CARDS);
@@ -1415,7 +1456,7 @@ static int __init el3_init_module(void)
 		eisa_registered = 1;
 #endif
 
-#ifdef CONFIG_PNP
+#if defined(CONFIG_PNP) && !defined(CONFIG_X86_PC9800)
 	if (pnp_registered)
 		ret = 0;
 #endif
@@ -1430,7 +1471,7 @@ static int __init el3_init_module(void)
 
 static void __exit el3_cleanup_module(void)
 {
-#ifdef CONFIG_PNP
+#if defined(CONFIG_PNP) && !defined(CONFIG_X86_PC9800)
 	if (pnp_registered)
 		pnp_unregister_driver(&el3_pnp_driver);
 #endif
