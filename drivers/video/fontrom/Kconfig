@@ -93,6 +93,34 @@ config CJK_FONT_UNDOTUM
 	  bitmaps, so loading it overrides their glyphs; a platform
 	  font ROM still takes precedence.
 
+config CJK_FONT_KO_ESSENTIAL
+	tristate "Korean essential profile font (CJKF sparse)"
+	depends on CJK_FONT_SPARSE
+	help
+	  UnDotum (GPL v2) restricted to ASCII and the non-hanja
+	  KS X 1001 repertoire: Hangul syllables, symbols and kana.
+	  63 Unicode pages, 3694 glyphs, about 58 KiB after LZ4
+	  packing.  A minimal Hangul console font.
+
+config CJK_FONT_KO_MODERN
+	tristate "Korean modern profile font (CJKF sparse)"
+	depends on CJK_FONT_SPARSE
+	help
+	  UnDotum (GPL v2) restricted to ASCII and all modern Hangul
+	  syllables (U+AC00..U+D7A3).  45 Unicode pages, 11266 glyphs,
+	  about 136 KiB after LZ4 packing, without hanja.
+
+config CJK_FONT_TOWNS_ROMDELTA
+	tristate "FM-TOWNS KROM delta font (CJKF sparse)"
+	depends on CJK_FONT_SPARSE
+	help
+	  UnDotum (GPL v2) reduced to the glyphs the FM-TOWNS KROM
+	  does not serve: Hangul, Korean hanja and symbols outside
+	  ASCII, halfwidth katakana and JIS X 0208.  152 Unicode
+	  pages, 14913 glyphs, about 187 KiB after LZ4 packing.
+	  Loaded next to the KROM provider it extends the console to
+	  Korean without duplicating the ROM's Japanese glyphs.
+
 config CJK_FONT_SPARSE_TEST
 	bool "KUnit tests for the sparse CJK font decoder"
 	depends on CJK_FONT_SPARSE && KUNIT

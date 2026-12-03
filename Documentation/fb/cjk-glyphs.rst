@@ -143,6 +143,15 @@ the sparse generator and then LZ4-packed, 155 Unicode pages and about
 19.5k glyphs in 305 KiB.  It registers at priority 60, above the
 generic BMP bitmaps and below a platform font ROM.
 
+Three reduced profiles of the same font are shipped as separate
+modules for machines that cannot afford the full container:
+``CONFIG_CJK_FONT_KO_ESSENTIAL`` (ASCII plus the non-hanja KS X 1001
+repertoire, 58 KiB), ``CONFIG_CJK_FONT_KO_MODERN`` (ASCII plus all
+Hangul syllables, 136 KiB) and ``CONFIG_CJK_FONT_TOWNS_ROMDELTA``
+(only the glyphs the FM-TOWNS KROM does not serve, 187 KiB; load it
+next to the KROM provider to add Korean without duplicating the
+ROM's Japanese glyphs).  All register at priority 60; load one.
+
 Selecting the font
 ------------------
 
