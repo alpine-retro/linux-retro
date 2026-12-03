@@ -23,7 +23,7 @@ Instead of embedding a multi-megabyte CJK font into the kernel image,
 fbcon can ask the machine's own font ROM for glyphs at runtime.  A
 provider implements ``struct cjk_font_ops`` (see
 ``include/linux/cjk_font.h``) and registers itself with
-``cjk_font_register()`` from an ``arch_initcall`` so that it is
+``cjk_font_register()`` from an initcall (or a module init) so that it is
 available before fbcon needs the first glyph.
 
 The renderer asks the provider chain for the full bitmap at the size
@@ -32,8 +32,8 @@ height`` for a wide one.  A provider that cannot produce the requested
 size returns ``-ENOSYS``; a provider that does not cover the codepoint
 returns ``-ENOENT``.  Both cases move on to the next provider, so a
 platform ROM can shadow a language font, which shadows a generic
-Unicode font.  When no provider and no RAM font has the glyph, fbcon
-draws a blank cell as the replacement glyph.
+Unicode font.  When no provider has the glyph, fbcon draws a blank
+cell as the replacement glyph.
 
 The VT always stores the real Unicode scalar; providers decide what
 their font covers and the renderer decides how a missing glyph looks.
@@ -61,7 +61,7 @@ mapping and verified entry by entry in ``scripts/cjk/``).  The table is
 selected by the Japanese providers that need it; the provider core
 itself does not depend on it.
 
-Providers do not ship ROM contents.  The font data stays on the
+ROM providers do not ship ROM contents.  The font data stays on the
 machine and is licensed with the machine, not with the kernel.
 
 FM-TOWNS KROM
@@ -74,11 +74,27 @@ or does not read back valid glyph data, a fallback reads glyph rows
 through the ``0xff96``/``0xff97`` ports; the provider flags reflect
 which access path is in use.
 
+BMP16 and BMP32 font modules
+----------------------------
+
+``CONFIG_CJK_FONT_BMP16`` builds ``cjkfont-bmp16``, a 2 MiB bitmap
+covering the Unicode Basic Multilingual Plane at 8x16 and 16x16.
+``CONFIG_CJK_FONT_BMP32`` builds ``cjkfont-bmp32``, which serves the
+16x32 and 32x32 shapes of a double-height console by scaling the
+BMP16 bitmap 2x; it depends on ``cjkfont-bmp16``, and modprobe loads
+that first.  Both can be built in (=y) instead of loaded as modules.
+
+Unlike the ROM providers, these modules carry their font data in the
+kernel source (GPL-2.0, derived from the cjktty console font).  They
+register below the platform ROM, so the machine's own glyphs still
+win, and the data only occupies memory while the module is loaded.
+
 Selecting the font
 ------------------
 
 ``CONFIG_CJK_FONT_PROVIDER`` enables the provider core and selects
-``CONFIG_VT_UNICODE``.  The traditional built-in font
-(``CONFIG_FONT_CJK_16x16``, about 2 MiB) remains available as a
-fallback and is no longer enabled by default when providers are
-enabled.
+``CONFIG_VT_UNICODE``.  The console font itself stays a normal RAM
+font (for example ``FONT_8x16``); wide characters are rendered
+through the provider chain, so no multi-megabyte CJK font needs to
+be built into the kernel.  Load ``cjkfont-bmp16`` on machines
+without a usable font ROM.

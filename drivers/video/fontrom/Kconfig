@@ -15,6 +15,29 @@ config CJK_FONT_PROVIDER
 	  The providers do not distribute ROM contents; glyphs are read
 	  from the machine's own font ROM.
 
+config CJK_FONT_BMP16
+	tristate "BMP16 CJK console font (8x16/16x16)"
+	depends on CJK_FONT_PROVIDER
+	help
+	  A 2 MiB bitmap covering the Unicode Basic Multilingual Plane
+	  at the console's 16-pixel sizes (8x16 narrow, 16x16 wide).
+	  Loadable as cjkfont-bmp16, or built in.  When loaded it is
+	  consulted after the machine's font ROM, so a platform ROM
+	  glyph wins over this generic bitmap.
+
+	  The bitmap is part of the kernel source (GPL-2.0), not a
+	  vendor font ROM.
+
+config CJK_FONT_BMP32
+	tristate "BMP32 CJK console font (16x32/32x32)"
+	depends on CJK_FONT_PROVIDER
+	depends on CJK_FONT_BMP16
+	help
+	  CJK glyphs for consoles using a double-height 16x32 font,
+	  scaled 2x from the BMP16 bitmap; no separate 32-pixel data
+	  is maintained.  Loadable as cjkfont-bmp32, which needs
+	  cjkfont-bmp16.
+
 config CJK_FONT_CACHE_GLYPHS
 	int "CJK glyph cache entries"
 	depends on CJK_FONT_PROVIDER
