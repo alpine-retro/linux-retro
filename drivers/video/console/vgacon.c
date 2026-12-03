@@ -896,9 +896,6 @@ static void ank_user_font_init(void)
 	// GCC < 8.0
 	//	src_addr = ankbase + (code<<4);
 	//	dest_addr = ((unsigned long) ank_user_font8x16) + (code<<4);
-	if (code < 3) { // ank transfer wait
-	    pr_info("ank xfer:code=%ld src=0x%lx dst=0x%lx: ",code, src_addr, dest_addr);
-	}
 	raw_spin_lock_irqsave(&vga_lock, flags);
 	__asm__("cld\n\t"
 		"movsl\n\t"

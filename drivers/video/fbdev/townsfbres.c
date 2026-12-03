@@ -129,12 +129,12 @@ static void townsfbres_init(void)
 void townsfbres_regist(const char *name)
 {
 	if(!initilized) townsfbres_init();
-	printk("Using TOWNS frame buffer resouce by %s is started.\n",name);
+	printk("Using TOWNS frame buffer resource by %s is started.\n",name);
 }
 
 void townsfbres_unregist(const char *name)
 {
-	printk("Using TOWNS frame buffer resouce by %s is ended.\n",name);
+	printk("Using TOWNS frame buffer resource by %s is ended.\n",name);
 }
 
 #ifdef MODULE
