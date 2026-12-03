@@ -59,6 +59,29 @@ config CJK_JIS0208_MAP
 	  providers.  Selected by the providers that need it; the
 	  generic provider core does not require it.
 
+config CJK_FONT_SPARSE
+	tristate "Sparse CJK font container decoder"
+	depends on CJK_FONT_PROVIDER
+	help
+	  Decoder for the sparse CJK glyph container format: one
+	  contiguous byte array holding only the glyphs a font
+	  provides, with a Unicode page directory, coverage and width
+	  bitmaps, and 1bpp glyph data.  Font modules wrap their data
+	  in the container and register it with cjk_sparse_register();
+	  the decoder validates the container and serves narrow and
+	  wide glyph requests.
+
+	  The decoder itself carries no font data and never reads
+	  files or hardware.
+
+config CJK_FONT_SPARSE_TEST
+	bool "KUnit tests for the sparse CJK font decoder"
+	depends on CJK_FONT_SPARSE && KUNIT
+	help
+	  KUnit test suite for the sparse font decoder: container
+	  validation, coverage lookup, narrow and wide glyph reads
+	  and registration through the provider core.
+
 config CJK_FONT_TEST
 	bool "KUnit tests for the CJK glyph provider core"
 	depends on CJK_FONT_PROVIDER && KUNIT
