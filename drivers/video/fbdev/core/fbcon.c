@@ -721,7 +721,6 @@ static void fbcon_release(struct fb_info *info)
 		kfree(ops->cursor_data);
 		kfree(ops->cursor_src);
 		kvfree(ops->fontbuffer);
-		kvfree(ops->fontbuffer_utf);
 		kfree(info->fbcon_par);
 		info->fbcon_par = NULL;
 	}
@@ -1145,8 +1144,11 @@ static void fbcon_init(struct vc_data *vc, bool init)
 	if (init) {
 		vc->vc_cols = new_cols;
 		vc->vc_rows = new_rows;
-	} else
+	} else {
+		if (IS_ENABLED(CONFIG_VT_UNICODE))
+			vc_uniscr_ensure(vc);
 		vc_resize(vc, new_cols, new_rows);
+	}
 
 	if (logo)
 		fbcon_prepare_logo(vc, info, cols, rows, new_cols, new_rows);
@@ -1620,8 +1622,6 @@ static void fbcon_redraw_blit(struct vc_data *vc, struct fb_info *info,
 			}
 
 			scr_writew(c, d);
-			scr_writew(scr_readw(s + (vc->vc_screenbuf_size >> 1)),
-				d + (vc->vc_screenbuf_size >> 1));
 			console_conditional_schedule();
 			s++;
 			d++;
@@ -1666,24 +1666,19 @@ static void fbcon_redraw(struct vc_data *vc, int line, int count, int offset)
 					start = s;
 				}
 			}
-			if (((scr_readw(s) & charmask) == 0xff || (scr_readw(s) & charmask) == 0xfe)
-				&& scr_readw(s + (vc->vc_screenbuf_size >> 1))) {
-			} else {
-				if (c == scr_readw(d)) {
-					if (s > start) {
-						fbcon_putcs(vc, start, s - start,
-							     line, x);
-						x += s - start + 1;
-						start = s + 1;
-					} else {
-						x++;
-						start++;
-					}
+			if ((c & charmask) != 0xff && (c & charmask) != 0xfe &&
+			    c == scr_readw(d)) {
+				if (s > start) {
+					fbcon_putcs(vc, start, s - start,
+						     line, x);
+					x += s - start + 1;
+					start = s + 1;
+				} else {
+					x++;
+					start++;
 				}
 			}
 			scr_writew(c, d);
-			scr_writew(scr_readw(s + (vc->vc_screenbuf_size >> 1)),
-				d + (vc->vc_screenbuf_size >> 1));
 			console_conditional_schedule();
 			s++;
 			d++;
@@ -1767,6 +1762,22 @@ static void fbcon_bmove(struct vc_data *vc, int sy, int sx, int dy, int dx,
 			p->vrows - p->yscroll);
 }
 
+static bool fbcon_has_cjk(struct vc_data *vc)
+{
+	unsigned short charmask = vc->vc_hi_font_mask ? 0x1ff : 0xff;
+	unsigned short *s = (unsigned short *)vc->vc_origin;
+	unsigned int count = vc->vc_screenbuf_size / 2;
+
+	while (count--) {
+		unsigned short c = scr_readw(s++);
+
+		if ((c & charmask) == 0xff || (c & charmask) == 0xfe)
+			return true;
+	}
+
+	return false;
+}
+
 static bool fbcon_scroll(struct vc_data *vc, unsigned int t, unsigned int b,
 		enum con_scroll dir, unsigned int count)
 {
@@ -1789,6 +1800,8 @@ static bool fbcon_scroll(struct vc_data *vc, unsigned int t, unsigned int b,
 	case SM_UP:
 		if (count > vc->vc_rows)	/* Maximum realistic size */
 			count = vc->vc_rows;
+		if (vc->vc_uni_lines && fbcon_has_cjk(vc))
+			goto redraw_up;
 		switch (fb_scrollmode(p)) {
 		case SCROLL_MOVE:
 			fbcon_redraw_blit(vc, info, p, t, b - t - count,
@@ -1877,6 +1890,8 @@ static bool fbcon_scroll(struct vc_data *vc, unsigned int t, unsigned int b,
 	case SM_DOWN:
 		if (count > vc->vc_rows)	/* Maximum realistic size */
 			count = vc->vc_rows;
+		if (vc->vc_uni_lines && fbcon_has_cjk(vc))
+			goto redraw_down;
 		switch (fb_scrollmode(p)) {
 		case SCROLL_MOVE:
 			fbcon_redraw_blit(vc, info, p, b - 1, b - t - count,
@@ -2171,6 +2186,9 @@ static bool fbcon_switch(struct vc_data *vc)
 		ops->rotate = FB_ROTATE_UR;
 		set_blitting_type(vc, info);
 	}
+
+	if (IS_ENABLED(CONFIG_VT_UNICODE))
+		vc_uniscr_ensure(vc);
 
 	vc->vc_can_do_color = (fb_get_color_depth(&info->var, &info->fix)!=1);
 	vc->vc_complement_mask = vc->vc_can_do_color ? 0x7700 : 0x0800;

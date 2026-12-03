@@ -18,8 +18,6 @@
 #include "fbcon.h"
 #include "fbcon_rotate.h"
 
-extern u8 *font_bits(struct vc_data *vc, const u16 *s, u32 cellsize,
-		u16 charmask, struct fbcon_ops *ops);
 /*
  * Rotation 180 degrees
  */
@@ -91,10 +89,11 @@ static inline void ud_putcs_aligned(struct vc_data *vc, struct fb_info *info,
 	struct fbcon_ops *ops = info->fbcon_par;
 	u16 charmask = vc->vc_hi_font_mask ? 0x1ff : 0xff;
 	u32 idx = vc->vc_font.width >> 3;
+	u8 glyphbuf[64];
 	u8 *src;
 
 	while (cnt--) {
-		src = font_bits(vc, s--, cellsize, charmask, ops);
+		src = font_bits(vc, s--, cellsize, charmask, ops, glyphbuf);
 
 		if (attr) {
 			ud_update_attr(buf, src, attr, vc);
@@ -126,10 +125,11 @@ static inline void ud_putcs_unaligned(struct vc_data *vc,
 	u32 shift_low = 0, mod = vc->vc_font.width % 8;
 	u32 shift_high = 8;
 	u32 idx = vc->vc_font.width >> 3;
+	u8 glyphbuf[64];
 	u8 *src;
 
 	while (cnt--) {
-		src = font_bits(vc, s--, cellsize, charmask, ops);
+		src = font_bits(vc, s--, cellsize, charmask, ops, glyphbuf);
 
 		if (attr) {
 			ud_update_attr(buf, src, attr, vc);
@@ -270,9 +270,11 @@ static void ud_cursor(struct vc_data *vc, struct fb_info *info, bool enable,
 
  	c = scr_readw((u16 *) vc->vc_pos);
 	attribute = get_attribute(info, c);
-	src = font_bits(vc, (u16 *) vc->vc_pos, (w * vc->vc_font.height), charmask, ops);
+	src = font_bits(vc, (u16 *) vc->vc_pos, w * vc->vc_font.height,
+			charmask, ops, ops->cursor_glyph);
 
 	if (ops->cursor_state.image.data != src ||
+	    (c & charmask) == 0xff || (c & charmask) == 0xfe ||
 	    ops->cursor_reset) {
 	    ops->cursor_state.image.data = src;
 	    cursor.set |= FB_CUR_SETIMAGE;

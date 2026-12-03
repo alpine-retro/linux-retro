@@ -82,12 +82,11 @@ struct fbcon_ops {
 	int    cur_rotate;
 	char  *cursor_data;
 	u8    *fontbuffer;
-	u8    *fontbuffer_utf;
 	u8    *fontdata;
 	u8    *cursor_src;
 	u32    cursor_size;
 	u32    fd_size;
-	u32    fd_size_utf;
+	u8     cursor_glyph[64];
 };
     /*
      *  Attribute Decoding
@@ -191,7 +190,7 @@ extern void fbcon_set_tileops(struct vc_data *vc, struct fb_info *info);
 extern void fbcon_set_bitops(struct fbcon_ops *ops);
 extern int  soft_cursor(struct fb_info *info, struct fb_cursor *cursor);
 extern u8 *font_bits(struct vc_data *vc, const u16 *s, u32 cellsize,
-		u16 charmask, struct fbcon_ops *ops);
+		u16 charmask, struct fbcon_ops *ops, u8 *buf);
 
 #define FBCON_ATTRIBUTE_UNDERLINE 1
 #define FBCON_ATTRIBUTE_REVERSE   2
