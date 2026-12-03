@@ -25,9 +25,12 @@
 #include <linux/time.h>
 #include <linux/timex.h>
 
+#include <asm/e820/api.h>
+#include <asm/e820/types.h>
 #include <asm/pc9800.h>
 #include <asm/msr.h>
 #include <asm/reboot.h>
+#include <asm/setup.h>
 #include <asm/setup_data.h>
 #include <asm/x86_init.h>
 
@@ -36,6 +39,14 @@
 /* BIOS work area. Bit 7 of the flag byte marks an 8MHz-family machine. */
 #define PC98_BIOS_FLAG	0x501
 #define BIOS_FLAG_8MHZ	0x80
+
+/*
+ * Memory sizing bytes in the system common area:
+ *  0x401  EXPMMSZ  — extended memory in units of 128 KiB
+ *  0x594  MMSZ16M  — memory above the 16 MiB line in units of 1 MiB
+ */
+#define PC98_EXPMMSZ	0x401
+#define PC98_MMSZ16M	0x594
 
 #define PC98_CLOCK_5MHZ	2457600ul
 #define PC98_CLOCK_8MHZ	1996800ul
@@ -55,6 +66,8 @@ struct pc9800_dma_caps pc9800_dma_caps = {
 	.extended_page	= false,
 };
 EXPORT_SYMBOL_GPL(pc9800_dma_caps);
+
+static char *__init pc9800_memory_setup(void);
 
 #define PC9800_MAX_DISK_GEOMETRIES	12
 
@@ -410,6 +423,74 @@ void __init pc9800_init_platform(void)
 	/* Do not let tsc.c touch the PC/AT speaker gate or PIT CH2. */
 	x86_platform.calibrate_cpu = pc9800_calibrate_tsc;
 	x86_platform.calibrate_tsc = pc9800_calibrate_tsc;
+
+	/* No BIOS memory services: read the system common area instead. */
+	x86_init.resources.memory_setup = pc9800_memory_setup;
+}
+
+/*
+ * PC-9800 memory sizing.
+ *
+ * The PC-98 BIOS has no int 15h services a PC/AT kernel could use — no
+ * e820, no e801, not even int 12h.  Memory size lives in the system
+ * common area instead:
+ *
+ *   byte 0x501 bits 0-2   conventional memory, in units of 128 KiB, minus 1
+ *   byte 0x401 (EXPMMSZ)  extended memory, in units of 128 KiB
+ *   word 0x594 (MMSZ16M)  memory above the 16 MiB line, in units of 1 MiB
+ *
+ * EXPMMSZ saturates at 15 MiB (0x78): machines with more memory report
+ * the 15-16 MiB slice plus everything above 16 MiB through MMSZ16M, so
+ * the total above 1 MiB is EXPMMSZ + MMSZ16M contiguous, with no hole
+ * at 15-16 MiB.  When EXPMMSZ is below its saturation value the 15-16
+ * MiB slice does not exist at all, and memory above 16 MiB — if the
+ * machine has any — starts at exactly 16 MiB.
+ *
+ * This mirrors the sizing in the official PC-9800 port.  If the boot
+ * loader did hand us an e820 table, prefer that: it can describe holes
+ * this scheme cannot.
+ */
+static inline u8 pc9800_sca_byte(unsigned int addr)
+{
+	return readb((void __iomem *)(__ISA_IO_base + addr));
+}
+
+static char *__init pc9800_memory_setup(void)
+{
+	u8 exp, flag;
+	u16 mm16;
+	u64 low, lower_high, higher_high;
+
+	if (boot_params.e820_entries)
+		return e820__memory_setup_default();
+
+	flag = pc9800_sca_byte(PC98_BIOS_FLAG);
+	exp = pc9800_sca_byte(PC98_EXPMMSZ);
+	mm16 = pc9800_sca_byte(PC98_MMSZ16M) |
+	       (pc9800_sca_byte(PC98_MMSZ16M + 1) << 8);
+
+	low = ((u64)(flag & 7) + 1) << 17;
+	lower_high = (u64)exp << 17;
+	higher_high = (u64)mm16 << 20;
+
+	e820_table->nr_entries = 0;
+	e820__range_add(0, low, E820_TYPE_RAM);
+	if (lower_high != 0x00f00000UL) {
+		e820__range_add(HIGH_MEMORY, lower_high, E820_TYPE_RAM);
+		if (higher_high)
+			e820__range_add(0x01000000UL, higher_high,
+					E820_TYPE_RAM);
+	} else {
+		e820__range_add(HIGH_MEMORY, lower_high + higher_high,
+				E820_TYPE_RAM);
+	}
+
+	e820__update_table(e820_table);
+
+	pr_info("PC-98 memory: low %llu KiB, ext %u x 128 KiB, above-16M %u MiB\n",
+		low >> 10, exp, mm16);
+
+	return "PC-98 system common area";
 }
 
 static int __init pc9800_reboot_init(void)
