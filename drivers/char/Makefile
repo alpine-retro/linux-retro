@@ -12,6 +12,7 @@ obj-$(CONFIG_UV_MMTIMER)	+= uv_mmtimer.o
 obj-$(CONFIG_IBM_BSR)		+= bsr.o
 
 obj-$(CONFIG_PRINTER)		+= lp.o
+obj-$(CONFIG_PC9800_OLDLP)	+= lp_old98.o
 
 obj-$(CONFIG_APM_EMULATION)	+= apm-emulation.o
 

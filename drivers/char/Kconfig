@@ -75,6 +75,38 @@ config LP_CONSOLE
 
 	  If unsure, say N.
 
+config PC9800_OLDLP
+	tristate "NEC PC-9800 old-style printer port support"
+	depends on X86_PC9800
+	depends on HAS_IOPORT
+	depends on !PRINTER
+	help
+	  Say Y if you want to use the built-in printer port of an old
+	  PC-9800 series machine.  This port has no bidirectional mode;
+	  the strobe is driven through the control port and the only
+	  status input is BUSY#.  The driver is compatible with the
+	  generic lp driver ioctls, so tunelp(8) works.
+
+	  The generic parport-based lp driver does not support this port,
+	  so do not enable PRINTER alongside this driver.
+
+	  To compile this driver as a module, choose M here: the module
+	  will be called lp_old98.
+
+config PC9800_OLDLP_CONSOLE
+	bool "Support for console on line printer"
+	depends on PC9800_OLDLP
+	help
+	  If you want kernel messages to be printed out as they occur, you
+	  can have a console on the printer.  This option adds support for
+	  doing that; to actually get it to happen you need to pass the
+	  option "console=lp_old98" to the kernel at boot time.
+
+	  If the printer is out of paper (or off, or unplugged, or too
+	  busy..) the kernel will stall until the printer is ready again.
+
+	  If unsure, say N.
+
 config PPDEV
 	tristate "Support for user-space parallel port device drivers"
 	depends on PARPORT
