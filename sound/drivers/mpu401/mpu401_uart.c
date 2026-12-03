@@ -242,8 +242,16 @@ static int snd_mpu401_uart_cmd(struct snd_mpu401 * mpu, unsigned char cmd,
 		}
 		if (!ok && mpu->read(mpu, MPU401D(mpu)) == MPU401_ACK)
 			ok = 1;
-	} else
+	} else {
+		/*
+		 * The PC-9801-118 does not ACK the reset command, but a
+		 * real MPU-PC98II does; discard a stray ACK if one arrived.
+		 */
+		if (ack && mpu->hardware == MPU401_HW_PC98II &&
+		    snd_mpu401_input_avail(mpu))
+			mpu->read(mpu, MPU401D(mpu));
 		ok = 1;
+	}
 	spin_unlock_irqrestore(&mpu->input_lock, flags);
 	if (!ok) {
 		dev_err(mpu->rmidi->dev,

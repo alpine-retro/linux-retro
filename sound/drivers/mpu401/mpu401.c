@@ -18,6 +18,19 @@ MODULE_AUTHOR("Jaroslav Kysela <perex@perex.cz>");
 MODULE_DESCRIPTION("MPU-401 UART");
 MODULE_LICENSE("GPL");
 
+/*
+ * PC-98 MPU-401 ports put the command/status register at base + 2, and
+ * the PC-9801-118 and compatibles do not send an ACK for the reset
+ * command (the Linux/98 2.4 kernel reads but does not check it).
+ */
+#ifdef CONFIG_X86_PC9800
+#define MPU401_DRIVER_HW	MPU401_HW_PC98II
+#define MPU401_DRIVER_FLAGS	MPU401_INFO_NO_ACK
+#else
+#define MPU401_DRIVER_HW	MPU401_HW_MPU401
+#define MPU401_DRIVER_FLAGS	0
+#endif
+
 static int index[SNDRV_CARDS] = {[0 ... (SNDRV_CARDS - 1)] = -2}; /* exclude the first card */
 static char *id[SNDRV_CARDS] = SNDRV_DEFAULT_STR;	/* ID for this card */
 static bool enable[SNDRV_CARDS] = SNDRV_DEFAULT_ENABLE;	/* Enable this card */
@@ -72,8 +85,8 @@ static int snd_mpu401_create(struct device *devptr, int dev,
 		strcat(card->longname, "polled");
 	}
 
-	err = snd_mpu401_uart_new(card, 0, MPU401_HW_MPU401, port[dev], 0,
-				  irq[dev], NULL);
+	err = snd_mpu401_uart_new(card, 0, MPU401_DRIVER_HW, port[dev],
+				  MPU401_DRIVER_FLAGS, irq[dev], NULL);
 	if (err < 0) {
 		dev_err(devptr, "MPU401 not detected at 0x%lx\n", port[dev]);
 		return err;
