@@ -41,6 +41,11 @@ def main():
     if lic_lines and lic_lines[0].startswith("SPDX-License-Identifier: "):
         spdx = lic_lines.pop(0).split(": ", 1)[1]
 
+    area = f"{glyph_len}-byte glyph area"
+    if flags & 0x0002:
+        block = struct.unpack_from("<I", blob, HEADER_SIZE - 20)[0]
+        area += f" in LZ4 blocks of {block} bytes"
+
     with open(dst, "w") as f:
         f.write(f"/* SPDX-License-Identifier: {spdx} */\n")
         for ln in lic_lines:
@@ -49,15 +54,14 @@ def main():
                 "scripts/cjk/cjkf2h.py; do not edit. */\n")
         f.write(f"/* CJKF v1: {cell_w}x{cell_h} cells "
                 f"({narrow}/{wide} bytes), {pages} pages, "
-                f"{glyph_len} glyph bytes. */\n")
+                f"{area}. */\n")
         f.write(f"static const u8 {symbol}[{len(blob)}] = {{\n")
         for i in range(0, len(blob), 12):
             f.write("\t" + " ".join(f"0x{b:02x}," for b in blob[i:i + 12]) +
                     "\n")
         f.write("};\n")
 
-    print(f"{dst}: {len(blob)} bytes, {pages} pages, "
-          f"{glyph_len} glyph bytes", file=sys.stderr)
+    print(f"{dst}: {len(blob)} bytes, {pages} pages, {area}", file=sys.stderr)
 
 
 if __name__ == "__main__":
