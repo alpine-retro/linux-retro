@@ -69,6 +69,151 @@ struct pc9800_dma_caps pc9800_dma_caps = {
 };
 EXPORT_SYMBOL_GPL(pc9800_dma_caps);
 
+/*
+ * Machine identification bytes in the system common area:
+ *  0x620  machine type word (bit 1: EPSON compatible, bit 5: H98,
+ *         bit 6: notebook)
+ *  0x624  EPSON model byte, zero on NEC hardware
+ *  0x400  bit 7 marks a notebook
+ *  0x458  bit 7 marks an H98 (NEC only)
+ *
+ * The type word is only meaningful when a PC-98 aware loader filled it
+ * in, so the EPSON model byte is what the detection keys on.
+ */
+#define PC98_SCA_MACHINE_TYPE	0x620
+#define PC98_SCA_EPSON_MODEL	0x624
+#define PC98_SCA_NOTE_FLAG	0x400
+#define PC98_SCA_H98_FLAG	0x458
+
+/* EPSON model IDs, as found at SCA 0x624. */
+#define PC98_EPSON_386_NOTE_A	0x20
+#define PC98_EPSON_386_NOTE_W	0x22
+#define PC98_EPSON_386_NOTE_AE	0x27
+#define PC98_EPSON_386_NOTE_WR	0x2a
+#define PC98_EPSON_486_GR	0x2b
+#define PC98_EPSON_486_P	0x30
+#define PC98_EPSON_486_GR_SUPER	0x31
+#define PC98_EPSON_486_GR_PLUS	0x32
+#define PC98_EPSON_486_HX	0x34
+#define PC98_EPSON_486_HG	0x35
+#define PC98_EPSON_486_SE	0x37
+#define PC98_EPSON_486_SR	0x38
+#define PC98_EPSON_486_HA	0x3b
+
+/*
+ * The four 8237 channels reach the whole 16 MiB on NEC machines.  On the
+ * EPSON compatibles the 15-16 MiB slice can be taken over by the memory
+ * window, so ISA DMA is not safe there and the DMA zone stops at 15 MiB.
+ */
+#define PC98_DMA_LIMIT		0x01000000UL
+#define PC98_DMA_LIMIT_EPSON	0x00f00000UL
+
+struct pc9800_machine_caps pc9800_machine_caps = {
+	.dma_limit	= PC98_DMA_LIMIT,
+};
+EXPORT_SYMBOL_GPL(pc9800_machine_caps);
+
+static inline u8 pc9800_sca_byte(unsigned int addr)
+{
+	return readb((void __iomem *)(__ISA_IO_base + addr));
+}
+
+static bool __init pc9800_epson_model(u8 model)
+{
+	switch (model) {
+	case PC98_EPSON_386_NOTE_A:
+	case PC98_EPSON_386_NOTE_W:
+	case PC98_EPSON_386_NOTE_AE:
+	case PC98_EPSON_386_NOTE_WR:
+	case PC98_EPSON_486_GR:
+	case PC98_EPSON_486_P:
+	case PC98_EPSON_486_GR_SUPER:
+	case PC98_EPSON_486_GR_PLUS:
+	case PC98_EPSON_486_HX:
+	case PC98_EPSON_486_HG:
+	case PC98_EPSON_486_SE:
+	case PC98_EPSON_486_SR:
+	case PC98_EPSON_486_HA:
+		return true;
+	default:
+		return false;
+	}
+}
+
+static bool __init pc9800_epson_note_model(u8 model)
+{
+	switch (model) {
+	case PC98_EPSON_386_NOTE_A:
+	case PC98_EPSON_386_NOTE_W:
+	case PC98_EPSON_386_NOTE_AE:
+	case PC98_EPSON_386_NOTE_WR:
+		return true;
+	default:
+		return false;
+	}
+}
+
+static bool __init pc9800_epson_memwin_model(u8 model)
+{
+	switch (model) {
+	case PC98_EPSON_486_GR:
+	case PC98_EPSON_486_P:
+	case PC98_EPSON_486_GR_SUPER:
+	case PC98_EPSON_486_GR_PLUS:
+	case PC98_EPSON_486_HX:
+	case PC98_EPSON_486_HG:
+	case PC98_EPSON_486_SE:
+	case PC98_EPSON_486_SR:
+	case PC98_EPSON_486_HA:
+		return true;
+	default:
+		return false;
+	}
+}
+
+/*
+ * Identify the machine.  Runs before the memory map is built, so the
+ * DMA limit is in place by the time the zones are sized.  Repeated calls
+ * are harmless.
+ */
+static void __init pc9800_detect_machine(void)
+{
+	struct pc9800_machine_caps *caps = &pc9800_machine_caps;
+	u32 type;
+	u8 model;
+
+	if (caps->detected)
+		return;
+
+	type = (u32)pc9800_sca_byte(PC98_SCA_MACHINE_TYPE);
+	type |= (u32)pc9800_sca_byte(PC98_SCA_MACHINE_TYPE + 1) << 8;
+	type |= (u32)pc9800_sca_byte(PC98_SCA_MACHINE_TYPE + 2) << 16;
+	type |= (u32)pc9800_sca_byte(PC98_SCA_MACHINE_TYPE + 3) << 24;
+	model = pc9800_sca_byte(PC98_SCA_EPSON_MODEL);
+
+	caps->type = type;
+	caps->epson_model = model;
+	caps->epson = (type & PC98_TYPE_EPSON) || pc9800_epson_model(model);
+	caps->note = (type & PC98_TYPE_NOTE) ||
+		     (pc9800_sca_byte(PC98_SCA_NOTE_FLAG) & 0x80) ||
+		     (caps->epson && pc9800_epson_note_model(model));
+	if (caps->epson)
+		caps->h98 = false;
+	else
+		caps->h98 = (type & PC98_TYPE_H98) ||
+			    (pc9800_sca_byte(PC98_SCA_H98_FLAG) & 0x80);
+	caps->mem_window = caps->epson && pc9800_epson_memwin_model(model);
+	if (caps->epson)
+		caps->dma_limit = PC98_DMA_LIMIT_EPSON;
+	caps->detected = true;
+
+	pr_info("PC-98: %s machine, model %#04x, type %#010x%s%s\n",
+		caps->epson ? "EPSON compatible" : "NEC",
+		model, type,
+		caps->note ? ", notebook" : "",
+		caps->mem_window ? ", memory window" : "");
+}
+
 static char *__init pc9800_memory_setup(void);
 
 #define PC9800_MAX_DISK_GEOMETRIES	12
@@ -496,6 +641,8 @@ void __init pc9800_init_platform(void)
 {
 	u8 flag = readb((void __iomem *)(__ISA_IO_base + PC98_BIOS_FLAG));
 
+	pc9800_detect_machine();
+
 	/* Runs from setup_arch(), so this lands before the PIT is programmed
 	 * and before the TSC is calibrated against it. */
 	if (flag & BIOS_FLAG_8MHZ)
@@ -539,12 +686,13 @@ void __init pc9800_init_platform(void)
  * This mirrors the sizing in the official PC-9800 port.  If the boot
  * loader did hand us an e820 table, prefer that: it can describe holes
  * this scheme cannot.
+ *
+ * The EPSON memory window is not activated here.  Taking the 15-16 MiB
+ * slice away from RAM requires a chipset-specific register sequence that
+ * cannot be validated on an emulator, so the window stays closed and the
+ * slice stays RAM; pc9800_machine_caps only records that the machine
+ * could carve it out.
  */
-static inline u8 pc9800_sca_byte(unsigned int addr)
-{
-	return readb((void __iomem *)(__ISA_IO_base + addr));
-}
-
 static char *__init pc9800_memory_setup(void)
 {
 	u8 exp, flag;

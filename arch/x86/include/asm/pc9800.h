@@ -23,6 +23,30 @@ struct pc9800_dma_caps {
 
 extern struct pc9800_dma_caps pc9800_dma_caps;
 
+/* Machine type bits, as reported in the system common area at 0x620. */
+#define PC98_TYPE_H98		0x00000020	/* PC-98 H98 */
+#define PC98_TYPE_NOTE		0x00000040	/* notebook */
+#define PC98_TYPE_EPSON		0x00000002	/* EPSON 98 compatible */
+
+/*
+ * What kind of PC-98 (or compatible) this is.  The EPSON model byte and
+ * the flag bytes are supplied by the BIOS; the type word only carries
+ * useful bits when a PC-98 aware loader filled it in.  Without either,
+ * everything stays at the conservative NEC defaults.
+ */
+struct pc9800_machine_caps {
+	u32 type;		/* machine type word from SCA 0x620 */
+	u8 epson_model;		/* EPSON model byte from SCA 0x624 */
+	bool detected;
+	bool epson;
+	bool note;
+	bool h98;
+	bool mem_window;	/* 15-16 MiB is an EPSON memory window */
+	unsigned long dma_limit;	/* highest address ISA DMA can reach */
+};
+
+extern struct pc9800_machine_caps pc9800_machine_caps;
+
 struct pc9800_rtc_raw {
 	u8 sec;		/* BCD */
 	u8 min;		/* BCD */

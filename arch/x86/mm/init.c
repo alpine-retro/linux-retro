@@ -15,6 +15,7 @@
 #include <asm/init.h>
 #include <asm/page.h>
 #include <asm/page_types.h>
+#include <asm/pc9800.h>
 #include <asm/sections.h>
 #include <asm/setup.h>
 #include <asm/tlbflush.h>
@@ -1004,7 +1005,13 @@ void __init zone_sizes_init(void)
 	memset(max_zone_pfns, 0, sizeof(max_zone_pfns));
 
 #ifdef CONFIG_ZONE_DMA
+#ifdef CONFIG_X86_PC9800
+	/* The DMA limit shrinks to 15 MiB on the EPSON compatibles. */
+	max_zone_pfns[ZONE_DMA]		= min(pc9800_machine_caps.dma_limit >> PAGE_SHIFT,
+					      max_low_pfn);
+#else
 	max_zone_pfns[ZONE_DMA]		= min(MAX_DMA_PFN, max_low_pfn);
+#endif
 #endif
 #ifdef CONFIG_ZONE_DMA32
 	max_zone_pfns[ZONE_DMA32]	= min(MAX_DMA32_PFN, max_low_pfn);
