@@ -18,6 +18,13 @@
 
 #include <asm/io.h>
 
+/*
+ * Scratch buffer size for CJK provider glyphs: the largest bitmap is a
+ * 32x32 wide glyph at 128 bytes.  Every font_bits() caller passes a
+ * buffer of at least this size.
+ */
+#define CJK_GLYPH_BUF_BYTES 128
+
    /*
     *    This is the interface between the low-level console driver and the
     *    low-level frame buffer device
@@ -86,7 +93,7 @@ struct fbcon_ops {
 	u8    *cursor_src;
 	u32    cursor_size;
 	u32    fd_size;
-	u8     cursor_glyph[64];
+	u8     cursor_glyph[CJK_GLYPH_BUF_BYTES];
 };
     /*
      *  Attribute Decoding

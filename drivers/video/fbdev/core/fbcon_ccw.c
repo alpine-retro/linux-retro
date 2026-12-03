@@ -102,7 +102,7 @@ static inline void ccw_putcs_aligned(struct vc_data *vc, struct fb_info *info,
 	struct fbcon_ops *ops = info->fbcon_par;
 	u16 charmask = vc->vc_hi_font_mask ? 0x1ff : 0xff;
 	u32 idx = (vc->vc_font.height + 7) >> 3;
-	u8 glyphbuf[64];
+	u8 glyphbuf[CJK_GLYPH_BUF_BYTES];
 	u8 *src;
 
 	while (cnt--) {
