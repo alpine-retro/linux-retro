@@ -2,3 +2,4 @@
 obj-$(CONFIG_CJK_FONT_PROVIDER) += cjk-font.o
 obj-$(CONFIG_CJK_JIS0208_MAP) += cjk-jis0208.o
 obj-$(CONFIG_FMTOWNS_FONTROM) += fmtowns-fontrom.o
+obj-$(CONFIG_CJK_FONT_TEST) += cjk-font-test.o

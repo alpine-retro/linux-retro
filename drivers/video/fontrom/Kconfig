@@ -36,6 +36,14 @@ config CJK_JIS0208_MAP
 	  providers.  Selected by the providers that need it; the
 	  generic provider core does not require it.
 
+config CJK_FONT_TEST
+	bool "KUnit tests for the CJK glyph provider core"
+	depends on CJK_FONT_PROVIDER && KUNIT
+	help
+	  KUnit test suite for the CJK font provider core: provider
+	  priority fallback, size negotiation, cache invalidation on
+	  unregister and lookup/unregister races.
+
 config FMTOWNS_FONTROM
 	bool "FM-TOWNS KROM glyph provider"
 	depends on X86_TOWNS && CJK_FONT_PROVIDER
