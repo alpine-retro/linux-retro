@@ -7,6 +7,10 @@
 
 TESTS="atomic/atomic_stress exception/exception timer/timer irq/irq dma/dma serial/serial framebuffer/fb storage/storage"
 
+# Optional suites; benchmarks just print CSV and always pass/skip.
+TESTS="$TESTS cjk/provider cjk/module_lifecycle cjk/unicode_mirror cjk/width_policy cjk/font_fallback"
+TESTS="$TESTS benchmark/glyph_lookup benchmark/glyph_cache benchmark/console_scroll benchmark/framebuffer_copy benchmark/decompress"
+
 pass=0
 fail=0
 skip=0

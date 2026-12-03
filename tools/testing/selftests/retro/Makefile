@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0
-SUBDIRS := atomic exception timer irq dma serial framebuffer storage
+SUBDIRS := atomic exception timer irq dma serial framebuffer storage cjk benchmark
 
 TEST_PROGS := run.sh
 
