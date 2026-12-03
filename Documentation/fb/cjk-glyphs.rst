@@ -129,11 +129,19 @@ as an ordinary provider with the given priority and flags.  The
 ``--sparse``, and ``scripts/cjk/cjkf2h.py`` turns such a blob into a
 kernel header.
 
+Containers may store the glyph area as fixed-size LZ4 blocks
+(``CJK_SPARSE_FLAG_LZ4_BLOCKS``); ``scripts/cjk/cjkfpack.py`` packs a
+raw blob that way, using LZ4 HC, keeping incompressible blocks raw and
+self-checking its output.  The decoder then keeps one decompressed
+block per font in memory and splices glyphs that cross a block
+boundary, so reads stay cheap.  This is what makes a large font fit a
+6 MiB machine: the UnDotum container shrinks from 578 KiB to 305 KiB.
+
 ``CONFIG_CJK_FONT_UNDOTUM`` builds ``cjkfont-undotum``, the reference
-font module: UnDotum (GPL v2) rendered at 8x16 and 16x16 and packed
-with the sparse generator, 155 Unicode pages and about 19.5k glyphs
-in 580 KiB.  It registers at priority 60, above the generic BMP
-bitmaps and below a platform font ROM.
+font module: UnDotum (GPL v2) rendered at 8x16 and 16x16, packed with
+the sparse generator and then LZ4-packed, 155 Unicode pages and about
+19.5k glyphs in 305 KiB.  It registers at priority 60, above the
+generic BMP bitmaps and below a platform font ROM.
 
 Selecting the font
 ------------------

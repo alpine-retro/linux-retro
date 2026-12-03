@@ -6,8 +6,11 @@
  * from the Korean gothic vector font into the CJKF v1 sparse
  * container with cjktty_fontgen.py --size 16 --embolden 8 --sparse:
  * 155 Unicode pages, about 19.5k narrow and wide glyphs, 580 KiB of
- * glyph data.  Registers above the generic BMP bitmaps so loading it
- * overrides them; a platform font ROM still takes precedence.
+ * glyph data.  The container is then LZ4-packed by cjkfpack.py with
+ * 8 KiB blocks, bringing the module's data to 305 KiB so it fits the
+ * 6 MiB of the original FM TOWNS.  Registers above the generic BMP
+ * bitmaps so loading it overrides them; a platform font ROM still
+ * takes precedence.
  */
 
 #include <linux/cjk_font.h>
