@@ -28,3 +28,14 @@ config PCMCIA_FMVJ18X
 	  called fmvj18x_cs.  If unsure, say N.
 
 endif # NET_VENDOR_FUJITSU
+
+config AT1700
+	tristate "Allied Telesis AT1700/RE1000 Plus and clones support"
+	depends on ISA || X86_TOWNS || X86_PC9800
+	select CRC32
+	help
+	  Say Y here if you intend to attach an Allied Telesis AT1700,
+	  AT1720, RE1000 Plus (PC-9800 C-Bus) or compatible Ethernet card.
+
+	  To compile this driver as a module, choose M here: the module
+	  will be called at1700.

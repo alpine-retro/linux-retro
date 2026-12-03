@@ -272,7 +272,7 @@ struct netdev_boot_setup {
 static struct netdev_boot_setup dev_boot_setup[NETDEV_BOOT_SETUP_MAX];
 
 /**
- * netdev_boot_setup_check	- check boot time settings
+ * at1700_boot_setup_check	- check boot time settings
  * @dev: the netdevice
  *
  * Check boot time settings for the device.
@@ -280,7 +280,7 @@ static struct netdev_boot_setup dev_boot_setup[NETDEV_BOOT_SETUP_MAX];
  * later in the device probing.
  * Returns 0 if no settings found, 1 if they are.
  */
-static int netdev_boot_setup_check(struct net_device *dev)
+static int at1700_boot_setup_check(struct net_device *dev)
 {
 	struct netdev_boot_setup *s = dev_boot_setup;
 	int i;
@@ -309,7 +309,7 @@ struct net_device * __init at1700_probe(int unit)
 
 	if (unit >= 0) {
 		sprintf(dev->name, "eth%d", unit);
-		netdev_boot_setup_check(dev);
+		at1700_boot_setup_check(dev);
 		io = dev->base_addr;
 		irq = dev->irq;
 	} else {
@@ -379,6 +379,7 @@ static int __init at1700_probe1(struct net_device *dev, int ioaddr)
 	static const char fmv_irqmap_pnp[8] = {3, 4, 5, 7, 9, 10, 11, 15};
 	static const char at1700_irqmap[8] = {3, 4, 5, 9, 10, 11, 14, 15};
 	unsigned int i, irq, is_fmv18x = 0, is_at1700 = 0;
+	u8 addr[ETH_ALEN];
 #endif /* CONFIG_X86_TOWNS */
 	int ret = -ENODEV;
 	struct net_local *lp = netdev_priv(dev);
@@ -501,16 +502,17 @@ static int __init at1700_probe1(struct net_device *dev, int ioaddr)
 	eth_hw_addr_set(dev, mac_addr);
 #else /* CONFIG_X86_TOWNS */
 	if (is_at1700) {
-		for(i = 0; i < 3; i++) {
-			unsigned short eeprom_val = read_eeprom(ioaddr, 4+i);
-			((unsigned short *)dev->dev_addr)[i] = ntohs(eeprom_val);
+		for (i = 0; i < 3; i++) {
+			unsigned short eeprom_val = read_eeprom(ioaddr, 4 + i);
+
+			addr[2 * i] = eeprom_val >> 8;
+			addr[2 * i + 1] = eeprom_val;
 		}
 	} else {
-		for(i = 0; i < 6; i++) {
-			unsigned char val = inb(ioaddr + SAPROM + i);
-			dev->dev_addr[i] = val;
-		}
+		for (i = 0; i < 6; i++)
+			addr[i] = inb(ioaddr + SAPROM + i);
 	}
+	eth_hw_addr_set(dev, addr);
 #endif /* CONFIG_X86_TOWNS */
 	printk("%pM", dev->dev_addr);
 
