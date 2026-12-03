@@ -5,7 +5,25 @@
  */
 #include "boot.h"
 
-#ifdef CONFIG_X86_TOWNS
+#ifdef CONFIG_X86_PC9800
+#define DEFAULT_SERIAL_PORT 0x30 /* uPD8251 data port */
+
+#define XMTRDY          0x01
+
+#define TXR             0       /*  Transmit register (WRITE) */
+#define RXR             0       /*  Receive register  (READ)  */
+#define LSR             2       /*  Status / command          */
+
+#define DATA            0x30
+#define STATUS_COMMAND  0x32
+#define INT_ENABLE2     0x34
+#define INT_ENABLE1     0x35
+#define INT_CONTROL     0x37
+#define PIT_CHANNEL2    0x75
+#define PIT_MODE        0x77
+#define IO_WAIT         0x5f
+
+#elif defined(CONFIG_X86_TOWNS)
 #define DEFAULT_SERIAL_PORT 0xa00 /* ttyS0 */
 
 #define XMTRDY          0x01
@@ -36,7 +54,7 @@
 #define UART_MCR_TXE	0x01	/* Transmit Enable */
 #define ERRRST		0x10	/* error reset */
 
-#else /* !TOWNS */
+#else /* !PC9800 && !TOWNS */
 #define DEFAULT_SERIAL_PORT 0x3f8 /* ttyS0 */
 
 #define DLAB		0x80
@@ -52,21 +70,64 @@
 #define MSR             6       /*  Modem Status              */
 #define DLL             0       /*  Divisor Latch Low         */
 #define DLH             1       /*  Divisor latch High        */
-#endif /* CONFIG_X86_TOWNS */
+#endif /* CONFIG_X86_PC9800 || CONFIG_X86_TOWNS */
 
 #define DEFAULT_BAUD 9600
 
+#ifdef CONFIG_X86_PC9800
+/* The 8251 wants a recovery time between command bytes. */
+static void pc9800_serial_write_command(int command)
+{
+	int i;
+
+	outb(command, STATUS_COMMAND);
+	for (i = 0; i < 4; i++)
+		outb(0, IO_WAIT);
+}
+#endif
+
 static void early_serial_init(int port, int baud)
 {
-#ifdef CONFIG_X86_TOWNS
+#if defined(CONFIG_X86_TOWNS)
 	unsigned int pit_cr, pit_cntr, pit_set;
 	int i;
-#else
+#elif !defined(CONFIG_X86_PC9800)
 	unsigned char c;
-#endif /* CONFIG_X86_TOWNS */
+#endif /* CONFIG_X86_PC9800 / CONFIG_X86_TOWNS */
 	unsigned divisor;
 
-#ifdef CONFIG_X86_TOWNS
+#ifdef CONFIG_X86_PC9800
+	/* The built-in uPD8251 only lives at 0x30. */
+	port = DATA;
+	divisor = 2457600 / (baud * 16);
+	if (!divisor)
+		divisor = 1;
+
+	/* Disable the interrupt sources while reprogramming. */
+	outb(0x80, INT_ENABLE2);
+	outb(0x00, INT_ENABLE2);
+	outb(0x00, INT_CONTROL);
+	outb(0x02, INT_CONTROL);
+	outb(0x04, INT_CONTROL);
+
+	/* Internal reset: three filler bytes, then the reset command. */
+	pc9800_serial_write_command(0);
+	pc9800_serial_write_command(0);
+	pc9800_serial_write_command(0);
+	pc9800_serial_write_command(0x40);
+
+	/* Asynchronous, /16, 8 data bits, no parity, 1 stop bit. */
+	pc9800_serial_write_command(0x4e);
+
+	/* PIT channel 2, mode 3 (square wave), binary count. */
+	outb(0xb6, PIT_MODE);
+	outb(divisor & 0xff, PIT_CHANNEL2);
+	outb((divisor >> 8) & 0xff, PIT_CHANNEL2);
+
+	/* RTS, DTR, error reset, receiver and transmitter enable. */
+	pc9800_serial_write_command(0x37);
+
+#elif defined(CONFIG_X86_TOWNS)
 	/* go to Command Register */
 	outb(UART_MCR_DTR | UART_MCR_RTS |
 	     UART_MCR_RXEN | UART_MCR_TXE, port+CMD);
@@ -131,7 +192,7 @@ static void early_serial_init(int port, int baud)
 	outb(divisor & 0xff, port + DLL);
 	outb((divisor >> 8) & 0xff, port + DLH);
 	outb(c & ~DLAB, port + LCR);
-#endif /* CONFIG_X86_TOWNS */
+#endif /* CONFIG_X86_PC9800 || CONFIG_X86_TOWNS */
 
 	early_serial_base = port;
 }
@@ -146,6 +207,12 @@ static void parse_earlyprintk(void)
 	if (cmdline_find_option("earlyprintk", arg, sizeof(arg)) > 0) {
 		char *e;
 
+#ifdef CONFIG_X86_PC9800
+		if (!strncmp(arg, "pc98serial", 10)) {
+			port = DEFAULT_SERIAL_PORT;
+			pos += 10;
+		}
+#endif
 		if (!strncmp(arg, "serial", 6)) {
 			port = DEFAULT_SERIAL_PORT;
 			pos += 6;
@@ -195,7 +262,9 @@ static void parse_earlyprintk(void)
 		early_serial_init(port, baud);
 }
 
-#ifdef CONFIG_X86_TOWNS
+#ifdef CONFIG_X86_PC9800
+/* The PC-98 has the built-in 8251, not an 8250-style UART. */
+#elif defined(CONFIG_X86_TOWNS)
 #define BASE_BAUD ( 1228800 / 16 )
 static unsigned int probe_baud(int port)
 {
@@ -258,8 +327,9 @@ static unsigned int probe_baud(int port)
 
 	return BASE_BAUD / quot;
 }
-#endif /* CONFIG_X86_TOWNS */
+#endif /* CONFIG_X86_PC9800 || CONFIG_X86_TOWNS */
 
+#ifndef CONFIG_X86_PC9800
 static void parse_console_uart8250(void)
 {
 	char optstr[64], *options;
@@ -290,11 +360,14 @@ static void parse_console_uart8250(void)
 	if (port)
 		early_serial_init(port, baud);
 }
+#endif /* !CONFIG_X86_PC9800 */
 
 void console_init(void)
 {
 	parse_earlyprintk();
 
+#ifndef CONFIG_X86_PC9800
 	if (!early_serial_base)
 		parse_console_uart8250();
+#endif
 }

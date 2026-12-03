@@ -15,7 +15,12 @@
 
 int early_serial_base;
 
-#ifdef CONFIG_X86_TOWNS
+#if defined(CONFIG_X86_PC9800)
+#define XMTRDY          0x01
+
+#define TXR             0       /*  Transmit register (WRITE) */
+#define LSR             2       /*  Status / command          */
+#elif defined(CONFIG_X86_TOWNS)
 #define XMTRDY          0x01
 
 #define TXR             0       /*  Transmit register (WRITE) */
@@ -25,7 +30,7 @@ int early_serial_base;
 
 #define TXR             0       /*  Transmit register (WRITE) */
 #define LSR             5       /*  Line Status               */
-#endif /* CONFIG_X86_TOWNS */
+#endif /* CONFIG_X86_PC9800 || CONFIG_X86_TOWNS */
 
 /*
  * These functions are in .inittext so they can be used to signal

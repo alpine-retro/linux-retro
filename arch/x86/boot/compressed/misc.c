@@ -105,7 +105,12 @@ static void scroll(void)
 #endif /* CONFIG_X86_TOWNS */
 }
 
-#ifdef CONFIG_X86_TOWNS
+#if defined(CONFIG_X86_PC9800)
+#define XMTRDY          0x01
+
+#define TXR             0       /*  Transmit register (WRITE) */
+#define LSR             2       /*  Status / command          */
+#elif defined(CONFIG_X86_TOWNS)
 #define XMTRDY          0x01
 
 #define TXR             0       /*  Transmit register (WRITE) */
@@ -115,7 +120,7 @@ static void scroll(void)
 
 #define TXR             0       /*  Transmit register (WRITE) */
 #define LSR             5       /*  Line Status               */
-#endif /* CONFIG_X86_TOWNS */
+#endif /* CONFIG_X86_PC9800 || CONFIG_X86_TOWNS */
 static void serial_putchar(int ch)
 {
 	unsigned timeout = 0xffff;
