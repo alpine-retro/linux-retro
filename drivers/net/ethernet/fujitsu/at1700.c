@@ -41,6 +41,9 @@
 /*
   1996.2.24.  support FM50L188/9 by Y.Takenaga
 */
+/*
+ * 1999.3.3   support Allied Telesis RE1000 Plus (PC-9800) by T.Hagawa
+ */
 
 #include <linux/errno.h>
 #include <linux/netdevice.h>
@@ -80,11 +83,11 @@ static DEFINE_SPINLOCK(at1700_lock);
 
 /* These unusual address orders are used to verify the CONFIG register. */
 
-#ifndef CONFIG_X86_TOWNS
+#if !defined(CONFIG_X86_TOWNS) && !defined(CONFIG_X86_PC9800)
 static int fmv18x_probe_list[] __initdata = {
 	0x220, 0x240, 0x260, 0x280, 0x2a0, 0x2c0, 0x300, 0x340, 0
 };
-#endif /* CONFIG_X86_TOWNS */
+#endif /* !CONFIG_X86_TOWNS && !CONFIG_X86_PC9800 */
 
 /*
  *	ISA
@@ -93,6 +96,11 @@ static int fmv18x_probe_list[] __initdata = {
 #ifdef CONFIG_X86_TOWNS
 static unsigned at1700_probe_list[] __initdata = 
 	{0x7000, 0x7100, 0x10a0, 0x10c0, 0};
+#elif defined(CONFIG_X86_PC9800)
+/* The RE1000 Plus reports its I/O and IRQ jumpers in IOCONFIG1. */
+static unsigned int at1700_probe_list[] __initdata = {
+	0x1d6, 0x1d8, 0x1da, 0x1d4, 0xd4, 0xd2, 0xd8, 0xd0, 0
+};
 #else /* CONFIG_X86_TOWNS */
 static unsigned at1700_probe_list[] __initdata = {
 	0x260, 0x280, 0x2a0, 0x240, 0x340, 0x320, 0x380, 0x300, 0
@@ -121,6 +129,34 @@ struct net_local {
 
 
 /* Offsets from the base address. */
+#ifdef CONFIG_X86_PC9800
+/* The RE1000 Plus decodes sixteen 2-byte windows, one per register
+ * pair, at ioaddr + n * 0x200.
+ */
+#define STATUS			(0x0000)
+#define TX_STATUS		(0x0000)
+#define RX_STATUS		(0x0001)
+#define TX_INTR			(0x0200)	/* Bit-mapped interrupt enable registers. */
+#define RX_INTR			(0x0201)
+#define TX_MODE			(0x0400)
+#define RX_MODE			(0x0401)
+#define CONFIG_0		(0x0600)	/* Misc. configuration settings. */
+#define CONFIG_1		(0x0601)
+/* Run-time register bank 2 definitions. */
+#define DATAPORT		(0x0800)	/* Word-wide DMA or programmed-I/O dataport. */
+#define TX_START		(0x0a00)
+#define COL16CNTL		(0x0a01)	/* Control Reg for 16 collisions */
+#define MODE13			(0x0c01)
+#define RX_CTRL			(0x0e00)
+/* Configuration registers only on the '865A/B chips. */
+#define EEPROM_Ctrl		(0x1000)
+#define EEPROM_Data		(0x1200)
+#define IOCONFIG		(0x1400)	/* Either read the jumper, or move the I/O. */
+#define IOCONFIG1		(0x1600)
+#define MODE24			(0x1800)
+#define RESET			(0x1e01)	/* Write to reset some parts of the chip. */
+#define PORT_OFFSET(o) ({ int _o_ = (o); (_o_ & ~1) * 0x100 + (_o_ & 1); })
+#else /* CONFIG_X86_PC9800 */
 #define STATUS			0
 #define TX_STATUS		0
 #define RX_STATUS		1
@@ -149,8 +185,9 @@ struct net_local {
 #define	SAPROM			20		/* The station address PROM, if no EEPROM. */
 #define MODE24			24
 #define RESET			31		/* Write to reset some parts of the chip. */
-#define AT1700_IO_EXTENT	32
 #define PORT_OFFSET(o) (o)
+#endif /* CONFIG_X86_PC9800 */
+#define AT1700_IO_EXTENT	32
 
 
 #define TX_TIMEOUT		(HZ/10)
@@ -184,8 +221,11 @@ static void net_tx_timeout (struct net_device *dev, unsigned int txqueue);
 static int io = 0x7000;
 static int irq = REX_IRQ;
 #else
+#ifdef CONFIG_X86_PC9800
+static int io = 0xd0;
+#else
 static int io = 0x260;
-
+#endif
 static int irq;
 #endif /* CONFIG_X86_TOWNS */
 
@@ -246,10 +286,46 @@ static void __init rex_read_rom(int ioaddr, u_char *p)
 }
 #endif /* CONFIG_X86_TOWNS */
 
+#ifndef CONFIG_X86_TOWNS
+static int request_io_regions(int ioaddr)
+{
+#ifdef CONFIG_X86_PC9800
+	int i;
+
+	for (i = 0; i < 0x2000; i += 0x200) {
+		if (!request_region(ioaddr + i, 2, DRV_NAME)) {
+			while (i > 0) {
+				i -= 0x200;
+				release_region(ioaddr + i, 2);
+			}
+			return -EBUSY;
+		}
+	}
+	return 0;
+#else
+	if (!request_region(ioaddr, AT1700_IO_EXTENT, DRV_NAME))
+		return -EBUSY;
+	return 0;
+#endif
+}
+#endif /* !CONFIG_X86_TOWNS */
+
+static void release_io_regions(int ioaddr)
+{
+#ifdef CONFIG_X86_PC9800
+	int i;
+
+	for (i = 0; i < 0x2000; i += 0x200)
+		release_region(ioaddr + i, 2);
+#else
+	release_region(ioaddr, AT1700_IO_EXTENT);
+#endif
+}
+
 static void cleanup_card(struct net_device *dev)
 {
 	free_irq(dev->irq, NULL);
-	release_region(dev->base_addr, AT1700_IO_EXTENT);
+	release_io_regions(dev->base_addr);
 }
 
 /*
@@ -271,15 +347,6 @@ struct netdev_boot_setup {
 /* Boot time configuration table */
 static struct netdev_boot_setup dev_boot_setup[NETDEV_BOOT_SETUP_MAX];
 
-/**
- * at1700_boot_setup_check	- check boot time settings
- * @dev: the netdevice
- *
- * Check boot time settings for the device.
- * The found settings are set for the device to be used
- * later in the device probing.
- * Returns 0 if no settings found, 1 if they are.
- */
 static int at1700_boot_setup_check(struct net_device *dev)
 {
 	struct netdev_boot_setup *s = dev_boot_setup;
@@ -320,11 +387,20 @@ struct net_device * __init at1700_probe(int unit)
 		dev->irq = irq;
 	}
 
+#ifdef CONFIG_X86_PC9800
+	if (io) {	/* Check a single specified location. */
+		for (port = at1700_probe_list; *port; port++)
+			if (*port == io)
+				break;
+		err = *port ? at1700_probe1(dev, io) : -ENXIO;
+	} else {
+#else
 	if (io > 0x1ff) {	/* Check a single specified location. */
 		err = at1700_probe1(dev, io);
 	} else if (io != 0) {	/* Don't probe at all. */
 		err = -ENXIO;
 	} else {
+#endif
 		for (port = at1700_probe_list; *port; port++) {
 			if (at1700_probe1(dev, *port) == 0)
 				break;
@@ -375,17 +451,25 @@ static int __init at1700_probe1(struct net_device *dev, int ioaddr)
 	u_char m;
 	unsigned int i, irq, is_fmv18x = 0;
 #else /* CONFIG_X86_TOWNS */
+#ifdef CONFIG_X86_PC9800
+	static const char re1000plus_irqmap[4] = {3, 5, 6, 12};
+#else
 	static const char fmv_irqmap[4] = {3, 7, 10, 15};
 	static const char fmv_irqmap_pnp[8] = {3, 4, 5, 7, 9, 10, 11, 15};
 	static const char at1700_irqmap[8] = {3, 4, 5, 9, 10, 11, 14, 15};
+#endif
 	unsigned int i, irq, is_fmv18x = 0, is_at1700 = 0;
 	u8 addr[ETH_ALEN];
 #endif /* CONFIG_X86_TOWNS */
 	int ret = -ENODEV;
 	struct net_local *lp = netdev_priv(dev);
 
-	if (!request_region(ioaddr, AT1700_IO_EXTENT, DRV_NAME))
-		return -EBUSY;
+#ifndef CONFIG_X86_TOWNS
+	ret = request_io_regions(ioaddr);
+	if (ret)
+		return ret;
+	ret = -ENODEV;
+#endif
 
 	/* Resetting the chip doesn't reset the ISA interface, so don't bother.
 	   That means we have to be careful with the register values we probe
@@ -419,10 +503,12 @@ static int __init at1700_probe1(struct net_device *dev, int ioaddr)
 	    read_eeprom(ioaddr, 4) == 0x0000 &&
 	    (read_eeprom(ioaddr, 5) & 0xff00) == 0xF400)
 		is_at1700 = 1;
+#ifndef CONFIG_X86_PC9800
 	else if (inb(ioaddr + SAPROM    ) == 0x00 &&
 		 inb(ioaddr + SAPROM + 1) == 0x00 &&
 		 inb(ioaddr + SAPROM + 2) == 0x0e)
 		is_fmv18x = 1;
+#endif
 	else {
 		goto err_out;
 	}
@@ -449,9 +535,14 @@ static int __init at1700_probe1(struct net_device *dev, int ioaddr)
 	}
 #else /* CONFIG_X86_TOWNS */
 	if (is_at1700) {
+#ifdef CONFIG_X86_PC9800
+		irq = re1000plus_irqmap[inb(ioaddr + IOCONFIG1) >> 6];
+#else
 		irq = at1700_irqmap[(read_eeprom(ioaddr, 12)&0x04)
 						   | (read_eeprom(ioaddr, 0)>>14)];
+#endif
 	} else {
+#ifndef CONFIG_X86_PC9800
 		/* Check PnP mode for FMV-183/184/183A/184A. */
 		/* This PnP routine is very poor. IO and IRQ should be known. */
 		if (inb(ioaddr + CARDSTATUS1) & 0x20) {
@@ -468,6 +559,9 @@ static int __init at1700_probe1(struct net_device *dev, int ioaddr)
 				goto err_out;
 			irq = fmv_irqmap[(inb(ioaddr + IOCONFIG)>>6) & 0x03];
 		}
+#else
+		goto err_out;
+#endif
 	}
 #endif /* CONFIG_X86_TOWNS */
 #ifdef CONFIG_X86_TOWNS
@@ -484,8 +578,13 @@ static int __init at1700_probe1(struct net_device *dev, int ioaddr)
 	}
 #else /* CONFIG_X86_TOWNS */
 
+#ifdef CONFIG_X86_PC9800
+	pr_info("%s: RE1000plus found at %#3x, IRQ %d, address ",
+		dev->name, ioaddr, irq);
+#else
 	printk("%s: %s found at %#3x, IRQ %d, address ", dev->name,
 		   is_at1700 ? "AT1700" : "FMV-18X", ioaddr, irq);
+#endif
 #endif /* CONFIG_X86_TOWNS */
 
 	dev->base_addr = ioaddr;
@@ -508,9 +607,11 @@ static int __init at1700_probe1(struct net_device *dev, int ioaddr)
 			addr[2 * i] = eeprom_val >> 8;
 			addr[2 * i + 1] = eeprom_val;
 		}
+#ifndef CONFIG_X86_PC9800
 	} else {
 		for (i = 0; i < 6; i++)
 			addr[i] = inb(ioaddr + SAPROM + i);
+#endif
 	}
 	eth_hw_addr_set(dev, addr);
 #endif /* CONFIG_X86_TOWNS */
@@ -531,6 +632,7 @@ static int __init at1700_probe1(struct net_device *dev, int ioaddr)
 		if (is_at1700) {
 			ushort setup_value = read_eeprom(ioaddr, 12);
 			dev->if_port = setup_value >> 8;
+#ifndef CONFIG_X86_PC9800
 		} else {
 			ushort setup_value = inb(ioaddr + CARDSTATUS);
 			switch (setup_value & 0x07) {
@@ -542,6 +644,7 @@ static int __init at1700_probe1(struct net_device *dev, int ioaddr)
 			default:   /* auto-sense */
 				dev->if_port = 0x00; break;
 			}
+#endif
 		}
 		printk(" %s interface.\n", porttype[(dev->if_port>>3) & 3]);
 	}
@@ -565,7 +668,11 @@ static int __init at1700_probe1(struct net_device *dev, int ioaddr)
 	/* Switch to bank 2 */
 	/* Lock our I/O address, and set manual processing mode for 16 collisions. */
 	outb(0x08, ioaddr + CONFIG_1);
+#ifdef CONFIG_X86_PC9800
+	outb(0, ioaddr + MODE13);
+#else
 	outb(dev->if_port, ioaddr + MODE13);
+#endif
 	outb(0x00, ioaddr + COL16CNTL);
 
 	if (net_debug)
@@ -589,7 +696,7 @@ static int __init at1700_probe1(struct net_device *dev, int ioaddr)
 	return 0;
 
 err_out:
-	release_region(ioaddr, AT1700_IO_EXTENT);
+	release_io_regions(ioaddr);
 	return ret;
 }
 
@@ -599,6 +706,13 @@ err_out:
 #define EE_CS			0x20	/* EEPROM chip select, in reg. 16. */
 #define EE_DATA_WRITE	0x80	/* EEPROM chip data in, in reg. 17. */
 #define EE_DATA_READ	0x80	/* EEPROM chip data out, in reg. 17. */
+
+/* Delay between EEPROM clock transitions. */
+#ifdef CONFIG_X86_PC9800
+#define eeprom_delay()	outb(0, 0x5f)
+#else
+#define eeprom_delay()	do { } while (0)
+#endif
 
 /* The EEPROM commands include the alway-set leading bit. */
 #define EE_WRITE_CMD	(5 << 6)
@@ -619,17 +733,22 @@ static int __init read_eeprom(long ioaddr, int location)
 		short dataval = (read_cmd & (1 << i)) ? EE_DATA_WRITE : 0;
 		outb(EE_CS, ee_addr);
 		outb(dataval, ee_daddr);
+		eeprom_delay();
 		outb(EE_CS | EE_SHIFT_CLK, ee_addr);	/* EEPROM clock tick. */
+		eeprom_delay();
 	}
 	outb(EE_DATA_WRITE, ee_daddr);
 	for (i = 16; i > 0; i--) {
 		outb(EE_CS, ee_addr);
+		eeprom_delay();
 		outb(EE_CS | EE_SHIFT_CLK, ee_addr);
+		eeprom_delay();
 		retval = (retval << 1) | ((inb(ee_daddr) & EE_DATA_READ) ? 1 : 0);
 	}
 
 	/* Terminate the EEPROM access. */
 	outb(EE_CS, ee_addr);
+	eeprom_delay();
 	outb(EE_SHIFT_CLK, ee_addr);
 	outb(0, ee_addr);
 	return retval;
