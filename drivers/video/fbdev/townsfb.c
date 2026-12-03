@@ -20,6 +20,7 @@
 #include <linux/kernel.h>
 #include <linux/errno.h>
 #include <linux/string.h>
+#include <linux/uaccess.h>
 #include <linux/mm.h>
 #include <linux/tty.h>
 #include <linux/slab.h>
@@ -886,6 +887,48 @@ static int townsfb_release(struct fb_info *info, int user)
     return 0;
 }
 
+static ssize_t townsfb_read(struct fb_info *info, char __user *buf,
+			    size_t count, loff_t *ppos)
+{
+	unsigned long p = *ppos, total;
+	ssize_t copied = 0;
+	u8 *tmp;
+
+	if (!info->screen_base)
+		return -ENODEV;
+
+	total = info->screen_size;
+	if (!total)
+		total = info->fix.smem_len;
+	if (p >= total)
+		return 0;
+	if (count > total - p)
+		count = total - p;
+
+	tmp = kmalloc(PAGE_SIZE, GFP_KERNEL);
+	if (!tmp)
+		return -ENOMEM;
+
+	while (count) {
+		size_t c = count > PAGE_SIZE ? PAGE_SIZE : count;
+
+		memcpy_fromio(tmp, info->screen_base + p, c);
+		if (copy_to_user(buf, tmp, c)) {
+			if (!copied)
+				copied = -EFAULT;
+			break;
+		}
+		p += c;
+		buf += c;
+		count -= c;
+		copied += c;
+	}
+	kfree(tmp);
+	if (copied > 0)
+		*ppos = p;
+	return copied;
+}
+
 
 static const struct fb_ops townsfb_ops = {
     .owner		= THIS_MODULE,
@@ -896,6 +939,7 @@ static const struct fb_ops townsfb_ops = {
     .fb_setcolreg	= towns_setcolreg,
     .fb_pan_display	= towns_pan_display,
     .fb_blank		= townsfb_blank,
+    .fb_read		= townsfb_read,
     .fb_fillrect	= cfb_fillrect,
     .fb_copyarea	= cfb_copyarea,
     .fb_imageblit	= cfb_imageblit,
