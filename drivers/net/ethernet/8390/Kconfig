@@ -130,6 +130,34 @@ config NE2K_LGY98
 	  To compile this driver as a module, choose M here. The module
 	  will be called ne2k-lgy98.
 
+config NE2K_CBUS
+	tristate "NEC PC-9800 C-Bus NE2000-compatible cards"
+	depends on X86_PC9800 && ISA && HAS_IOPORT
+	select CRC32
+	help
+	  Support for NE2000-compatible Ethernet adapters on the NEC
+	  PC-9800 C-Bus (LA-98, LGY-98, EGY-98, PC-9801-108, C-NET(98)E/L
+	  and others).  These boards keep the 8390 register set but move
+	  the data and reset ports, so the ISA NE2000 driver cannot drive
+	  them.
+
+	  The driver probes the known C-Bus I/O addresses by default; the
+	  io=, irq= and hwtype= module parameters (or the io and irq boot
+	  options) limit probing to a specific board.
+
+	  To compile this driver as a module, choose M here. The module
+	  will be called ne2k-cbus.
+
+config NE2K_CBUS_CNET98EL_IO_BASE
+	hex "C-NET(98)E/L configuration port base"
+	depends on NE2K_CBUS
+	default 0xaaed
+	help
+	  Base address of the configuration port used to enable the
+	  C-NET(98)E/L C-Bus Ethernet adapter.  The default matches the
+	  factory setting; change it only if your adapter is configured
+	  differently.
+
 config NE2K_PCI
 	tristate "PCI NE2000 and clones support (see help)"
 	depends on PCI && HAS_IOPORT
