@@ -7,6 +7,22 @@
 struct pc98_boot_disk_setup;
 
 #ifdef CONFIG_X86_PC9800
+/*
+ * DMA capabilities of the machine.  The four 8237 channels reach 16 MiB
+ * through the classic page registers at 0x21-0x27.  The extended page
+ * registers at 0xe05-0xe0b that would lift the limit to 32 bits exist
+ * only on later machines and stay disabled until one is confirmed, so
+ * DMA buffers must live below 16 MiB and must not cross a 64 KiB
+ * boundary.
+ */
+struct pc9800_dma_caps {
+	unsigned int address_bits;	/* 24, or 32 with extended pages */
+	unsigned int boundary;		/* transfers must not cross this */
+	bool extended_page;
+};
+
+extern struct pc9800_dma_caps pc9800_dma_caps;
+
 void pc9800_init_platform(void);
 void pc9800_set_boot_disk_info(const struct pc98_boot_disk_setup *info);
 bool pc9800_get_boot_disk_geometry(unsigned int *heads,

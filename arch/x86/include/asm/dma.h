@@ -12,6 +12,10 @@
 #include <linux/spinlock.h>	/* And spinlocks */
 #include <asm/io.h>		/* need byte IO */
 
+#if defined(CONFIG_X86_PC9800)
+#include <asm/pc9800.h>
+#endif
+
 #ifdef HAVE_REALLY_SLOW_DMA_CONTROLLER
 #define dma_outb	outb_p
 #else
@@ -81,12 +85,12 @@
 #define MAX_DMA32_PFN (1UL << (32 - PAGE_SHIFT))
 
 #ifdef CONFIG_X86_32
-/* The maximum address that we can perform a DMA transfer to on this platform */
-#if defined(CONFIG_X86_PC9800)
-#define MAX_DMA_ADDRESS      (~0UL)
-#else
+/*
+ * The maximum address that we can perform a DMA transfer to on this
+ * platform.  PC-98 reaches memory above 16 MiB only through the extended
+ * page registers, which are not enabled by default (see pc9800_dma_caps).
+ */
 #define MAX_DMA_ADDRESS      (PAGE_OFFSET + 0x1000000)
-#endif
 #else
 /* Compat define for old dma zone */
 #define MAX_DMA_ADDRESS ((unsigned long)__va(MAX_DMA_PFN << PAGE_SHIFT))
@@ -381,7 +385,13 @@ static inline void set_dma_mode(unsigned int dmanr, char mode)
 }
 
 #if defined(CONFIG_X86_PC9800)
-/* Set only the page register bits of the transfer address. */
+/*
+ * Set only the page register bits of the transfer address.
+ * The extended page registers at 0xe05-0xe0b exist only on machines that
+ * can address memory above 16 MiB; on the others they may collide with
+ * whatever else decodes that range, so gate them on the platform
+ * capability.
+ */
 static inline void set_dma_page(unsigned int dmanr, unsigned int pagenr)
 {
 	unsigned char low = pagenr & 0xff;
@@ -390,19 +400,23 @@ static inline void set_dma_page(unsigned int dmanr, unsigned int pagenr)
 	switch (dmanr) {
 	case 0:
 		dma_outb(low, DMA_PAGE_0);
-		dma_outb(high, DMA_Ex_PAGE_0);
+		if (pc9800_dma_caps.extended_page)
+			dma_outb(high, DMA_Ex_PAGE_0);
 		break;
 	case 1:
 		dma_outb(low, DMA_PAGE_1);
-		dma_outb(high, DMA_Ex_PAGE_1);
+		if (pc9800_dma_caps.extended_page)
+			dma_outb(high, DMA_Ex_PAGE_1);
 		break;
 	case 2:
 		dma_outb(low, DMA_PAGE_2);
-		dma_outb(high, DMA_Ex_PAGE_2);
+		if (pc9800_dma_caps.extended_page)
+			dma_outb(high, DMA_Ex_PAGE_2);
 		break;
 	case 3:
 		dma_outb(low, DMA_PAGE_3);
-		dma_outb(high, DMA_Ex_PAGE_3);
+		if (pc9800_dma_caps.extended_page)
+			dma_outb(high, DMA_Ex_PAGE_3);
 		break;
 	}
 }

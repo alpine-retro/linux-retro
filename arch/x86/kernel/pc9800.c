@@ -44,6 +44,18 @@
 unsigned long pc9800_pit_tick_rate = PC98_CLOCK_5MHZ;
 EXPORT_SYMBOL_GPL(pc9800_pit_tick_rate);
 
+/*
+ * The stock 8237 pair reaches 16 MiB through the page registers.  The
+ * extended page registers are not enabled until a machine that provides
+ * them is confirmed, so keep the conservative default.
+ */
+struct pc9800_dma_caps pc9800_dma_caps = {
+	.address_bits	= 24,
+	.boundary	= 0x10000,
+	.extended_page	= false,
+};
+EXPORT_SYMBOL_GPL(pc9800_dma_caps);
+
 #define PC9800_MAX_DISK_GEOMETRIES	12
 
 struct pc9800_disk_geometry {
