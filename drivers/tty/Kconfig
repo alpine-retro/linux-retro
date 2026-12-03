@@ -49,6 +49,13 @@ config CONSOLE_TRANSLATIONS
 	  This enables support for font mapping and Unicode translation
 	  on virtual consoles.
 
+config VT_UNICODE
+	bool
+	help
+	  Keep a Unicode mirror of the virtual console contents so that
+	  console drivers can render CJK glyphs for wide characters. This
+	  is selected by console fonts and font providers which need it.
+
 config VT_CONSOLE
 	bool "Support for console on virtual terminal" if EXPERT
 	depends on VT

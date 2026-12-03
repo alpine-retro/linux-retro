@@ -243,7 +243,9 @@ static int vc_selection_store_chars(struct vc_data *vc, bool unicode)
 			}
 			obp = bp;
 		}
-		if (c > 0x80)
+		if (unicode && i + 2 <= vc_sel.end &&
+		    (screen_glyph(vc, i) & 0xff) == 0xff &&
+		    (screen_glyph(vc, i + 2) & 0xff) == 0xfe)
 			i += 2;
 	}
 	vc_sel.buf_len = bp - vc_sel.buffer;

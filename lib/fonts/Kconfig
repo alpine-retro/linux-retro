@@ -132,16 +132,20 @@ config FONT_CJK_16x16
 	bool "CJK 16x16 font" if FONTS
 	depends on FRAMEBUFFER_CONSOLE && VT_CONSOLE
 	select CONSOLE_TRANSLATIONS
-	default y if !SPARC
+	select VT_UNICODE
+	default y if !SPARC && !CJK_FONT_PROVIDER
 	help
 	  This is a high resolution console font that covers Unicode Basic
 	  Multilingual Plane (BMP), mostly is CJK font. If you want basic Unicode
-	  support on the VT console, say Y.
+	  support on the VT console, say Y.  With CJK glyph providers enabled
+	  the font ROM is read at runtime instead, saving the 2 MiB of font
+	  data; enable this as a fallback if the ROM is unavailable.
 
 config FONT_CJK_32x32
 	bool "CJK 32x32 font" if FONTS
 	depends on FRAMEBUFFER_CONSOLE && VT_CONSOLE
 	select CONSOLE_TRANSLATIONS
+	select VT_UNICODE
 	default n
 	help
 	  This is a more higher resolution console font that covers Unicode Basic

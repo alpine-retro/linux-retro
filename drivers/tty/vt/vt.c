@@ -316,20 +316,12 @@ static inline u16 *screenpos(const struct vc_data *vc, unsigned int offset,
 	return (u16 *)(origin + offset);
 }
 
-static void con_putc(struct vc_data *vc, u16 ca, unsigned int y, unsigned int x)
+static void con_putc(struct vc_data *vc, u16 *ca, unsigned int y, unsigned int x)
 {
 	if (vc->vc_sw->con_putc)
-		vc->vc_sw->con_putc(vc, ca, y, x);
+		vc->vc_sw->con_putc(vc, *ca, y, x);
 	else
-		vc->vc_sw->con_putcs(vc, &ca, 1, y, x);
-}
-
-static inline u16 *screenpos_utf8(const struct vc_data *vc, int offset,
-		bool viewed)
-{
-	unsigned long origin = viewed ? vc->vc_visible_origin : vc->vc_origin;
-
-	return (u16 *)(origin + offset + vc->vc_screenbuf_size);
+		vc->vc_sw->con_putcs(vc, ca, 1, y, x);
 }
 
 /* Called  from the keyboard irq path.. */
@@ -506,21 +498,17 @@ static void vc_uniscr_copy_area(u32 **dst_lines,
 }
 
 /*
- * Called from vcs_read() to make sure unicode screen retrieval is possible.
- * This will initialize the unicode screen buffer if not already done.
- * This returns 0 if OK, or a negative error code otherwise.
- * In particular, -ENODATA is returned if the console is not in UTF-8 mode.
+ * Initialize the Unicode screen buffer if not already done.  The initial
+ * contents are an imperfect reverse translation; true Unicode content is
+ * available after a complete screen refresh.
  */
-int vc_uniscr_check(struct vc_data *vc)
+int vc_uniscr_ensure(struct vc_data *vc)
 {
 	u32 **uni_lines;
 	unsigned short *p;
 	int x, y, mask;
 
 	WARN_CONSOLE_UNLOCKED();
-
-	if (!vc->vc_utf)
-		return -ENODATA;
 
 	if (vc->vc_uni_lines)
 		return 0;
@@ -529,12 +517,6 @@ int vc_uniscr_check(struct vc_data *vc)
 	if (!uni_lines)
 		return -ENOMEM;
 
-	/*
-	 * Let's populate it initially with (imperfect) reverse translation.
-	 * This is the next best thing we can do short of having it enabled
-	 * from the start even when no users rely on this functionality. True
-	 * unicode content will be available after a complete screen refresh.
-	 */
 	p = (unsigned short *)vc->vc_origin;
 	mask = vc->vc_hi_font_mask | 0xff;
 	for (y = 0; y < vc->vc_rows; y++) {
@@ -548,6 +530,21 @@ int vc_uniscr_check(struct vc_data *vc)
 	vc->vc_uni_lines = uni_lines;
 
 	return 0;
+}
+EXPORT_SYMBOL_GPL(vc_uniscr_ensure);
+
+/*
+ * Called from vcs_read() to make sure unicode screen retrieval is possible.
+ * This returns -ENODATA if the console is not in UTF-8 mode.
+ */
+int vc_uniscr_check(struct vc_data *vc)
+{
+	WARN_CONSOLE_UNLOCKED();
+
+	if (!vc->vc_utf)
+		return -ENODATA;
+
+	return vc_uniscr_ensure(vc);
 }
 
 /*
@@ -618,10 +615,6 @@ static void con_scroll(struct vc_data *vc, unsigned int top,
 	}
 	scr_memmovew(dst, src, (rows - nr) * vc->vc_size_row);
 	scr_memsetw(clear, vc->vc_video_erase_char, vc->vc_size_row * nr);
-	dst += (vc->vc_screenbuf_size >> 1);
-	src += (vc->vc_screenbuf_size >> 1);
-	scr_memmovew(dst, src, (rows - nr) * vc->vc_size_row);
-	scr_memsetw(clear, 0, vc->vc_size_row * nr);
 }
 
 static void do_update_region(struct vc_data *vc, unsigned long start, int count)
@@ -780,16 +773,17 @@ void complement_pos(struct vc_data *vc, int offset)
 {
 	static int old_offset = -1;
 	static unsigned short old;
-	static unsigned short old_utf;
 	static unsigned short oldx, oldy;
 
 	WARN_CONSOLE_UNLOCKED();
 
 	if (old_offset != -1 && old_offset >= 0 &&
 	    old_offset < vc->vc_screenbuf_size) {
-		scr_writew(old, screenpos(vc, old_offset, true));
+		u16 *p = screenpos(vc, old_offset, true);
+
+		scr_writew(old, p);
 		if (con_should_update(vc))
-			con_putc(vc, (old_utf << 16) | old, oldy, oldx);
+			con_putc(vc, p, oldy, oldx);
 		notify_update(vc);
 	}
 
@@ -799,15 +793,13 @@ void complement_pos(struct vc_data *vc, int offset)
 	    offset < vc->vc_screenbuf_size) {
 		unsigned short new;
 		u16 *p = screenpos(vc, offset, true);
-		u16 *p_utf = screenpos(vc, offset, true);
 		old = scr_readw(p);
-		old_utf = scr_readw(p_utf);
 		new = old ^ vc->vc_complement_mask;
 		scr_writew(new, p);
 		if (con_should_update(vc)) {
 			oldx = (offset >> 1) % vc->vc_cols;
 			oldy = (offset >> 1) / vc->vc_cols;
-			con_putc(vc, (old_utf << 16) | new, oldy, oldx);
+			con_putc(vc, p, oldy, oldx);
 		}
 		notify_update(vc);
 	}
@@ -861,7 +853,7 @@ static void add_softcursor(struct vc_data *vc)
 		i ^= CUR_FG;
 	scr_writew(i, (u16 *)vc->vc_pos);
 	if (con_should_update(vc))
-		con_putc(vc, i, vc->state.y, vc->state.x);
+		con_putc(vc, (u16 *)vc->vc_pos, vc->state.y, vc->state.x);
 }
 
 static void hide_softcursor(struct vc_data *vc)
@@ -869,7 +861,7 @@ static void hide_softcursor(struct vc_data *vc)
 	if (softcursor_original != -1) {
 		scr_writew(softcursor_original, (u16 *)vc->vc_pos);
 		if (con_should_update(vc))
-			con_putc(vc, softcursor_original, vc->state.y,
+			con_putc(vc, (u16 *)vc->vc_pos, vc->state.y,
 				 vc->state.x);
 		softcursor_original = -1;
 	}
@@ -1121,9 +1113,16 @@ int vc_allocate(unsigned int currcons)	/* return 0 on success */
 	    vc->vc_screenbuf_size > KMALLOC_MAX_SIZE || !vc->vc_screenbuf_size)
 		goto err_free;
 	err = -ENOMEM;
-	vc->vc_screenbuf = kzalloc(vc->vc_screenbuf_size * 2, GFP_KERNEL);
+	vc->vc_screenbuf = kzalloc(vc->vc_screenbuf_size, GFP_KERNEL);
 	if (!vc->vc_screenbuf)
 		goto err_free;
+
+	if (IS_ENABLED(CONFIG_VT_UNICODE)) {
+		vc->vc_uni_lines = vc_uniscr_alloc(vc->vc_cols, vc->vc_rows);
+		if (!vc->vc_uni_lines)
+			goto err_free_screenbuf;
+		vc_uniscr_clear_lines(vc, 0, vc->vc_rows);
+	}
 
 	/* If no drivers have overridden us and the user didn't pass a
 	   boot option, default to displaying the cursor */
@@ -1135,6 +1134,8 @@ int vc_allocate(unsigned int currcons)	/* return 0 on success */
 	atomic_notifier_call_chain(&vt_notifier_list, VT_ALLOCATE, &param);
 
 	return 0;
+err_free_screenbuf:
+	kfree(vc->vc_screenbuf);
 err_free:
 	visual_deinit(vc);
 	kfree(vc);
@@ -1175,7 +1176,6 @@ static int vc_do_resize(struct tty_struct *tty, struct vc_data *vc,
 	unsigned long old_origin, new_origin, new_scr_end, rlth, rrem, err = 0;
 	unsigned long end;
 	unsigned int old_rows, old_row_size, first_copied_row;
-	unsigned int old_screen_size;
 	unsigned int new_cols, new_rows, new_row_size, new_screen_size;
 	unsigned short *oldscreen, *newscreen;
 	u32 **new_uniscr = NULL;
@@ -1212,7 +1212,7 @@ static int vc_do_resize(struct tty_struct *tty, struct vc_data *vc,
 
 	if (new_screen_size > KMALLOC_MAX_SIZE || !new_screen_size)
 		return -EINVAL;
-	newscreen = kzalloc(new_screen_size * 2, GFP_USER);
+	newscreen = kzalloc(new_screen_size, GFP_USER);
 	if (!newscreen)
 		return -ENOMEM;
 
@@ -1229,7 +1229,6 @@ static int vc_do_resize(struct tty_struct *tty, struct vc_data *vc,
 
 	old_rows = vc->vc_rows;
 	old_row_size = vc->vc_size_row;
-	old_screen_size = old_row_size * old_rows;
 
 	err = resize_screen(vc, new_cols, new_rows, from_user);
 	if (err) {
@@ -1278,23 +1277,15 @@ static int vc_do_resize(struct tty_struct *tty, struct vc_data *vc,
 	while (old_origin < end) {
 		scr_memcpyw((unsigned short *) new_origin,
 			    (unsigned short *) old_origin, rlth);
-		scr_memcpyw((unsigned short *) new_origin + (new_screen_size >> 1),
-			    (unsigned short *) old_origin + (old_screen_size >> 1), rlth);
-		if (rrem) {
+		if (rrem)
 			scr_memsetw((void *)(new_origin + rlth),
 				    vc->vc_video_erase_char, rrem);
-			scr_memsetw((void *)(new_origin + rlth + (new_screen_size)),
-				    vc->vc_video_erase_char, rrem);
-		}
 		old_origin += old_row_size;
 		new_origin += new_row_size;
 	}
-	if (new_scr_end > new_origin) {
+	if (new_scr_end > new_origin)
 		scr_memsetw((void *)new_origin, vc->vc_video_erase_char,
 			    new_scr_end - new_origin);
-		scr_memsetw((void *)new_origin + (new_screen_size), vc->vc_video_erase_char,
-			    new_scr_end - new_origin);
-	}
 	oldscreen = vc->vc_screenbuf;
 	vc->vc_screenbuf = newscreen;
 	vc->vc_screenbuf_size = new_screen_size;
@@ -3566,7 +3557,14 @@ static int vc_con_write_normal(struct vc_data *vc, int tc, int c,
 			 * end up with having question marks only.
 			 */
 			tc = c;
-		} else if (c > 0xff) {
+		} else if (c > 0xff && (width == 2 ||
+					IS_ENABLED(CONFIG_VT_UNICODE))) {
+			/* A glyph missing from the font is still stored
+			 * as the cell marker: a 0xff/0xfe pair for wide
+			 * characters, a single 0xff cell for narrow ones
+			 * (e.g. halfwidth katakana).  The console driver
+			 * resolves it through the Unicode mirror.
+			 */
 			tc = 0xff;
 		} else {
 			/*
@@ -3640,8 +3638,6 @@ static int vc_con_write_normal(struct vc_data *vc, int tc, int c,
 				   (unsigned short *) vc->vc_pos);
 		}
 #endif /* CONFIG_CONSOLE_KANJI */
-		scr_writew(next_c, (u16 *)vc->vc_pos + (vc->vc_screenbuf_size >> 1));
-
 		if (con_should_update(vc) && draw->x < 0) {
 			draw->x = vc->state.x;
 			draw->from = vc->vc_pos;
@@ -3658,13 +3654,6 @@ static int vc_con_write_normal(struct vc_data *vc, int tc, int c,
 			break;
 
 		tc = 0xfe;
-		continue;
-
-		/* A space is printed in the second column */
-		tc = conv_uni_to_pc(vc, ' ');
-		if (tc < 0)
-			tc = ' ';
-		next_c = ' ';
 	}
 	notify_write(vc, c);
 
@@ -3705,6 +3694,8 @@ static int do_con_write(struct tty_struct *tty, const u8 *buf, int count)
 
 	vc->vc_utf = 1;
 	vc->vc_disp_ctrl = 0;
+	if (IS_ENABLED(CONFIG_VT_UNICODE))
+		vc_uniscr_ensure(vc);
 	param.vc = vc;
 
 	while (!tty->flow.stopped && count) {
@@ -4298,7 +4289,7 @@ static int __init con_init(void)
 		tty_port_init(&vc->port);
 		visual_init(vc, currcons, true);
 		/* Assuming vc->vc_{cols,rows,screenbuf_size} are sane here. */
-		vc->vc_screenbuf = kzalloc(vc->vc_screenbuf_size * 2, GFP_NOWAIT);
+		vc->vc_screenbuf = kzalloc(vc->vc_screenbuf_size, GFP_NOWAIT);
 		vc_init(vc, currcons || !vc->vc_sw->con_save_screen);
 	}
 	currcons = fg_console = 0;
@@ -5517,10 +5508,7 @@ u16 screen_glyph(const struct vc_data *vc, int offset)
 {
 	u16 w = scr_readw(screenpos(vc, offset, true));
 	u16 c = w & 0xff;
-	u16 c_utf = scr_readw(screenpos_utf8(vc, offset, true));
 
-	if ((c == 0xff || c == 0xfe) && c_utf)
-		return c_utf;
 	if (w & vc->vc_hi_font_mask)
 		c |= 0x100;
 	return c;
