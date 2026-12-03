@@ -1607,6 +1607,16 @@ config RTC_DRV_TOWNS
 	  This driver can also be built as a module. If so, the module
 	  will be called rtc-towns.
 
+config RTC_DRV_PC98
+	tristate "NEC PC-9800 RTC support"
+	depends on X86_PC9800
+	help
+	  Say Y or M here to enable RTC support on NEC PC-9800 series
+	  machines.  This exposes the uPD4990A real-time clock through
+	  /dev/rtc and /proc/driver/rtc.
+	  This driver can also be built as a module. If so, the module
+	  will be called rtc-pc98.
+
 config RTC_DRV_PXA
 	tristate "PXA27x/PXA3xx"
 	depends on ARCH_PXA

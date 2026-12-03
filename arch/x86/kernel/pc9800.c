@@ -22,6 +22,8 @@
 #include <linux/export.h>
 #include <linux/init.h>
 #include <linux/io.h>
+#include <linux/platform_device.h>
+#include <linux/spinlock.h>
 #include <linux/time.h>
 #include <linux/timex.h>
 
@@ -167,10 +169,14 @@ EXPORT_SYMBOL_GPL(pc9800_get_boot_disk_geometry_for);
 
 #define RTC_STB		0x08
 #define RTC_CLK		0x10
+#define RTC_DATA	0x20
 
 #define RTC_CMD_HOLD	0x00
 #define RTC_CMD_SHIFT	0x01
+#define RTC_CMD_TIMESET	0x02
 #define RTC_CMD_READ	0x03
+
+static DEFINE_SPINLOCK(pc9800_rtc_lock);
 
 static void pc9800_emergency_restart(void)
 {
@@ -223,10 +229,44 @@ static u8 pc9800_rtc_shift_byte(void)
 	return val;
 }
 
-static void pc9800_get_wallclock(struct timespec64 *now)
+/*
+ * After the shift command the chip needs about 19 us before the first bit
+ * is valid; one pass through the I/O delay port takes roughly a microsecond
+ * on the slowest machines.
+ */
+static void pc9800_rtc_shift_delay(void)
 {
-	u8 sec, min, hour, day, month_week, year;
-	unsigned int y;
+	int i;
+
+	for (i = 0; i < 20; i++)
+		pc9800_io_wait();
+}
+
+/*
+ * Data is sampled on the clock edge; keeping it valid through both edges
+ * costs nothing and covers the shift-register timing either way.
+ */
+static void pc9800_rtc_shift_out_byte(u8 val)
+{
+	int i;
+
+	for (i = 0; i < 8; i++) {
+		u8 data = (val >> i) & 1 ? RTC_DATA : 0;
+
+		outb(data, PC98_RTC_CTRL);
+		pc9800_io_wait();
+		outb(data | RTC_CLK, PC98_RTC_CTRL);
+		pc9800_io_wait();
+		outb(data, PC98_RTC_CTRL);
+		pc9800_io_wait();
+	}
+}
+
+void pc9800_rtc_read_raw(struct pc9800_rtc_raw *raw)
+{
+	unsigned long flags;
+
+	spin_lock_irqsave(&pc9800_rtc_lock, flags);
 
 	/*
 	 * Later PC-98 models can expose the uPD4993 extended serial format,
@@ -239,31 +279,81 @@ static void pc9800_get_wallclock(struct timespec64 *now)
 
 	pc9800_rtc_cmd(RTC_CMD_READ);		/* latch the current time */
 	pc9800_rtc_cmd(RTC_CMD_SHIFT);		/* and start clocking it out */
+	pc9800_rtc_shift_delay();
 
-	sec		= pc9800_rtc_shift_byte();
-	min		= pc9800_rtc_shift_byte();
-	hour		= pc9800_rtc_shift_byte();
-	day		= pc9800_rtc_shift_byte();
-	month_week	= pc9800_rtc_shift_byte();
-	year		= pc9800_rtc_shift_byte();
+	raw->sec	= pc9800_rtc_shift_byte();
+	raw->min	= pc9800_rtc_shift_byte();
+	raw->hour	= pc9800_rtc_shift_byte();
+	raw->mday	= pc9800_rtc_shift_byte();
+	raw->month_week	= pc9800_rtc_shift_byte();
+	raw->year	= pc9800_rtc_shift_byte();
 
 	pc9800_rtc_cmd(RTC_CMD_HOLD);
 
+	spin_unlock_irqrestore(&pc9800_rtc_lock, flags);
+}
+EXPORT_SYMBOL_GPL(pc9800_rtc_read_raw);
+
+int pc9800_rtc_write_raw(const struct pc9800_rtc_raw *raw)
+{
+	const u8 bytes[6] = {
+		raw->sec, raw->min, raw->hour, raw->mday, raw->month_week,
+		raw->year,
+	};
+	unsigned long flags;
+	int i;
+
+	spin_lock_irqsave(&pc9800_rtc_lock, flags);
+
+	outb(0, PC98_RTC_MODE);
+	pc9800_io_wait();
+
+	pc9800_rtc_cmd(RTC_CMD_SHIFT);
+	for (i = 0; i < sizeof(bytes); i++)
+		pc9800_rtc_shift_out_byte(bytes[i]);
+
+	/* Transfer the shift register and stop the counters, then release. */
+	pc9800_rtc_cmd(RTC_CMD_TIMESET);
+	pc9800_rtc_cmd(RTC_CMD_HOLD);
+
+	spin_unlock_irqrestore(&pc9800_rtc_lock, flags);
+	return 0;
+}
+EXPORT_SYMBOL_GPL(pc9800_rtc_write_raw);
+
+static void pc9800_get_wallclock(struct timespec64 *now)
+{
+	struct pc9800_rtc_raw raw;
+	unsigned int y;
+
+	pc9800_rtc_read_raw(&raw);
+
 	/* Everything is BCD except the month, which is a plain 1-12 in the top
 	 * nibble with the weekday below it. The year has two digits. */
-	y = bcd2bin(year);
+	y = bcd2bin(raw.year);
 	y += (y < 80) ? 2000 : 1900;
 
-	now->tv_sec = mktime64(y, month_week >> 4, bcd2bin(day),
-			       bcd2bin(hour), bcd2bin(min), bcd2bin(sec));
+	now->tv_sec = mktime64(y, raw.month_week >> 4, bcd2bin(raw.mday),
+			       bcd2bin(raw.hour), bcd2bin(raw.min),
+			       bcd2bin(raw.sec));
 	now->tv_nsec = 0;
 }
 
 static int pc9800_set_wallclock(const struct timespec64 *now)
 {
-	/* Writing the uPD4990A back is not implemented: the emulator ignores
-	 * the time-set command, so there is no way to test it here. */
-	return -ENODEV;
+	struct pc9800_rtc_raw raw;
+	struct tm tm;
+
+	time64_to_tm(now->tv_sec, 0, &tm);
+
+	raw.sec		= bin2bcd(tm.tm_sec);
+	raw.min		= bin2bcd(tm.tm_min);
+	raw.hour	= bin2bcd(tm.tm_hour);
+	raw.mday	= bin2bcd(tm.tm_mday);
+	raw.month_week	= ((tm.tm_mon + 1) << 4) | tm.tm_wday;
+	raw.year	= bin2bcd((tm.tm_year + 1900) % 100);
+
+	return pc9800_rtc_write_raw(&raw);
 }
 
 
@@ -500,3 +590,14 @@ static int __init pc9800_reboot_init(void)
 	return 0;
 }
 arch_initcall(pc9800_reboot_init);
+
+static struct platform_device pc9800_rtc_device = {
+	.name	= "rtc-pc98",
+	.id	= -1,
+};
+
+static int __init pc9800_rtc_device_init(void)
+{
+	return platform_device_register(&pc9800_rtc_device);
+}
+device_initcall(pc9800_rtc_device_init);
