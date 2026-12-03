@@ -62,7 +62,7 @@
 #define FAT_START_ENT	2
 
 /* maximum number of clusters */
-#ifdef CONFIG_X86_TOWNS
+#if defined(__KERNEL__) && defined(CONFIG_X86_TOWNS)
 #define MAX_FAT12	0xFFF
 #define MAX_FAT16	0xFFFF
 #else

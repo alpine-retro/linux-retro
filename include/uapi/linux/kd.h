@@ -183,7 +183,6 @@ struct console_font {
 
 #define KD_FONT_FLAG_DONT_RECALC 	1	/* Don't recalculate hw charcell size [compat] */
 
-#if defined(CONFIG_X86_TOWNS) || defined(CONFIG_X86_PC9800)
 struct kanji_font_map {
 	unsigned short jis_code;
 	unsigned char map_high[16];
@@ -197,7 +196,6 @@ struct kanji_font_map {
 # define KDSKBTYPE        0x4BFD	/* set keyboard type */
 # define KD_GETKANJICODE  0x4BFE
 # define KD_SETKANJICODE  0x4BFF
-#endif /* CONFIG_X86_TOWNS || CONFIG_X86_PC9800 */
 
 /* note: 0x4B00-0x4B4E all have had a value at some time;
    don't reuse for the time being */

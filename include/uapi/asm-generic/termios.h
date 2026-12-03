@@ -44,10 +44,8 @@ struct termio {
 #define TIOCM_OUT1	0x2000
 #define TIOCM_OUT2	0x4000
 #define TIOCM_LOOP	0x8000
-#ifdef CONFIG_X86_TOWNS
 #define TIOCM_RXEN	0x200 /* Receive Enable */
 #define TIOCM_TXE	0x400 /* Transmit Enable */
-#endif
 
 /* ioctl (fd, TIOCSERGETLSR, &result) where result may be as below */
 

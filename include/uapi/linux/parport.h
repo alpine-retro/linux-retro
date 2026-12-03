@@ -22,7 +22,7 @@
 #define PARPORT_IRQ_PROBEONLY -3
 #define PARPORT_IOHI_AUTO -1
 
-#if (defined(CONFIG_PARPORT_FM) || defined(CONFIG_PARPORT_FM_MODULE))
+#if defined(__KERNEL__) && (defined(CONFIG_PARPORT_FM) || defined(CONFIG_PARPORT_FM_MODULE))
 #define PARPORT_CONTROL_STROBE    0x0 /* no operation */
 #define PARPORT_CONTROL_AUTOFD    0x0 /* no operation */
 #define PARPORT_CONTROL_INIT      0x0 /* no operation */

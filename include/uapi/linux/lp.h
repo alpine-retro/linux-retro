@@ -30,7 +30,7 @@
 #define LP_NO_REVERSE  0x0400 /* No reverse mode available. */
 #define LP_DATA_AVAIL  0x0800 /* Data is available. */
 
-#ifdef CONFIG_X86_TOWNS
+#if defined(__KERNEL__) && defined(CONFIG_X86_TOWNS)
 /* 
  * bit defines for status port 1
  * base

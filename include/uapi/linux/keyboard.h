@@ -38,7 +38,7 @@
 #define KT_ASCII	9
 #define KT_LOCK		10
 #define KT_LETTER	11	/* symbol that can be acted upon by CapsLock */
-#ifdef CONFIG_X86_TOWNS
+#if defined(__KERNEL__) && defined(CONFIG_X86_TOWNS)
 #define KT_TOWNS	12
 #else
 #define KT_SLOCK	12
@@ -451,7 +451,7 @@
 
 #define NR_LOCK		9
 
-#ifdef CONFIG_X86_TOWNS
+#if defined(__KERNEL__) && defined(CONFIG_X86_TOWNS)
 #define NR_TOWNS	5
 
 #define K_JIS7		K(KT_TOWNS,0)

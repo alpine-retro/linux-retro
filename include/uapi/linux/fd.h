@@ -68,7 +68,7 @@ struct floppy_struct {
 /*
  * Formatting (obsolete)
  */
-#ifdef CONFIG_X86_TOWNS
+#if defined(__KERNEL__) && defined(CONFIG_X86_TOWNS)
 #define FD_FILL_BYTE 0xE5 /* format fill byte. */
 #else
 #define FD_FILL_BYTE 0xF6 /* format fill byte. */

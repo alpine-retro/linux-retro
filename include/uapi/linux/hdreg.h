@@ -330,7 +330,7 @@ struct hd_geometry {
 
 /* hd/ide ctl's that pass (arg) ptrs to user space are numbered 0x030n/0x031n */
 #define HDIO_GETGEO		0x0301	/* get device geometry */
-#ifdef CONFIG_X86_TOWNS
+#if defined(__KERNEL__) && defined(CONFIG_X86_TOWNS)
 # define HDIO_FMGETGEO 0x03F1
    struct fmhd_geometry {
       unsigned char id;

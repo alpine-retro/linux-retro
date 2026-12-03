@@ -20,7 +20,7 @@
 /* 82077's data rate select register (W) */
 #define FD_DSR		4
 
-#ifdef CONFIG_X86_TOWNS
+#if defined(__KERNEL__) && defined(CONFIG_X86_TOWNS)
 #define FD_STATUS	0
 #define FD_TRACK	2
 #define FD_SECTOR	4
@@ -67,7 +67,7 @@
 #define DMA_WRITE	0x48
 
 #else /* !CONFIG_X86_TOWNS */
-#ifdef CONFIG_X86_PC9800
+#if defined(__KERNEL__) && defined(CONFIG_X86_PC9800)
 /* PC-98 FDC: status/data/control at base, base+2, base+4. */
 #define FD_STATUS	0
 #define FD_DATA		2
