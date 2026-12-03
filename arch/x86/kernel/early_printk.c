@@ -160,9 +160,29 @@ static void early_pc98serial_write(struct console *con, const char *str,
 	}
 }
 
+/*
+ * Non-blocking console read callback.  kgdboc_earlycon uses it to pick up
+ * debugger packets from the same UART the early console writes to, before
+ * the tty driver is registered.  Returning 0 means "no character yet".
+ */
+static int early_pc98serial_read(struct console *con, char *str,
+				 unsigned int count)
+{
+	int character;
+
+	if (!count)
+		return 0;
+	character = pc9800_8251_getc_raw();
+	if (character < 0)
+		return 0;
+	*str = character;
+	return 1;
+}
+
 static struct console early_pc98serial_console = {
 	.name = "earlypc98ser",
 	.write = early_pc98serial_write,
+	.read = early_pc98serial_read,
 	.flags = CON_PRINTBUFFER,
 	.index = -1,
 };

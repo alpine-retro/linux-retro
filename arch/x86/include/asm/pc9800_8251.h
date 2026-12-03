@@ -134,6 +134,18 @@ static inline bool pc9800_8251_putc_raw(u8 character)
 	return false;
 }
 
+/*
+ * Non-blocking receive: return the byte if the receiver has one, or -1.
+ * The early console exposes this as its console .read callback so that
+ * kgdboc_earlycon can talk to the debugger before the tty layer exists.
+ */
+static inline int pc9800_8251_getc_raw(void)
+{
+	if (!(pc9800_8251_read_status() & PC9800_8251_STATUS_RX_READY))
+		return -1;
+	return inb(PC9800_8251_DATA);
+}
+
 /* Wait for the transmitter to drain, with the same bounded-budget rule. */
 static inline bool pc9800_8251_flush_raw(void)
 {

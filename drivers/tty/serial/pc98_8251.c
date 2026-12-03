@@ -80,6 +80,7 @@ struct pc9800_8251_port {
 	u8 command;
 	u8 mode;
 	u8 modem_status;
+	bool polling;
 };
 
 static struct uart_driver pc9800_8251_driver;
@@ -332,6 +333,7 @@ static int pc9800_8251_startup(struct uart_port *port)
 		      PC98_COMMAND_DTR | PC98_COMMAND_TX_ENABLE;
 	pc9800_8251_command(port, up->command);
 
+	up->polling = false;
 	outb(0, PC98_INTERRUPT_ENABLE2);
 	outb(PC98_ENABLE_RX_INTERRUPT, PC98_INTERRUPT_CONTROL);
 	return 0;
@@ -426,7 +428,10 @@ static void pc9800_8251_set_termios(struct uart_port *port,
 		      PC98_COMMAND_DTR | PC98_COMMAND_TX_ENABLE;
 	pc9800_8251_command(port, up->command);
 	outb(0, PC98_INTERRUPT_ENABLE2);
-	outb(PC98_ENABLE_RX_INTERRUPT, PC98_INTERRUPT_CONTROL);
+	if (up->polling)
+		outb(PC98_DISABLE_RX_INTERRUPT, PC98_INTERRUPT_CONTROL);
+	else
+		outb(PC98_ENABLE_RX_INTERRUPT, PC98_INTERRUPT_CONTROL);
 	uart_port_unlock_irqrestore(port, flags);
 }
 
@@ -465,6 +470,44 @@ static int pc9800_8251_verify_port(struct uart_port *port,
 	return -EINVAL;
 }
 
+#ifdef CONFIG_CONSOLE_POLL
+/*
+ * Polled I/O for kgdboc.  The receiver is read straight from the data
+ * register and the transmitter uses the raw helper, so no interrupt is
+ * involved and both are safe with interrupts disabled.
+ */
+static int pc9800_8251_poll_init(struct uart_port *port)
+{
+	struct pc9800_8251_port *up = to_pc9800_port(port);
+
+	up->polling = true;
+	pc9800_8251_init_raw(pc9800_pit_tick_rate, 9600);
+	return 0;
+}
+
+static int pc9800_8251_poll_get_char(struct uart_port *port)
+{
+	unsigned long flags;
+	int character;
+
+	uart_port_lock_irqsave(port, &flags);
+	character = pc9800_8251_getc_raw();
+	uart_port_unlock_irqrestore(port, flags);
+
+	return character < 0 ? NO_POLL_CHAR : character;
+}
+
+static void pc9800_8251_poll_put_char(struct uart_port *port,
+				      unsigned char character)
+{
+	unsigned long flags;
+
+	uart_port_lock_irqsave(port, &flags);
+	pc9800_8251_putc_raw(character);
+	uart_port_unlock_irqrestore(port, flags);
+}
+#endif
+
 static const struct uart_ops pc9800_8251_ops = {
 	.tx_empty = pc9800_8251_tx_empty,
 	.set_mctrl = pc9800_8251_set_mctrl,
@@ -482,6 +525,11 @@ static const struct uart_ops pc9800_8251_ops = {
 	.request_port = pc9800_8251_request_port,
 	.config_port = pc9800_8251_config_port,
 	.verify_port = pc9800_8251_verify_port,
+#ifdef CONFIG_CONSOLE_POLL
+	.poll_init = pc9800_8251_poll_init,
+	.poll_get_char = pc9800_8251_poll_get_char,
+	.poll_put_char = pc9800_8251_poll_put_char,
+#endif
 };
 
 static struct pc9800_8251_port pc9800_8251_ports[PC98_SERIAL_PORTS] = {
