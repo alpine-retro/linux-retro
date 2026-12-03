@@ -11,6 +11,7 @@ Frame Buffer
     arkfb
     aty128fb
     cirrusfb
+    cjk-glyphs
     cmap_xfbdev
     deferred_io
     efifb
