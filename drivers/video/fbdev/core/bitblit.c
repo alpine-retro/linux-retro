@@ -58,67 +58,103 @@ static u32 fbcon_unicode_at(struct vc_data *vc, const u16 *s)
 	return screen_glyph_unicode(vc, (p - vc->vc_origin) >> 1);
 }
 
+/* Caller scratch buffers in all font_bits() call sites are 64 bytes. */
+#define CJK_GLYPH_BUF_BYTES 64
+
 /*
- * Resolve a marker cell through the CJK glyph provider, which reads
- * the machine's font ROM at runtime.  A 16x16 glyph is split into
- * halves on the fly; an 8x16 glyph is drawn whole for the left marker
- * (narrow character) and blanked for the right marker.  Returns buf
- * on success and NULL when the provider has no glyph, in which case
- * the caller falls back to a RAM font.
+ * Is the neighbouring cell the other marker half of the same wide
+ * character?  Both halves must sit in the same row: with autowrap off a
+ * wide character squeezed into the last column spills its right half
+ * into the first cell of the next row, which is not a pair.
  */
-static u8 *fbcon_provider_bits(u32 uc, u16 c, bool right,
-			       struct fbcon_ops *ops, u32 cellsize, u8 *buf)
+static bool fbcon_wide_neighbor(struct vc_data *vc, const u16 *s, int dir,
+				u16 charmask, u16 marker, u32 uc)
 {
+	unsigned long rel = (unsigned long)s - vc->vc_origin;
+	unsigned long nrel;
+	const u16 *n = s + dir;
+
+	if (dir > 0) {
+		if (rel + 4 > vc->vc_screenbuf_size)
+			return false;
+		nrel = rel + 2;
+	} else {
+		if (rel < 2)
+			return false;
+		nrel = rel - 2;
+	}
+
+	if (nrel / vc->vc_size_row != rel / vc->vc_size_row)
+		return false;
+
+	return (scr_readw(n) & charmask) == marker &&
+	       fbcon_unicode_at(vc, n) == uc;
+}
+
+/*
+ * Resolve a marker cell through the CJK provider chain, which reads
+ * the machine's font ROM (or a font module) at runtime.  The provider
+ * returns the whole bitmap at the requested size; a 2x-wide glyph is
+ * split into halves on the fly and the half is rotated on demand.
+ * Returns buf on success and NULL when no provider has a glyph, in
+ * which case the caller falls back to a RAM font.
+ */
+static u8 *fbcon_provider_bits(struct vc_data *vc, u32 uc, bool wide,
+			       bool right, struct fbcon_ops *ops, u8 *buf)
+{
+	struct cjk_glyph_request req = {
+		.unicode = uc,
+		.width = vc->vc_font.width,
+		.height = vc->vc_font.height,
+	};
 	struct cjk_glyph g;
-	u8 glyph[16];
+	u8 glyph[CJK_GLYPH_BUF_BYTES];
+	unsigned int fw = vc->vc_font.width, fh = vc->vc_font.height;
+	unsigned int hb = DIV_ROUND_UP(fw, 8);
 	int i;
 
-	if (cjk_font_read_glyph(uc, &g))
+	if (wide)
+		req.width *= 2;
+
+	if (cjk_font_read_glyph(&req, &g, buf, CJK_GLYPH_BUF_BYTES))
+		return NULL;
+	if (g.width != req.width || g.height != req.height ||
+	    g.pitch < hb * (wide ? 2 : 1))
 		return NULL;
 
-	if (g.width == 8 && g.height == 16) {
-		if (c == 0xfe) {
-			memset(buf, 0, cellsize);
-			return buf;
-		}
-		memcpy(glyph, g.data, 16);
-	} else if (g.width == 16 && g.height == 16) {
-		if (c == 0xfe && !right) {
-			memset(buf, 0, cellsize);
-			return buf;
-		}
-		for (i = 0; i < 16; i++)
-			glyph[i] = g.data[2 * i + (c == 0xfe)];
-	} else {
-		return NULL;
-	}
+	for (i = 0; i < fh; i++)
+		memcpy(glyph + i * hb,
+		       g.data + i * g.pitch + (right ? hb : 0), hb);
 
 	if (ops && ops->rotate) {
 		switch (ops->rotate) {
 		case FB_ROTATE_CW:
-			rotate_cw(glyph, buf, 8, 16);
+			rotate_cw(glyph, buf, fw, fh);
 			return buf;
 		case FB_ROTATE_UD:
-			rotate_ud(glyph, buf, 8, 16);
+			rotate_ud(glyph, buf, fw, fh);
 			return buf;
 		case FB_ROTATE_CCW:
-			rotate_ccw(glyph, buf, 8, 16);
+			rotate_ccw(glyph, buf, fw, fh);
 			return buf;
 		default:
 			break;
 		}
 	}
 
-	memcpy(buf, glyph, 16);
+	memcpy(buf, glyph, hb * fh);
 	return buf;
 }
 
 /*
  * Map a cell to its glyph bitmap.  The console stores a wide character as
- * two cells marked 0xff (left half) and 0xfe (right half); the Unicode
- * codepoint lives in vc_uni_lines.  Both halves of the CJK font data are
- * stored separately, so select the half here and rotate it on demand
- * instead of keeping a rotated copy of the whole font.
+ * two cells marked 0xff (left half) and 0xfe (right half); a narrow
+ * character missing from the font is a single 0xff cell.  The Unicode
+ * codepoint lives in the mirror, not in the screen buffer.
+ *
+ * The marker cells are not real font indices: if no provider and no RAM
+ * font can supply the glyph, the renderer draws a blank cell as the
+ * replacement glyph instead of the font's glyph for 0xff/0xfe.
  */
 u8 *font_bits(struct vc_data *vc, const u16 *s, u32 cellsize, u16 charmask,
 	      struct fbcon_ops *ops, u8 *buf)
@@ -127,7 +163,7 @@ u8 *font_bits(struct vc_data *vc, const u16 *s, u32 cellsize, u16 charmask,
 	const u8 *fontdata;
 	u8 *src, *base;
 	u32 uc, off, half = 0, fw, fh;
-	bool installed, right = false;
+	bool installed, wide, right = false;
 	u16 c = scr_readw(s) & charmask;
 
 	if (ops && ops->rotate && ops->fontbuffer)
@@ -139,18 +175,28 @@ u8 *font_bits(struct vc_data *vc, const u16 *s, u32 cellsize, u16 charmask,
 	if (c != 0xff && c != 0xfe)
 		return src;
 
-	if (cellsize > 64)
+	if (cellsize > CJK_GLYPH_BUF_BYTES)
 		return src;
 
 	uc = fbcon_unicode_at(vc, s);
 	if (!uc)
-		return src;
+		goto blank;
 
-	if (c == 0xfe) {
-		if ((unsigned long)s >= vc->vc_origin + 2 &&
-		    (scr_readw(s - 1) & charmask) == 0xff &&
-		    fbcon_unicode_at(vc, s - 1) == uc)
-			right = true;
+	if (c == 0xff) {
+		wide = fbcon_wide_neighbor(vc, s, 1, charmask, 0xfe, uc);
+	} else {
+		wide = true;
+		right = fbcon_wide_neighbor(vc, s, -1, charmask, 0xff, uc);
+		/* A right half without its left half has nothing to draw. */
+		if (!right)
+			goto blank;
+	}
+
+	if (!oops_in_progress) {
+		u8 *pb = fbcon_provider_bits(vc, uc, wide, right, ops, buf);
+
+		if (pb)
+			return pb;
 	}
 
 	installed = vc->vc_font.charcount >= 65536;
@@ -159,23 +205,17 @@ u8 *font_bits(struct vc_data *vc, const u16 *s, u32 cellsize, u16 charmask,
 		fw = vc->vc_font.width;
 		fh = vc->vc_font.height;
 	} else {
-		u8 *pb;
-
-		if (vc->vc_font.width == 8 && vc->vc_font.height == 16 &&
-		    !oops_in_progress) {
-			pb = fbcon_provider_bits(uc, c, right, ops, cellsize,
-						 buf);
-			if (pb)
-				return pb;
-		}
 		font = find_font(cellsize == 16 ? "CJK16x16" :
 				 cellsize == 64 ? "CJK32x32" : "");
 		if (!font || !font->data)
-			return src;
+			goto blank;
 		fontdata = font->data;
 		fw = font->width;
 		fh = font->height;
 	}
+
+	if (uc > 0xffff)
+		goto blank;
 
 	if (fw == 8 && fh == 16) {
 		off = uc * 32;
@@ -184,17 +224,11 @@ u8 *font_bits(struct vc_data *vc, const u16 *s, u32 cellsize, u16 charmask,
 		off = uc * 128;
 		half = 64;
 	} else {
-		return src;
-	}
-
-	/* A right half without its left half has nothing to draw. */
-	if (c == 0xfe && !right) {
-		memset(buf, 0, cellsize);
-		return buf;
+		goto blank;
 	}
 
 	fontdata += off;
-	if (half && right)
+	if (right)
 		fontdata += half;
 
 	if (ops && ops->rotate) {
@@ -216,6 +250,10 @@ u8 *font_bits(struct vc_data *vc, const u16 *s, u32 cellsize, u16 charmask,
 	}
 
 	return (u8 *)fontdata;
+
+blank:
+	memset(buf, 0, cellsize);
+	return buf;
 }
 
 static void bit_bmove(struct vc_data *vc, struct fb_info *info, int sy,

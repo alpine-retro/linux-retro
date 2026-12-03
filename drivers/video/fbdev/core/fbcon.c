@@ -72,6 +72,7 @@
 #include <linux/vt_kern.h>
 #include <linux/selection.h>
 #include <linux/font.h>
+#include <linux/cjk_font.h>
 #include <linux/smp.h>
 #include <linux/init.h>
 #include <linux/interrupt.h>
@@ -3395,6 +3396,27 @@ static void fbcon_start(void)
 #endif
 }
 
+#if IS_ENABLED(CONFIG_CJK_FONT_PROVIDER)
+/*
+ * A provider appearing or disappearing changes how marker cells are
+ * drawn, so repaint the foreground console instead of waiting for the
+ * next full screen update.
+ */
+static int fbcon_cjk_font_notifier(struct notifier_block *nb,
+				   unsigned long event, void *data)
+{
+	console_lock();
+	if (vc_cons_allocated(fg_console))
+		redraw_screen(vc_cons[fg_console].d, 0);
+	console_unlock();
+	return NOTIFY_OK;
+}
+
+static struct notifier_block fbcon_cjk_font_nb = {
+	.notifier_call = fbcon_cjk_font_notifier,
+};
+#endif
+
 void __init fb_console_init(void)
 {
 	int i;
@@ -3415,6 +3437,9 @@ void __init fb_console_init(void)
 		con2fb_map[i] = -1;
 
 	fbcon_start();
+#if IS_ENABLED(CONFIG_CJK_FONT_PROVIDER)
+	cjk_font_register_notifier(&fbcon_cjk_font_nb);
+#endif
 	console_unlock();
 }
 
@@ -3441,6 +3466,10 @@ void __exit fb_console_exit(void)
 	console_unlock();
 
 	cancel_work_sync(&fbcon_deferred_takeover_work);
+#endif
+
+#if IS_ENABLED(CONFIG_CJK_FONT_PROVIDER)
+	cjk_font_unregister_notifier(&fbcon_cjk_font_nb);
 #endif
 
 	console_lock();

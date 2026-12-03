@@ -6,7 +6,6 @@ config CJK_FONT_PROVIDER
 	bool "CJK glyph providers for fbcon"
 	depends on FRAMEBUFFER_CONSOLE
 	select VT_UNICODE
-	select CJK_JIS0208_MAP
 	help
 	  Support for obtaining CJK glyphs from firmware font ROMs
 	  (FM-TOWNS KROM, PC-98 CG-ROM) at runtime.  The console reads
@@ -23,18 +22,24 @@ config CJK_FONT_CACHE_GLYPHS
 	default 256
 	help
 	  Number of entries in the direct-mapped CJK glyph cache.
-	  Each entry holds one 16x16 glyph (about 36 bytes).  Set to 0
-	  to disable caching.
+	  Only glyphs of up to 32 bytes (8x16, 16x16) are cached; each
+	  entry also carries a key, generation and sizes, so it takes
+	  about 52 bytes on 32-bit and 56 bytes on 64-bit (256 entries
+	  are about 13 KiB).  A 80x25 screen needs far fewer entries,
+	  so 64-128 entries suffice on most systems.  Set to 0 to
+	  disable caching.
 
 config CJK_JIS0208_MAP
 	bool
 	help
-	  Unicode to JIS X 0208 mapping table shared by the CJK glyph
-	  providers.
+	  Unicode to JIS X 0208 mapping table shared by Japanese glyph
+	  providers.  Selected by the providers that need it; the
+	  generic provider core does not require it.
 
 config FMTOWNS_FONTROM
 	bool "FM-TOWNS KROM glyph provider"
 	depends on X86_TOWNS && CJK_FONT_PROVIDER
+	select CJK_JIS0208_MAP
 	default y
 	help
 	  Read 8x16 ANK and 16x16 JIS X 0208 glyphs from the FM-TOWNS

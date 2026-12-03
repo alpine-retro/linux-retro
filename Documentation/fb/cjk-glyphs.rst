@@ -26,13 +26,40 @@ provider implements ``struct cjk_font_ops`` (see
 ``cjk_font_register()`` from an ``arch_initcall`` so that it is
 available before fbcon needs the first glyph.
 
+The renderer asks the provider chain for the full bitmap at the size
+of the console cell: ``8x16`` for a narrow character and ``2*width x
+height`` for a wide one.  A provider that cannot produce the requested
+size returns ``-ENOSYS``; a provider that does not cover the codepoint
+returns ``-ENOENT``.  Both cases move on to the next provider, so a
+platform ROM can shadow a language font, which shadows a generic
+Unicode font.  When no provider and no RAM font has the glyph, fbcon
+draws a blank cell as the replacement glyph.
+
+The VT always stores the real Unicode scalar; providers decide what
+their font covers and the renderer decides how a missing glyph looks.
+
+Providers are looked up in descending priority order and must be
+usable from non-sleeping context (``CJK_FONT_NOSLEEP``).  The registry
+is updated under a mutex but read under RCU, and every provider is
+pinned with ``try_module_get()`` while its glyph is read, so
+unregistering a provider (or unloading its module) during a lookup is
+safe.  Unregistering waits for an RCU grace period before returning.
+
+A small direct-mapped cache (``CONFIG_CJK_FONT_CACHE_GLYPHS``) holds
+only glyphs of up to 32 bytes (8x16 and 16x16) and absorbs the cost of
+ROM accesses for scrolling and screen redraws.  The cache is flushed
+and its generation is bumped whenever a provider registers or
+unregisters, so an in-flight lookup cannot reinsert a stale glyph.
+Hit and miss counters are visible in ``debugfs`` as ``cjk_font``.
+
+A provider appearing or disappearing triggers a repaint of the
+foreground console through a blocking notifier.
+
 The console maps a Unicode codepoint to a JIS X 0208 cell through a
 shared table (``CJK_JIS0208_MAP``, generated from the original console
-mapping and verified entry by entry in ``scripts/cjk/``) and then asks
-the active provider for the corresponding 8x16 (ANK/half-width kana) or
-16x16 (JIS X 0208) bitmap.  A small direct-mapped cache
-(``CONFIG_CJK_FONT_CACHE_GLYPHS``) absorbs the cost of ROM accesses for
-scrolling and screen redraws.
+mapping and verified entry by entry in ``scripts/cjk/``).  The table is
+selected by the Japanese providers that need it; the provider core
+itself does not depend on it.
 
 Providers do not ship ROM contents.  The font data stays on the
 machine and is licensed with the machine, not with the kernel.
@@ -40,10 +67,12 @@ machine and is licensed with the machine, not with the kernel.
 FM-TOWNS KROM
 -------------
 
-``CONFIG_FMTOWNS_FONTROM`` reads the KROM font ROM through the
-``0xc2100000`` window (or ``0x00f00000`` window on TOWNS2/386SX) that
-the platform code maps at boot.  If the window is unavailable, a
-fallback reads glyph rows through the ``0xff96``/``0xff97`` ports.
+``CONFIG_FMTOWNS_FONTROM`` probes the KROM font ROM through the
+``0xc2100000`` window (or ``0x00f00000`` on TOWNS2/386SX) and
+validates it by reading the あ glyph.  If the window cannot be mapped
+or does not read back valid glyph data, a fallback reads glyph rows
+through the ``0xff96``/``0xff97`` ports; the provider flags reflect
+which access path is in use.
 
 Selecting the font
 ------------------
