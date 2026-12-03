@@ -29,7 +29,6 @@ static int size = 0;
 
 module_param(size, int, 0);
 
-static int iccard_size[] = { 16000 };
 static unsigned long  ic_start;
 static int   ic_length;
 static volatile int  ic_busy = 0;
@@ -93,19 +92,19 @@ static blk_status_t ic_queue_rq(struct blk_mq_hw_ctx *hctx,
   addr = (blk_rq_pos(req) << 9) + start;
   len = blk_rq_sectors(req) << 9;
   if (addr+len > ic_length || !ic_length) {
-    __blk_mq_end_request(req, BLK_STS_RESOURCE);
+    blk_mq_end_request(req, BLK_STS_IOERR);
     wake_up( &ic_wait );
     ic_busy = 0;
-    return BLK_STS_IOERR;
+    return BLK_STS_OK;
   }
   switch(rq_data_dir(req)) {
   case WRITE:
     if (status & 0x01 || ic_start) {
       printk("IC card: write protected\n");
-      __blk_mq_end_request(req, BLK_STS_RESOURCE);
+      blk_mq_end_request(req, BLK_STS_IOERR);
       wake_up( &ic_wait );
       ic_busy = 0;
-      return BLK_STS_IOERR;
+      return BLK_STS_OK;
     }
     memcpy(base+addr, bio_data(req->bio), len);
     break;
@@ -116,7 +115,7 @@ static blk_status_t ic_queue_rq(struct blk_mq_hw_ctx *hctx,
     panic("IC card: unknown fmiccard command !\n");
     break;
   }
-  __blk_mq_end_request(req, BLK_STS_RESOURCE);
+  blk_mq_end_request(req, BLK_STS_OK);
   wake_up( &ic_wait );
   ic_busy = 0;
   return BLK_STS_OK;
@@ -157,7 +156,7 @@ void ic_load(void)
   struct fat_boot_sector *msdossb;
 
   ic_length = ic_start = 0;
-  set_capacity(fmiccard_gendisk, iccard_size[0]);
+  set_capacity(fmiccard_gendisk, 0);
   printk("IC card: ");
   if (inb_p(IC_STATUS) & 0x06) {
     printk("not ready.\n");
@@ -165,6 +164,7 @@ void ic_load(void)
   }
   if (0 < size && size <= 16 * 1024) {
     ic_length = size * 1024;
+    set_capacity(fmiccard_gendisk, ic_length >> 9);
     printk("%dk bytes from module parameter.\n", ic_length/1024);
     return;
   }
@@ -174,13 +174,15 @@ void ic_load(void)
   if (minixsb->s_magic == MINIX_SUPER_MAGIC ||
       minixsb->s_magic == MINIX_SUPER_MAGIC2) {
       ic_length = minixsb->s_nzones * 1024;
+      set_capacity(fmiccard_gendisk, ic_length >> 9);
       printk("%dk bytes MINIX-fs.\n", ic_length/1024);
       return;
   }
 
   /* Try ext2 */
-  ic_length = ext2_image_size((unsigned char *) (icbase+1024)) * 2;
+  ic_length = ext2_image_size((unsigned char *) (icbase+1024)) * 1024;
   if (ic_length) {
+    set_capacity(fmiccard_gendisk, ic_length >> 9);
     printk("%dk bytes EXT2-fs.\n", ic_length/1024);
     return;
   }
@@ -191,6 +193,7 @@ void ic_load(void)
     ic_length = (vectorsb->size[0] * 0x10000) +
                 (vectorsb->size[1] * 0x100) +
                 vectorsb->size[2];
+    set_capacity(fmiccard_gendisk, ic_length >> 9);
     printk("%dk bytes Vector Font.\n", ic_length/1024);
     return;
   }
@@ -203,6 +206,7 @@ void ic_load(void)
 	msdossb = (struct fat_boot_sector *) (icbase+ic_start);
 	ic_length = *((unsigned short*) &msdossb->sectors) /
                     msdossb->sec_per_clus * 1024;
+	set_capacity(fmiccard_gendisk, ic_length >> 9);
 	printk("%dk bytes MSDOS-fs.\n", ic_length/1024);
 	return;
     }
@@ -216,7 +220,6 @@ static int __init ic_init(void)
 {
     int err;
     struct queue_limits lim;
-    unsigned int memflags;
 
     if ((inb(0x30) & 0x07) == 0x03) {
 	icbase = ioremap(0x00D00000, 1024*1024); /* is it true ??? (^_^; */
@@ -227,6 +230,7 @@ static int __init ic_init(void)
     }
 
     if (blk_mq_alloc_sq_tag_set(&ic_tag_set, &ic_mq_ops, 2,0)) {
+	printk(FMICCARD_NAME ": can't allocate tag set.\n");
 	return -ENOMEM;
     }
 
@@ -238,6 +242,7 @@ static int __init ic_init(void)
 
     fmiccard_gendisk->major = MAJOR_NR;
     fmiccard_gendisk->first_minor = 0;
+    fmiccard_gendisk->minors = 1;
     fmiccard_gendisk->fops = &ic_fops;
     fmiccard_gendisk->events |= DISK_EVENT_MEDIA_CHANGE;
     sprintf(fmiccard_gendisk->disk_name, FMICCARD_NAME);
@@ -245,9 +250,7 @@ static int __init ic_init(void)
     fmiccard_queue = fmiccard_gendisk->queue;
     lim = queue_limits_start_update(fmiccard_queue);
     lim.logical_block_size = 512;
-    memflags = blk_mq_freeze_queue(fmiccard_queue);
     err = queue_limits_commit_update(fmiccard_queue, &lim);
-    blk_mq_unfreeze_queue(fmiccard_queue, memflags);
     if (err) {
 	return err;
     }
@@ -257,6 +260,7 @@ static int __init ic_init(void)
     }
     err = add_disk(fmiccard_gendisk);
     if (err) {
+	printk(FMICCARD_NAME ": can't add disk (%d).\n", err);
 	put_disk(fmiccard_gendisk);
 	return err;
     }
