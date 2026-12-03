@@ -1642,62 +1642,6 @@ static void fbcon_redraw_blit(struct vc_data *vc, struct fb_info *info,
 	}
 }
 
-static void fbcon_redraw(struct vc_data *vc, int line, int count, int offset)
-{
-	u16 charmask = vc->vc_hi_font_mask ? 0x1ff : 0xff;
-	unsigned short *d = (unsigned short *)
-	    (vc->vc_origin + vc->vc_size_row * line);
-	unsigned short *s = d + offset;
-
-	while (count--) {
-		unsigned short *start = s;
-		unsigned short *le = advance_row(s, 1);
-		unsigned short c;
-		int x = 0;
-		unsigned short attr = 1;
-
-		do {
-			c = scr_readw(s);
-			if (attr != (c & 0xff00)) {
-				attr = c & 0xff00;
-				if (s > start) {
-					fbcon_putcs(vc, start, s - start,
-						    line, x);
-					x += s - start;
-					start = s;
-				}
-			}
-			if ((c & charmask) != 0xff && (c & charmask) != 0xfe &&
-			    c == scr_readw(d)) {
-				if (s > start) {
-					fbcon_putcs(vc, start, s - start,
-						     line, x);
-					x += s - start + 1;
-					start = s + 1;
-				} else {
-					x++;
-					start++;
-				}
-			}
-			scr_writew(c, d);
-			console_conditional_schedule();
-			s++;
-			d++;
-		} while (s < le);
-		if (s > start)
-			fbcon_putcs(vc, start, s - start, line, x);
-		console_conditional_schedule();
-		if (offset > 0)
-			line++;
-		else {
-			line--;
-			/* NOTE: We subtract two lines from these pointers */
-			s -= vc->vc_size_row;
-			d -= vc->vc_size_row;
-		}
-	}
-}
-
 static void fbcon_bmove_rec(struct vc_data *vc, struct fbcon_display *p, int sy, int sx,
 			    int dy, int dx, int height, int width, u_int y_break)
 {
@@ -1777,6 +1721,43 @@ static bool fbcon_has_cjk(struct vc_data *vc)
 	}
 
 	return false;
+}
+
+/*
+ * The VT core scrolls the Unicode mirror before calling con_scroll, so
+ * the text buffer must be moved to match before anything is drawn:
+ * resolving marker cells through the old source positions would look up
+ * the already-scrolled mirror at the wrong row.  Move the cells first,
+ * then redraw the window by target position.
+ */
+static void fbcon_scroll_redraw(struct vc_data *vc, unsigned int t,
+				unsigned int b, unsigned int count, bool up)
+{
+	struct fbcon_display *p = &fb_display[vc->vc_num];
+	unsigned short *org = (unsigned short *)vc->vc_origin;
+	unsigned int i;
+
+	if (up) {
+		scr_memmovew(org + t * vc->vc_cols,
+			     org + (t + count) * vc->vc_cols,
+			     (b - t - count) * vc->vc_size_row);
+		scr_memsetw(org + (b - count) * vc->vc_cols,
+			    vc->vc_video_erase_char,
+			    count * vc->vc_size_row);
+		for (i = t; i < b - count; i++)
+			fbcon_redraw_move(vc, p, i, 1, i);
+		__fbcon_clear(vc, b - count, 0, count, vc->vc_cols);
+	} else {
+		scr_memmovew(org + (t + count) * vc->vc_cols,
+			     org + t * vc->vc_cols,
+			     (b - t - count) * vc->vc_size_row);
+		scr_memsetw(org + t * vc->vc_cols,
+			    vc->vc_video_erase_char,
+			    count * vc->vc_size_row);
+		for (i = t + count; i < b; i++)
+			fbcon_redraw_move(vc, p, i, 1, i);
+		__fbcon_clear(vc, t, 0, count, vc->vc_cols);
+	}
 }
 
 static bool fbcon_scroll(struct vc_data *vc, unsigned int t, unsigned int b,
@@ -1876,14 +1857,7 @@ static bool fbcon_scroll(struct vc_data *vc, unsigned int t, unsigned int b,
 
 		case SCROLL_REDRAW:
 		      redraw_up:
-			fbcon_redraw(vc, t, b - t - count,
-				     count * vc->vc_cols);
-			__fbcon_clear(vc, b - count, 0, count, vc->vc_cols);
-			scr_memsetw((unsigned short *) (vc->vc_origin +
-							vc->vc_size_row *
-							(b - count)),
-				    vc->vc_video_erase_char,
-				    vc->vc_size_row * count);
+			fbcon_scroll_redraw(vc, t, b, count, true);
 			return true;
 		}
 		break;
@@ -1964,14 +1938,7 @@ static bool fbcon_scroll(struct vc_data *vc, unsigned int t, unsigned int b,
 
 		case SCROLL_REDRAW:
 		      redraw_down:
-			fbcon_redraw(vc, b - 1, b - t - count,
-				     -count * vc->vc_cols);
-			__fbcon_clear(vc, t, 0, count, vc->vc_cols);
-			scr_memsetw((unsigned short *) (vc->vc_origin +
-							vc->vc_size_row *
-							t),
-				    vc->vc_video_erase_char,
-				    vc->vc_size_row * count);
+			fbcon_scroll_redraw(vc, t, b, count, false);
 			return true;
 		}
 	}

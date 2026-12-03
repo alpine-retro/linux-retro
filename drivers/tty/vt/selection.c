@@ -245,13 +245,18 @@ static int vc_selection_store_chars(struct vc_data *vc, bool unicode)
 		}
 		/*
 		 * The two marker cells of a wide character must sit in the
-		 * same row; with autowrap off a wide character in the last
-		 * column spills into the next row and is not a pair.
+		 * same row and carry the same mirror scalar; a 0xff/0xfe
+		 * pair that is really two font indices (or the halves of
+		 * different characters) is not a wide pair.  With autowrap
+		 * off a wide character in the last column spills into the
+		 * next row and is not a pair either.
 		 */
 		if (unicode && i + 2 <= vc_sel.end &&
 		    (i % vc->vc_size_row) != vc->vc_size_row - 2 &&
 		    (screen_glyph(vc, i) & 0xff) == 0xff &&
-		    (screen_glyph(vc, i + 2) & 0xff) == 0xfe)
+		    (screen_glyph(vc, i + 2) & 0xff) == 0xfe &&
+		    c > 0xff &&
+		    screen_glyph_unicode(vc, i / 2 + 1) == c)
 			i += 2;
 	}
 	vc_sel.buf_len = bp - vc_sel.buffer;

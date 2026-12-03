@@ -144,14 +144,17 @@ static u8 *fbcon_provider_bits(struct vc_data *vc, u32 uc, bool wide,
 }
 
 /*
- * Map a cell to its glyph bitmap.  The console stores a wide character as
- * two cells marked 0xff (left half) and 0xfe (right half); a narrow
- * character missing from the font is a single 0xff cell.  The Unicode
+ * Map a cell to its glyph bitmap.  When the VT cannot map a codepoint to
+ * the console font it stores a marker cell: 0xff/0xfe for the two halves
+ * of a wide character, a single 0xff for a narrow one.  The Unicode
  * codepoint lives in the mirror, not in the screen buffer.
  *
- * The marker cells are not real font indices: the bitmap comes from the
- * CJK provider chain, and if no provider supplies the glyph the renderer
- * draws a blank cell instead of the font's glyph for 0xff/0xfe.
+ * The VT only produces a marker for a scalar above 0xff, so a 0xff/0xfe
+ * cell whose mirror value is at most 0xff is an ordinary font index (a
+ * 256- or 512-glyph font may use those positions) and is rendered from
+ * the font.  Marker cells are not real font indices: the bitmap comes
+ * from the CJK provider chain, and if no provider supplies the glyph the
+ * renderer draws a blank cell.
  */
 u8 *font_bits(struct vc_data *vc, const u16 *s, u32 cellsize, u16 charmask,
 	      struct fbcon_ops *ops, u8 *buf)
@@ -170,13 +173,13 @@ u8 *font_bits(struct vc_data *vc, const u16 *s, u32 cellsize, u16 charmask,
 	if (c != 0xff && c != 0xfe)
 		return src;
 
+	uc = fbcon_unicode_at(vc, s);
+	if (!uc || uc <= 0xff)
+		return src;
+
 	/* A wide provider bitmap takes two halves of cellsize bytes. */
 	if (2 * cellsize > CJK_GLYPH_BUF_BYTES)
 		return src;
-
-	uc = fbcon_unicode_at(vc, s);
-	if (!uc)
-		goto blank;
 
 	if (c == 0xff) {
 		wide = fbcon_wide_neighbor(vc, s, 1, charmask, 0xfe, uc);
