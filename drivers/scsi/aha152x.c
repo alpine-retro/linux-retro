@@ -292,6 +292,9 @@ CMD_INC_RESID(struct scsi_cmnd *cmd, int inc)
 #if defined(AHA152X_PCMCIA)
 #define IRQ_MIN 0
 #define IRQ_MAX 16
+#elif defined(CONFIG_X86_PC9800)
+#define IRQ_MIN 2
+#define IRQ_MAX 7
 #else
 #define IRQ_MIN 9
 #if defined(__PPC)
@@ -299,6 +302,12 @@ CMD_INC_RESID(struct scsi_cmnd *cmd, int inc)
 #else
 #define IRQ_MAX 12
 #endif
+#endif
+
+#ifdef CONFIG_X86_PC9800
+#define IRQ_DEFAULT 5
+#else
+#define IRQ_DEFAULT 11
 #endif
 
 enum {
@@ -369,11 +378,11 @@ static int exttrans[] = {0, 0};
 module_param_array(exttrans, int, NULL, 0);
 MODULE_PARM_DESC(exttrans,"use extended translation");
 
-static int aha152x[] = {0, 11, 7, 1, 1, 0, DELAY_DEFAULT, 0};
+static int aha152x[] = {0, IRQ_DEFAULT, 7, 1, 1, 0, DELAY_DEFAULT, 0};
 module_param_array(aha152x, int, NULL, 0);
 MODULE_PARM_DESC(aha152x, "parameters for first controller");
 
-static int aha152x1[] = {0, 11, 7, 1, 1, 0, DELAY_DEFAULT, 0};
+static int aha152x1[] = {0, IRQ_DEFAULT, 7, 1, 1, 0, DELAY_DEFAULT, 0};
 module_param_array(aha152x1, int, NULL, 0);
 MODULE_PARM_DESC(aha152x1, "parameters for second controller");
 #endif /* MODULE */
@@ -565,8 +574,13 @@ struct aha152x_scdata {
 #define PARITY			(HOSTDATA(shpnt)->parity)
 #define SYNCHRONOUS		(HOSTDATA(shpnt)->synchronous)
 
+#ifdef CONFIG_X86_PC9800
+#define HOSTIOPORT0		(shpnt->io_port)
+#define HOSTIOPORT1		(shpnt->io_port)
+#else
 #define HOSTIOPORT0		(HOSTDATA(shpnt)->io_port0)
 #define HOSTIOPORT1		(HOSTDATA(shpnt)->io_port1)
+#endif
 
 #define SCDATA(SCpnt)		((struct aha152x_scdata *) (SCpnt)->host_scribble)
 #define SCNEXT(SCpnt)		SCDATA(SCpnt)->next
@@ -751,6 +765,7 @@ struct Scsi_Host *aha152x_probe_one(struct aha152x_setup *setup)
 	shpnt->n_io_port = IO_RANGE;
 	shpnt->irq       = setup->irq;
 
+#ifndef CONFIG_X86_PC9800
 	if (!setup->tc1550) {
 		HOSTIOPORT0 = setup->io_port;
 		HOSTIOPORT1 = setup->io_port;
@@ -758,6 +773,7 @@ struct Scsi_Host *aha152x_probe_one(struct aha152x_setup *setup)
 		HOSTIOPORT0 = setup->io_port+0x10;
 		HOSTIOPORT1 = setup->io_port-0x10;
 	}
+#endif
 
 	spin_lock_init(&QLOCK);
 	RECONNECT   = setup->reconnect;
@@ -1243,6 +1259,7 @@ int aha152x_host_reset_host(struct Scsi_Host *shpnt)
 	return SUCCESS;
 }
 
+#ifndef CONFIG_X86_PC9800
 /*
  * Return the "logical geometry"
  *
@@ -1293,6 +1310,7 @@ static int aha152x_biosparam(struct scsi_device *sdev, struct block_device *bdev
 
 	return 0;
 }
+#endif /* !CONFIG_X86_PC9800 */
 
 /*
  *  Internal done function
@@ -2951,7 +2969,11 @@ static const struct scsi_host_template aha152x_driver_template = {
 	.eh_abort_handler		= aha152x_abort,
 	.eh_device_reset_handler	= aha152x_device_reset,
 	.eh_bus_reset_handler		= aha152x_bus_reset,
+#ifdef CONFIG_X86_PC9800
+	.bios_param			= pc9800_scsi_bios_param,
+#else
 	.bios_param			= aha152x_biosparam,
+#endif
 	.can_queue			= 1,
 	.this_id			= 7,
 	.sg_tablesize			= SG_ALL,
@@ -2964,7 +2986,12 @@ static int setup_count;
 static struct aha152x_setup setup[2];
 
 /* possible i/o addresses for the AIC-6260; default first */
+#ifdef CONFIG_X86_PC9800
+static unsigned short ports[] = { 0x1840, 0x3840 };
+#else
 static unsigned short ports[] = { 0x340, 0x140 };
+#endif
+#define PORT_DEFAULT (ports[0])
 
 #if !defined(SKIP_BIOSTEST)
 /* possible locations for the Adaptec BIOS; defaults first */
@@ -2994,6 +3021,10 @@ static struct signature {
 	int sig_length;
 } signatures[] =
 {
+#ifdef CONFIG_X86_PC9800
+	{ "NEC BIOS:PC-9801-100",	0x005c, 20 },
+		/* NEC PC-9801-100 & its compatible */
+#endif
 	{ "Adaptec AHA-1520 BIOS",	0x102e, 21 },
 		/* Adaptec 152x */
 	{ "Adaptec AHA-1520B",		0x000b, 17 },
@@ -3336,7 +3367,25 @@ static int __init aha152x_init(void)
 
 			ok++;
 			setup[setup_count].io_port = ports[i];
+#ifdef CONFIG_X86_PC9800
+			switch (conf.cf_irq) {
+			case 0:
+			case 3:
+				setup[setup_count].irq = 6;
+				break;
+			case 1:
+				setup[setup_count].irq = 3;
+				break;
+			case 2:
+				setup[setup_count].irq = 5;
+				break;
+			default:
+				setup[setup_count].irq = IRQ_DEFAULT;
+				break;
+			}
+#else
 			setup[setup_count].irq = IRQ_MIN + conf.cf_irq;
+#endif
 			setup[setup_count].scsiid = conf.cf_id;
 			setup[setup_count].reconnect = conf.cf_tardisc;
 			setup[setup_count].parity = !conf.cf_parity;
@@ -3406,12 +3455,16 @@ static int __init aha152x_setup(char *str)
 	}
 
 	setup[setup_count].conf        = str;
-	setup[setup_count].io_port     = ints[0] >= 1 ? ints[1] : 0x340;
-	setup[setup_count].irq         = ints[0] >= 2 ? ints[2] : 11;
+	setup[setup_count].io_port     = ints[0] >= 1 ? ints[1] : PORT_DEFAULT;
+	setup[setup_count].irq         = ints[0] >= 2 ? ints[2] : IRQ_DEFAULT;
 	setup[setup_count].scsiid      = ints[0] >= 3 ? ints[3] : 7;
 	setup[setup_count].reconnect   = ints[0] >= 4 ? ints[4] : 1;
 	setup[setup_count].parity      = ints[0] >= 5 ? ints[5] : 1;
+#ifdef CONFIG_X86_PC9800
+	setup[setup_count].synchronous = ints[0] >= 6 ? ints[6] : 0;
+#else
 	setup[setup_count].synchronous = ints[0] >= 6 ? ints[6] : 1;
+#endif
 	setup[setup_count].delay       = ints[0] >= 7 ? ints[7] : DELAY_DEFAULT;
 	setup[setup_count].ext_trans   = ints[0] >= 8 ? ints[8] : 0;
 	if (ints[0] > 8)

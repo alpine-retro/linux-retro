@@ -12,6 +12,52 @@
 
 #define AHA152X_REVID "Adaptec 152x SCSI driver; $Revision: 2.7 $"
 
+#ifdef CONFIG_X86_PC9800
+/*
+ * The PC-9800 SCSI adapters decode the AIC-6260 registers on word
+ * boundaries inside a single 0x40-byte window.
+ */
+/* port addresses */
+#define SCSISEQ      (HOSTIOPORT0+0x00)    /* SCSI sequence control */
+#define SXFRCTL0     (HOSTIOPORT0+0x02)    /* SCSI transfer control 0 */
+#define SXFRCTL1     (HOSTIOPORT0+0x04)    /* SCSI transfer control 1 */
+#define SCSISIG      (HOSTIOPORT0+0x06)    /* SCSI signal in/out */
+#define SCSIRATE     (HOSTIOPORT0+0x08)    /* SCSI rate control */
+#define SELID        (HOSTIOPORT0+0x0a)    /* selection/reselection ID */
+#define SCSIID       SELID                 /* SCSI ID */
+#define SCSIDAT      (HOSTIOPORT0+0x0c)    /* SCSI latched data */
+#define SCSIBUS      (HOSTIOPORT0+0x0e)    /* SCSI data bus */
+#define STCNT0       (HOSTIOPORT0+0x10)    /* SCSI transfer count 0 */
+#define STCNT1       (HOSTIOPORT0+0x12)    /* SCSI transfer count 1 */
+#define STCNT2       (HOSTIOPORT0+0x14)    /* SCSI transfer count 2 */
+#define SSTAT0       (HOSTIOPORT0+0x16)    /* SCSI interrupt status 0 */
+#define SSTAT1       (HOSTIOPORT0+0x18)    /* SCSI interrupt status 1 */
+#define SSTAT2       (HOSTIOPORT0+0x1a)    /* SCSI interrupt status 2 */
+#define SCSITEST     (HOSTIOPORT0+0x1c)    /* SCSI test control */
+#define SSTAT3       SCSITEST              /* SCSI interrupt status 3 */
+#define SSTAT4       (HOSTIOPORT0+0x1e)    /* SCSI status 4 */
+#define SIMODE0      (HOSTIOPORT1+0x20)    /* SCSI interrupt mode 0 */
+#define SIMODE1      (HOSTIOPORT1+0x22)    /* SCSI interrupt mode 1 */
+#define DMACNTRL0    (HOSTIOPORT1+0x24)    /* DMA control 0 */
+#define DMACNTRL1    (HOSTIOPORT1+0x26)    /* DMA control 1 */
+#define DMASTAT      (HOSTIOPORT1+0x28)    /* DMA status */
+#define FIFOSTAT     (HOSTIOPORT1+0x2a)    /* FIFO status */
+#define DATAPORT     (HOSTIOPORT1+0x2c)    /* DATA port */
+#define BRSTCNTRL    (HOSTIOPORT1+0x32)    /* burst control */
+#define PORTA        (HOSTIOPORT1+0x34)    /* PORT A */
+#define PORTB        (HOSTIOPORT1+0x36)    /* PORT B */
+#define REV          (HOSTIOPORT1+0x38)    /* revision */
+#define STACK        (HOSTIOPORT1+0x3a)    /* stack */
+#define TEST         (HOSTIOPORT1+0x3c)    /* test register */
+
+#define IO_RANGE        0x40
+
+/* used in aha152x_porttest */
+#define O_PORTA         0x34               /* PORT A */
+#define O_PORTB         0x36               /* PORT B */
+#define O_DMACNTRL1     0x26               /* DMA control 1 */
+#define O_STACK         0x3a               /* stack */
+#else
 /* port addresses */
 #define SCSISEQ      (HOSTIOPORT0+0x00)    /* SCSI sequence control */
 #define SXFRCTL0     (HOSTIOPORT0+0x01)    /* SCSI transfer control 0 */
@@ -52,6 +98,7 @@
 #define O_PORTB         0x1b               /* PORT B */
 #define O_DMACNTRL1     0x13               /* DMA control 1 */
 #define O_STACK         0x1d               /* stack */
+#endif
 
 /* used in tc1550_porttest */
 #define O_TC_PORTA      0x0a               /* PORT A */
