@@ -8,8 +8,16 @@
 #include <asm/cmpxchg.h>
 #include <asm/rmwcc.h>
 #include <asm/barrier.h>
+#ifdef CONFIG_M386
+/*
+ * Only the runtime XADD fallback needs boot_cpu_data and the raw irq
+ * helpers.  Including these unconditionally closes an include cycle
+ * (irqflags.h -> nospec-branch.h -> static_key.h -> atomic.h ->
+ * processor.h -> this_cpu_write()) on UP builds without jump labels.
+ */
 #include <asm/processor.h>
 #include <linux/irqflags.h>
+#endif
 
 /*
  * Atomic operations that C can't guarantee us.  Useful for
