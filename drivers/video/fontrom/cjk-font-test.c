@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0
 /*
  * KUnit tests for the CJK glyph provider core: priority-ordered
- * fallback, size negotiation, cache invalidation on unregister and
- * the lookup/unregister race.
+ * fallback, size negotiation, error semantics, cache invalidation on
+ * unregister and the lookup/unregister race.
  */
 
 #include <kunit/test.h>
@@ -20,6 +20,9 @@ struct test_provider {
 	u8 fill;
 	u32 last_lookup;
 	int lookup_calls;
+	int lookup_err;
+	int glyph_err;
+	bool bad_size;
 };
 
 static int tp_lookup(void *priv, u32 uc, u32 *id)
@@ -28,6 +31,8 @@ static int tp_lookup(void *priv, u32 uc, u32 *id)
 
 	t->last_lookup = uc;
 	t->lookup_calls++;
+	if (t->lookup_err)
+		return t->lookup_err;
 	if (uc <= 0xffff) {
 		*id = uc;
 		return 0;
@@ -44,6 +49,8 @@ static int tp_read_glyph(void *priv, u32 id,
 
 	if (req->width != t->width || req->height != t->height)
 		return -ENOSYS;
+	if (t->glyph_err)
+		return t->glyph_err;
 	need = DIV_ROUND_UP(req->width, 8) * (size_t)req->height;
 	if (g->size < need)
 		return -ENOSPC;
@@ -52,7 +59,7 @@ static int tp_read_glyph(void *priv, u32 id,
 	g->width = req->width;
 	g->height = req->height;
 	g->pitch = DIV_ROUND_UP(req->width, 8);
-	g->size = need;
+	g->size = t->bad_size ? need - 1 : need;
 	return 0;
 }
 
@@ -201,10 +208,53 @@ static void cjk_font_unregister_race_test(struct kunit *test)
 	KUNIT_EXPECT_GT(test, atomic_read(&ctx.reads), 0);
 }
 
+static void cjk_font_error_semantics_test(struct kunit *test)
+{
+	struct test_provider *a, *b;
+	u8 data[CJK_FONT_MAX_GLYPH_BYTES];
+
+	a = tp_alloc("err-a", 1100, 16, 16, 0x70);
+	b = tp_alloc("fallback-b", 1000, 16, 16, 0x80);
+	KUNIT_ASSERT_NOT_NULL(test, a);
+	KUNIT_ASSERT_NOT_NULL(test, b);
+	KUNIT_ASSERT_EQ(test, 0, cjk_font_register(&a->p));
+	KUNIT_ASSERT_EQ(test, 0, cjk_font_register(&b->p));
+
+	/* A hard provider error must not be masked by the fallback. */
+	a->lookup_err = -EIO;
+	KUNIT_EXPECT_EQ(test, -EIO, read_glyph(0x46, 16, 16, data));
+	KUNIT_EXPECT_EQ(test, 0, b->lookup_calls);
+
+	/* Once the provider answers again, its glyph wins. */
+	a->lookup_err = 0;
+	KUNIT_ASSERT_EQ(test, 0, read_glyph(0x46, 16, 16, data));
+	KUNIT_EXPECT_EQ(test, 0x70 + 0x46, data[0]);
+	KUNIT_EXPECT_EQ(test, 0, b->lookup_calls);
+
+	/* A size contract violation is a hard error and is not cached. */
+	a->bad_size = true;
+	KUNIT_EXPECT_EQ(test, -EIO, read_glyph(0x47, 16, 16, data));
+	a->bad_size = false;
+	KUNIT_ASSERT_EQ(test, 0, read_glyph(0x47, 16, 16, data));
+	KUNIT_EXPECT_EQ(test, 0x70 + 0x47, data[0]);
+
+	/* read_glyph() errors other than -ENOSYS abort the walk too. */
+	a->glyph_err = -EIO;
+	KUNIT_EXPECT_EQ(test, -EIO, read_glyph(0x48, 16, 16, data));
+	KUNIT_EXPECT_EQ(test, 0, b->lookup_calls);
+	a->glyph_err = 0;
+
+	cjk_font_unregister(&b->p);
+	cjk_font_unregister(&a->p);
+	kfree(b);
+	kfree(a);
+}
+
 static struct kunit_case cjk_font_test_cases[] = {
 	KUNIT_CASE(cjk_font_priority_test),
 	KUNIT_CASE(cjk_font_cache_generation_test),
 	KUNIT_CASE(cjk_font_unregister_race_test),
+	KUNIT_CASE(cjk_font_error_semantics_test),
 	{}
 };
 

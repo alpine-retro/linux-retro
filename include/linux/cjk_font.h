@@ -42,6 +42,12 @@ struct cjk_glyph_request {
  * size to the number of bytes used.  Bits are 1bpp, MSB leftmost,
  * row-major, pitch bytes per row.  Providers never return pointers
  * into their own storage.
+ *
+ * The core verifies the contract after read_glyph() returns: width and
+ * height must match the request, pitch must cover the width, size must
+ * equal pitch * height and fit the buffer, and data must still point at
+ * the caller's buffer.  A provider that breaks it gets -EIO and its
+ * bitmap is neither returned nor cached.
  */
 struct cjk_glyph {
 	u16 width;
@@ -92,6 +98,14 @@ struct notifier_block;
 
 int cjk_font_register(struct cjk_font_provider *p);
 void cjk_font_unregister(struct cjk_font_provider *p);
+
+/*
+ * Read a glyph through the provider chain.  -ENOENT from lookup() and
+ * -ENOSYS from read_glyph() mean "not from me" and fall through to the
+ * next provider; any other provider error aborts the walk, is logged
+ * and is returned to the caller.  -EAGAIN is reserved for deferred
+ * glyph sources and must not be used yet.
+ */
 int cjk_font_read_glyph(const struct cjk_glyph_request *req,
 			struct cjk_glyph *glyph, u8 *buf, size_t buf_size);
 int cjk_font_register_notifier(struct notifier_block *nb);

@@ -28,12 +28,20 @@ available before fbcon needs the first glyph.
 
 The renderer asks the provider chain for the full bitmap at the size
 of the console cell: ``8x16`` for a narrow character and ``2*width x
-height`` for a wide one.  A provider that cannot produce the requested
-size returns ``-ENOSYS``; a provider that does not cover the codepoint
-returns ``-ENOENT``.  Both cases move on to the next provider, so a
-platform ROM can shadow a language font, which shadows a generic
-Unicode font.  When no provider has the glyph, fbcon draws a blank
-cell as the replacement glyph.
+height`` for a wide one.  Two error codes mean "not from me" and move
+on to the next provider: ``-ENOENT`` (codepoint not covered) and
+``-ENOSYS`` (size not supported), so a platform ROM can shadow a
+language font, which shadows a generic Unicode font.  Any other error
+from a provider aborts the walk, is logged and is returned to the
+caller: a broken higher-priority font must not be silently masked by
+a lower-priority one.  When no provider has the glyph, fbcon draws a
+blank cell as the replacement glyph.
+
+The core also enforces the glyph buffer contract: the provider must
+fill the caller's buffer, report exactly the requested width/height
+and a size equal to ``pitch * height`` within the buffer.  A provider
+that breaks it gets ``-EIO`` and its bitmap is neither returned nor
+cached.
 
 The VT always stores the real Unicode scalar; providers decide what
 their font covers and the renderer decides how a missing glyph looks.

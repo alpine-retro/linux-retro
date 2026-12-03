@@ -49,8 +49,8 @@ struct cjk_cache_entry {
 static struct cjk_cache_entry cjk_cache[CONFIG_CJK_FONT_CACHE_GLYPHS];
 static DEFINE_SPINLOCK(cjk_cache_lock);
 static u32 cjk_cache_generation;
-static atomic64_t cjk_cache_hits;
-static atomic64_t cjk_cache_misses;
+static u64 cjk_cache_hits;
+static u64 cjk_cache_misses;	/* all three protected by cjk_cache_lock */
 
 static unsigned int cjk_cache_hash(const struct cjk_font_provider *p, u32 id,
 				   u16 width, u16 height)
@@ -77,7 +77,7 @@ static void cjk_cache_flush(void)
 /* On a hit, returns the cached glyph and the current generation. */
 static bool cjk_cache_get(const struct cjk_font_provider *p, u32 id,
 			  u16 width, u16 height, struct cjk_glyph *glyph,
-			  u8 *buf, u32 *generation)
+			  u8 *buf, size_t buf_size, u32 *generation)
 {
 	struct cjk_cache_entry *e =
 		&cjk_cache[cjk_cache_hash(p, id, width, height)];
@@ -86,13 +86,17 @@ static bool cjk_cache_get(const struct cjk_font_provider *p, u32 id,
 	spin_lock(&cjk_cache_lock);
 	*generation = cjk_cache_generation;
 	if (e->generation == cjk_cache_generation && e->provider == p &&
-	    e->glyph_id == id && e->width == width && e->height == height) {
+	    e->glyph_id == id && e->width == width && e->height == height &&
+	    e->size <= buf_size) {
 		memcpy(buf, e->data, e->size);
 		glyph->width = e->width;
 		glyph->height = e->height;
 		glyph->pitch = e->pitch;
 		glyph->size = e->size;
+		cjk_cache_hits++;
 		hit = true;
+	} else {
+		cjk_cache_misses++;
 	}
 	spin_unlock(&cjk_cache_lock);
 	return hit;
@@ -223,11 +227,8 @@ static int cjk_font_try_provider(struct cjk_font_provider *p,
 
 #if CONFIG_CJK_FONT_CACHE_GLYPHS > 0
 	if (cjk_cache_get(p, id, req->width, req->height, glyph, buf,
-			  &generation)) {
-		atomic64_inc(&cjk_cache_hits);
+			  buf_size, &generation))
 		return 0;
-	}
-	atomic64_inc(&cjk_cache_misses);
 #endif
 
 	glyph->data = buf;
@@ -237,10 +238,17 @@ static int cjk_font_try_provider(struct cjk_font_provider *p,
 	if (ret)
 		return ret;
 
+	/*
+	 * Enforce the buffer contract before anyone consumes or caches the
+	 * bitmap: the provider must fill the caller's buffer, report the
+	 * exact size of the pitch x height rectangle and stay within it.
+	 */
 	need = (size_t)glyph->height * glyph->pitch;
 	if (!glyph->width || !glyph->height || !glyph->pitch ||
 	    glyph->width != req->width || glyph->height != req->height ||
-	    glyph->pitch < DIV_ROUND_UP(glyph->width, 8) || need > buf_size)
+	    glyph->pitch < DIV_ROUND_UP(glyph->width, 8) ||
+	    glyph->size != need || glyph->size > buf_size ||
+	    glyph->data != buf)
 		return -EIO;
 
 #if CONFIG_CJK_FONT_CACHE_GLYPHS > 0
@@ -251,8 +259,12 @@ static int cjk_font_try_provider(struct cjk_font_provider *p,
 
 /*
  * Read a glyph through the provider chain.  Providers are visited in
- * descending priority; -ENOENT (no such glyph) and -ENOSYS (wrong size)
- * move on to the next provider, any success stops the walk.
+ * descending priority.  -ENOENT (no such glyph) and -ENOSYS (wrong size)
+ * merely mean "not here" and move on to the next provider; any success
+ * stops the walk, and every other error aborts it: a real provider
+ * failure must not be masked by a lower-priority font.  -EAGAIN is
+ * reserved for future deferred glyph sources and no provider returns it
+ * yet.
  */
 int cjk_font_read_glyph(const struct cjk_glyph_request *req,
 			struct cjk_glyph *glyph, u8 *buf, size_t buf_size)
@@ -278,6 +290,11 @@ int cjk_font_read_glyph(const struct cjk_glyph_request *req,
 		module_put(p->owner);
 		if (!ret)
 			break;
+		if (ret != -ENOENT && ret != -ENOSYS) {
+			pr_warn_ratelimited("cjk-font: provider %s failed (%d)\n",
+					    p->name, ret);
+			break;
+		}
 	}
 	rcu_read_unlock();
 
@@ -298,11 +315,18 @@ static int cjk_font_stats_show(struct seq_file *m, void *v)
 	mutex_unlock(&cjk_font_registry_lock);
 
 #if CONFIG_CJK_FONT_CACHE_GLYPHS > 0
-	seq_printf(m, "cache entries: %d\n", CONFIG_CJK_FONT_CACHE_GLYPHS);
-	seq_printf(m, "cache hits:    %llu\n",
-		   (u64)atomic64_read(&cjk_cache_hits));
-	seq_printf(m, "cache misses:  %llu\n",
-		   (u64)atomic64_read(&cjk_cache_misses));
+	{
+		u64 hits, misses;
+
+		spin_lock(&cjk_cache_lock);
+		hits = cjk_cache_hits;
+		misses = cjk_cache_misses;
+		spin_unlock(&cjk_cache_lock);
+		seq_printf(m, "cache entries: %d\n",
+			   CONFIG_CJK_FONT_CACHE_GLYPHS);
+		seq_printf(m, "cache hits:    %llu\n", hits);
+		seq_printf(m, "cache misses:  %llu\n", misses);
+	}
 #else
 	seq_puts(m, "cache entries: 0 (disabled)\n");
 #endif
