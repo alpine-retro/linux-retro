@@ -107,7 +107,7 @@ int main(int argc, char **argv)
 	}
 
 	/* Leave the shipping defaults behind. */
-	bench_knobs(root, 1, 1, 1);
+	bench_knobs(root, 1, 0, 1);
 	bench_flush(root);
 	return 0;
 }
