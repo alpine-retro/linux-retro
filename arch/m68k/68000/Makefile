@@ -24,9 +24,10 @@ obj-y			+= head.o
 else
 
 # X68000
+# Machine specific code lives in arch/m68k/x68k/; only the shared
+# 68000 entry and startup code is built here.
 
-obj-y			+= entry.o x68k_ints.o timers.o
+obj-y			+= entry.o timers.o
 obj-y			+= head.o
-obj-y			+= x68000.o
 
 endif

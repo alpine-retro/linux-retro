@@ -321,6 +321,11 @@ void __init setup_arch(char **cmdline_p)
 		config_virt();
 		break;
 #endif
+#ifdef CONFIG_X68KMMU
+	case MACH_X68KMMU:
+		config_x68kmmu();
+		break;
+#endif
 	default:
 		panic("No configuration setup");
 	}

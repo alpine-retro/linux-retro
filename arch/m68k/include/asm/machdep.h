@@ -44,7 +44,12 @@ extern void config_BSP(char *command, int len);
 extern unsigned long x68000_memory_end(const char *command_line);
 extern void x68k_dos_vectors_enter(void);
 extern void x68k_dos_vectors_leave(void);
+#endif
+#ifdef CONFIG_X68K_COMMON
 extern void x68kbd_release_keys(void);
+#endif
+#ifdef CONFIG_X68KMMU
+extern void __init x68kmmu_init_IRQ(void);
 #endif
 
 #endif /* _M68K_MACHDEP_H */

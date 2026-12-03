@@ -33,8 +33,37 @@ asmlinkage void process_int(unsigned int pc, struct pt_regs *fp);
 asmlinkage void process_int_hook(unsigned int pc, struct pt_regs *fp);
 asmlinkage void process_int_restore(unsigned int pc, struct pt_regs *fp);
 
+/* set by the early startup code when running on a 68030 */
+extern char x68k_cpu_is_030;
+
 static int oldvec[256];
 static bool use_dos_irq_handlers;
+
+/*
+ * Hand an interrupt back to the Human68k handler.
+ *
+ * The 68000 pushes a 6 byte exception frame (sr, pc), while a 68030
+ * pushes 8 bytes (sr, pc, format/vector).  Fabricate the matching frame
+ * so that the DOS handler can return to just after the call.
+ */
+static void x68k_dos_chain(int vec)
+{
+	if (x68k_cpu_is_030)
+		__asm__ __volatile__ (
+			"movew %0,%%sp@-\n\t"
+			"pea %%pc@(1f)\n\t"
+			"movew %%sr,%%sp@-\n\t"
+			"jmp %1@\n\t"
+			"1:\n\t"
+		: : "d" (vec << 2), "a" (oldvec[vec]) : "memory");
+	else
+		__asm__ __volatile__ (
+			"pea %%pc@(1f)\n\t"
+			"movew %%sr,%%sp@-\n\t"
+			"jmp %0@\n\t"
+			"1:\n\t"
+		: : "a" (oldvec[vec]) : "memory");
+}
 
 void x68k_dos_vectors_enter(void)
 {
@@ -59,12 +88,7 @@ asmlinkage void process_int(unsigned int pc, struct pt_regs *fp)
 	int vec = (pc >> 24) & 0xff;
 
 	if (READ_ONCE(use_dos_irq_handlers)) {
-		__asm__ __volatile__ (
-			"pea %%pc@(1f)\n\t"
-			"movew %%sr,-(%%a7)\n\t"
-			"jmp %0@\n\t"
-			"1:\n\t"
-		: : "a"(oldvec[vec]) : "memory");
+		x68k_dos_chain(vec);
 		return;
 	}
 
@@ -75,13 +99,7 @@ asmlinkage void process_int_hook(unsigned int pc, struct pt_regs *fp)
 {
 	int vec = (pc >> 24) & 0xff;
 
-	__asm__ __volatile__ (
-		"pea %%pc@(1f)\n\t"
-		"movew %%sr,-(%%a7)\n\t"
-		"jmp %0@\n\t"
-		"1:\n\t"
-	: : "a"(oldvec[vec]) : "memory");
-
+	x68k_dos_chain(vec);
 	do_IRQ(vec - 64, fp);
 }
 
@@ -93,12 +111,7 @@ asmlinkage void process_int_restore(unsigned int pc, struct pt_regs *fp)
 	memcpy(curvec, _ramvec, sizeof(curvec));
 	memcpy(_ramvec, oldvec, sizeof(oldvec));
 
-	__asm__ __volatile__ (
-		"pea %%pc@(1f)\n\t"
-		"movew %%sr,-(%%a7)\n\t"
-		"jmp %0@\n\t"
-		"1:\n\t"
-	: : "a"(oldvec[vec]) : "memory");
+	x68k_dos_chain(vec);
 
 	memcpy(_ramvec, curvec, sizeof(curvec));
 }
@@ -129,7 +142,10 @@ static void intc_mfp_irq_mask(struct irq_data *d)
 
 static inline void set_interrupt_vector(int vec, void *handler)
 {
-	_ramvec[vec] = (e_vector)((vec << 24) | (unsigned int)handler);
+	if (x68k_cpu_is_030)
+		_ramvec[vec] = (e_vector)handler;
+	else
+		_ramvec[vec] = (e_vector)((vec << 24) | (unsigned int)handler);
 }
 
 static unsigned int intc_mfp_irq_startup(struct irq_data *d)

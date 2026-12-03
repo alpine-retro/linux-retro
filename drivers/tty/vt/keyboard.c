@@ -2029,7 +2029,7 @@ static struct input_handler kbd_handler = {
 	.id_table	= kbd_ids,
 };
 
-#ifdef CONFIG_X68K
+#ifdef CONFIG_X68K_COMMON
 struct x68k_jis_key {
 	u8 keycode;
 	u8 plain;

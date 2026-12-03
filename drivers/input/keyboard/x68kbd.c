@@ -13,10 +13,11 @@
 
 #include <asm/io.h>
 #include <asm/machdep.h>
+#include <asm/x68k.h>
 
-#define X68K_KBD_IRQ		12
-#define X68K_KBD_STATUS		0xe8802b
-#define X68K_KBD_DATA_PORT	0xe8802f
+#define X68K_KBD_IRQ		X68K_MFP_IRQ(X68K_MFP_KBD)
+#define X68K_KBD_STATUS		(X68K_MFP_BASE + X68K_MFP_RSR)
+#define X68K_KBD_DATA_PORT	(X68K_MFP_BASE + X68K_MFP_UDR)
 
 MODULE_AUTHOR("Yuichi Nakamura");
 MODULE_DESCRIPTION("Sharp X68000 keyboard driver");

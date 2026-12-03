@@ -59,6 +59,10 @@ _ramend:
 .global x68000_boot_command_line
 x68000_boot_command_line:
 	.long	0
+.global x68k_cpu_is_030
+x68k_cpu_is_030:
+	.byte	0
+	.even
 #endif
 
 __HEAD
@@ -86,6 +90,21 @@ _start:
 	subal	%a1, %a1
 	moveq	#0xffffff81, %d0
 	trap	#15				/* IOCS _B_SUPER */
+
+	/*
+	 * X68030 (or a 68030 accelerator): put the CPU into the same
+	 * state the 68000 based models are in, i.e. caches off and the
+	 * vector table at address 0.
+	 */
+	moveb	0xe8e00b, %d0			/* sysport MPU status */
+	cmpb	#0xdc, %d0			/* 68030 at 25MHz? */
+	jne	1f
+	st	x68k_cpu_is_030
+	movel	#0x808, %d0			/* clear and disable caches */
+	.long	0x4e7b0002			/* movec %d0,%cacr */
+	subal	%a0, %a0
+	.long	0x4e7b0801			/* movec %a0,%vbr */
+1:
 #endif /* CONFIG_X68K */
 
 	movew	#0x2700, %sr			/* disable all interrupts */

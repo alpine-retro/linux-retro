@@ -260,6 +260,7 @@
 #include <asm/bootinfo-q40.h>
 #include <asm/bootinfo-virt.h>
 #include <asm/bootinfo-vme.h>
+#include <asm/bootinfo-x68kmmu.h>
 #include <asm/setup.h>
 #include <asm/entry.h>
 #include <asm/page.h>
@@ -532,6 +533,7 @@ func_define	putn,1
 #define is_not_q40(lab) cmpl &MACH_Q40,%pc@(m68k_machtype); jne lab
 #define is_not_sun3x(lab) cmpl &MACH_SUN3X,%pc@(m68k_machtype); jne lab
 #define is_not_virt(lab) cmpl &MACH_VIRT,%pc@(m68k_machtype); jne lab
+#define is_not_x68kmmu(lab) cmpl &MACH_X68KMMU,%pc@(m68k_machtype); jne lab
 
 #define hasnt_leds(lab) cmpl &MACH_HP300,%pc@(m68k_machtype); \
 			jeq 42f; \
@@ -577,6 +579,7 @@ ENTRY(_stext)
 	.long	MACH_MAC, MAC_BOOTI_VERSION
 	.long	MACH_Q40, Q40_BOOTI_VERSION
 	.long	MACH_HP300, HP300_BOOTI_VERSION
+	.long	MACH_X68KMMU, X68KMMU_BOOTI_VERSION
 	.long	0
 1:	jra	__start
 
@@ -1248,6 +1251,24 @@ L(notsun3x):
 	mmu_map_tt	#1,#0xFF000000,#0x01000000,#_PAGE_NOCACHE_S
 	jbra    L(mmu_init_done)
 L(novirt):
+#endif
+
+#ifdef CONFIG_X68KMMU
+	is_not_x68kmmu(L(notx68kmmu))
+
+	putc	'X'
+
+	/*
+	 * Identity-map the internal I/O, VRAM and ROM window so that the
+	 * absolute addressing used by the X68000 drivers keeps working.
+	 */
+	is_040_or_060(1f)
+	mmu_map	#0x00c00000,#0x00c00000,#0x00400000,#_PAGE_NOCACHE030
+	jbra	L(mmu_init_done)
+1:	mmu_map	#0x00c00000,#0x00c00000,#0x00400000,#_PAGE_NOCACHE_S
+	jbra	L(mmu_init_done)
+
+L(notx68kmmu):
 #endif
 
 #ifdef CONFIG_APOLLO

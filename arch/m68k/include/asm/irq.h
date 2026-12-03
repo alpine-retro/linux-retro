@@ -26,6 +26,8 @@
 #define NR_IRQS	43
 #elif defined(CONFIG_X68K)
 #define NR_IRQS	64
+#elif defined(CONFIG_X68KMMU)
+#define NR_IRQS	32
 #elif defined(CONFIG_AMIGA) || !defined(CONFIG_MMU)
 #define NR_IRQS	32
 #elif defined(CONFIG_APOLLO)

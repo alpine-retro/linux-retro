@@ -205,13 +205,32 @@ config DRAGEN2
 	help
 	  Support for the DragonEngine II board.
 
+config X68K_COMMON
+	bool
+	help
+	  Common support code shared by the Sharp X68000 ports.  This
+	  option is selected by the machine specific X68000 options and
+	  should not be enabled directly.
+
 config X68K
 	bool "Sharp X68000 support"
 	depends on !MMU
 	select M68000
 	select LEGACY_TIMER_TICK
+	select X68K_COMMON
 	help
 	  Enable support for the Sharp X68000.
+
+config X68KMMU
+	bool "Sharp X68030 support (MMU)"
+	depends on MMU
+	select M68030
+	select MMU_MOTOROLA
+	select LEGACY_TIMER_TICK
+	select X68K_COMMON
+	help
+	  Enable support for the Sharp X68030 (and X68000 machines with a
+	  68030 accelerator) with the MMU enabled.
 
 config X68K_EARLY_CONSOLE
 	bool "X68000 early console"
@@ -225,7 +244,7 @@ config X68K_EARLY_CONSOLE
 
 config X68K_LEGACY_TICK_DIVISOR
 	int "X68000 legacy timer tick divisor"
-	depends on X68K
+	depends on X68K || X68KMMU
 	default 10
 	range 1 100
 	help

@@ -105,7 +105,7 @@ config DUMMY_CONSOLE
 
 config X68K_IOCS_CONSOLE
 	bool "X68000 IOCS text console"
-	depends on X68K && VT
+	depends on X68K_COMMON && VT
 	default y
 	help
 	  Use the X68000 IOCS text routines for the virtual console.  Text is
