@@ -108,7 +108,23 @@ no_xadd: /* Legacy 386 processor */
 
 static __always_inline int arch_atomic_fetch_add(int i, atomic_t *v)
 {
+#ifdef CONFIG_M386
+	int __i;
+	unsigned long flags;
+	if (unlikely(boot_cpu_data.x86 <= 3))
+		goto no_xadd;
+#endif
+	/* Modern 486+ processor */
 	return xadd(&v->counter, i);
+
+#ifdef CONFIG_M386
+no_xadd: /* Legacy 386 processor */
+	raw_local_irq_save(flags);
+	__i = arch_atomic_read(v);
+	arch_atomic_set(v, __i + i);
+	raw_local_irq_restore(flags);
+	return __i;
+#endif
 }
 #define arch_atomic_fetch_add arch_atomic_fetch_add
 
