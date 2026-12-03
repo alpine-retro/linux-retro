@@ -77,6 +77,7 @@ static int polling = FALSE;
 static volatile int changed; /* error occur (include media-change) */
 static struct cd_toc2 cur_toc;
 static int cdda_state = CDDA_IDLE;
+static unsigned long cd_busy;
 
 /*---------------------- block device request -------------------------*/
 static struct cd_buffer *cdbuf;
@@ -118,52 +119,50 @@ static void unlock_cd(void);
 
 static struct blk_mq_tag_set townscd_tag_set;
 
-static void cd_end_request_cur(int err)
+static void cd_end_request_cur(blk_status_t sts)
 {
-    unsigned int bytes = blk_rq_cur_bytes(current_req);
+    unsigned int bytes;
 
-    bool chunk = blk_update_request(current_req,
-				     BLK_STS_RESOURCE,
-				     bytes);
-    if (!chunk) {
-	__blk_mq_end_request(current_req,
-			     BLK_STS_RESOURCE);
+    if (sts != BLK_STS_OK)
+	bytes = blk_rq_bytes(current_req); /* fail the whole request */
+    else
+	bytes = n_sector << 9;
+
+    if (!blk_update_request(current_req, sts, bytes)){
+	__blk_mq_end_request(current_req, sts);
 	current_req = NULL;
     }
 }
 
-static blk_status_t do_towns_cd_request(void)
+/*
+ * Called with the drive locked (cd_busy set).  Completes the current
+ * request chunk by chunk; returns with the drive still locked if an
+ * asynchronous read was started, otherwise releases it.
+ */
+static void do_towns_cd_request(void)
 {
     u_int lsn, end_lsn;
     u_char *buffer;
-    struct request *req = current_req;
-    blk_status_t ret = BLK_STS_OK;
+    struct request *req;
 
-    if (!req) {
-	blk_mq_start_request(req);
-    }
+    for (;;){
+	req = current_req;
+	if (!req)
+	    break;
 
-    if (req->q->disk->major == MAJOR_NR &&
-	   rq_data_dir(req) == READ &&
-	   blk_rq_pos(req) != -1){
-
-	current_req = req;
-#if 0
-	/* check minor# */
-	if (minor(req->rq_dev) != 0){
-	    printk(DEVICE_NAME ": invalid minor number %d.\n", minor(req->rq_dev));
-	    cd_end_request_cur(-EIO);
-	    ret = BLK_STS_IOERR;
-	    goto out;
+	if (!(req->q->disk->major == MAJOR_NR &&
+	      rq_data_dir(req) == READ &&
+	      blk_rq_pos(req) != -1)){
+	    blk_mq_end_request(req, BLK_STS_IOERR);
+	    current_req = NULL;
+	    continue;
 	}
-#endif
 
 	if (changed){
 	    changed = FALSE;
 	    printk(DEVICE_NAME ":CD-ROM has been changed.  Prohibiting further I/O.\n");
-	    cd_end_request_cur(-EIO);
-	    ret = BLK_STS_IOERR;
-	    goto out;
+	    cd_end_request_cur(BLK_STS_IOERR);
+	    continue;
 	}
 
 	lsn = blk_rq_pos(req);
@@ -174,9 +173,8 @@ static blk_status_t do_towns_cd_request(void)
 
 	if (offset + n_sector > 4){
 	    printk(DEVICE_NAME ": Error: offset=%d, n_sector=%ld\n", offset, n_sector);
-	    cd_end_request_cur(-EIO);
-	    ret = BLK_STS_IOERR;
-	    goto out;
+	    cd_end_request_cur(BLK_STS_IOERR);
+	    continue;
 	}
 	if (cdbuf->lsn == lsn){ /* hit ? */
 #ifdef TEST_RAW
@@ -186,9 +184,8 @@ static blk_status_t do_towns_cd_request(void)
 	    memcpy((char *)bio_data(req->bio),
 		   cdbuf->buf+(offset<<9), n_sector<<9);
 #endif
-	    cd_end_request_cur(0);  /* All done */
-	    ret = BLK_STS_OK;
-	    goto out;
+	    cd_end_request_cur(BLK_STS_OK);
+	    continue; /* maybe more data in this request */
 	}
 	if (n_sector == 4  &&
 	    (((long)bio_data(req->bio)^((long)bio_data(req->bio)+2047)) >> 24) == 0){
@@ -206,31 +203,28 @@ static blk_status_t do_towns_cd_request(void)
 	if (cdrom_read(lsn, end_lsn, buffer) < 0){
 	    retry = -1;
 	    printk(DEVICE_NAME ":Can't issue READ COMMAND\r\n");
-	    cd_end_request_cur(-EIO);
-	    ret = BLK_STS_IOERR;
-	    goto out;
+	    cd_end_request_cur(BLK_STS_IOERR);
+	    continue;
 	}
 
 	if (!polling)
-	    return ret; /* wait for read done */
+	    return; /* wait for read done, drive stays locked */
+	/* polling: read_done() has already completed this chunk */
     }
 
- out:
     unlock_cd();
     retry = -1;
-
-    return ret;
 }
 
 /* DEVICE_REQUEST (linux/blk.h) */
 static blk_status_t townscd_queue_rq(struct blk_mq_hw_ctx *hctx,
 			     const struct blk_mq_queue_data *bd)
 {
+    if (test_and_set_bit(0, &cd_busy))
+	return BLK_STS_DEV_RESOURCE; /* retried after unlock_cd() */
+
     current_req = bd->rq;
-
-    if (lock_cd() < 0)
-	return BLK_STS_IOERR;
-
+    blk_mq_start_request(bd->rq);
     do_towns_cd_request();
 
     return BLK_STS_OK;
@@ -244,6 +238,9 @@ static void read_done(void) /* call from interrupt handler */
 {
     struct request *req = current_req;
 
+    if (!req)
+	return;
+
     if (!direct){
 	cdbuf->lsn = cur_lsn;
 #ifdef TEST_RAW
@@ -252,9 +249,9 @@ static void read_done(void) /* call from interrupt handler */
 	memcpy((char *)bio_data(req->bio), cdbuf->buf+(offset<<9), n_sector<<9);
 #endif
     }
-    cd_end_request_cur(0);  /* All done */
+    cd_end_request_cur(BLK_STS_OK);  /* this chunk done */
     if (!polling)
-	do_towns_cd_request();
+	do_towns_cd_request(); /* continue with the next chunk, if any */
 }
 
 
@@ -335,7 +332,7 @@ static int read_handler(u_char st)
 	 if (polling)
 	     result = -1;
 	 else {
-	     cd_end_request_cur(-EIO);
+	     cd_end_request_cur(BLK_STS_IOERR);
 	     do_towns_cd_request();
 	 }
 	 break;
@@ -345,7 +342,7 @@ static int read_handler(u_char st)
 	     result = (retry >= 0) ? -2 : -1;
 	 else {
 	     if (retry < 0)
-		 cd_end_request_cur(-EIO);
+		 cd_end_request_cur(BLK_STS_IOERR);
 	     do_towns_cd_request();
 	 }
 	 break;
@@ -353,7 +350,7 @@ static int read_handler(u_char st)
 	 if (polling)
 	     result = -1;
 	 else {
-	     cd_end_request_cur(-EIO);
+	     cd_end_request_cur(BLK_STS_IOERR);
 	     do_towns_cd_request();
 	 }
     }
@@ -699,32 +696,17 @@ static void cdrom_wait(void)
     udelay(300);
 }
 
-static volatile int cd_busy = FALSE;
-
 static int lock_cd(void)
 {
-    unsigned long flags;
-
-    spin_lock_irqsave(&townscd_lock, flags);
-
-    wait_event_interruptible_timeout(cd_wait, !cd_busy,
-				     MAX_SCHEDULE_TIMEOUT);
-    if ((current->pending.signal.sig[0] & ~current->blocked.sig[0]) ||
-	(current->pending.signal.sig[1] & ~current->blocked.sig[1])) {
-	spin_unlock_irqrestore(&townscd_lock, flags);
-	return (-EINTR);
-    }
-
-    cd_busy = TRUE;
-    spin_unlock_irqrestore(&townscd_lock, flags);
-
-    return (0);
+    return wait_event_interruptible(cd_wait, !test_and_set_bit(0, &cd_busy));
 }
 
 static void unlock_cd(void)
 {
-    cd_busy = FALSE;
+    clear_bit(0, &cd_busy);
     wake_up(&cd_wait);
+    if (townscd_queue)
+	blk_mq_run_hw_queues(townscd_queue, true);
 }
 
 static u_char bin2bcd(u_int n)
@@ -1298,13 +1280,32 @@ static int towns_cdrom_ioctl(struct block_device *bdev, blk_mode_t mode,
     return (0);
 }
 
+static void towns_cdrom_update_capacity(struct gendisk *disk)
+{
+    u_int frames;
+
+    if (cur_toc.type == 0 && cdrom_toc(&cur_toc) != 0){
+	set_capacity(disk, 0);
+	return;
+    }
+    frames = time2frame(&cur_toc.total);
+    if (frames > 150)   /* 150-frame (2 second) lead-in offset */
+	set_capacity(disk, (frames - 150) * 4);  /* 2048B frame = 4 sectors */
+    else
+	set_capacity(disk, 0);
+}
+
 static int towns_cdrom_open(struct gendisk *disk, blk_mode_t mode)
 {
+    if (mode & BLK_OPEN_WRITE)
+	return -EROFS;
+
     if (disk->first_minor != 0)
 	return -ENXIO;
 
     ready = TRUE;
     disk_check_media_change(disk);
+    towns_cdrom_update_capacity(disk);
     if (!ready)
 	return -EBUSY;
 
@@ -1332,6 +1333,7 @@ static unsigned int towns_cdrom_check_events(struct gendisk *disk, unsigned int 
 
     if (changed){
 	changed = FALSE;
+	towns_cdrom_update_capacity(disk);
 	return DISK_EVENT_MEDIA_CHANGE;
     }
     return 0;
@@ -1424,6 +1426,7 @@ static int towns_cd_init(void) /* from ll_rw_blk.c */
     cdbuf->lsn = -1; /* invalidate buffer */
 
     if (blk_mq_alloc_sq_tag_set(&townscd_tag_set, &townscd_mq_ops, 2,0)) {
+	printk(DEVICE_NAME ": can't allocate tag set.\n");
 	goto errout4;
     }
 
@@ -1435,6 +1438,7 @@ static int towns_cd_init(void) /* from ll_rw_blk.c */
 
     townscd_gendisk->major = MAJOR_NR;
     townscd_gendisk->first_minor = 0;
+    townscd_gendisk->minors = 1;
     townscd_gendisk->fops = &townscd_fops;
     townscd_gendisk->events |= DISK_EVENT_MEDIA_CHANGE;
     sprintf(townscd_gendisk->disk_name, REGIST_NAME);
@@ -1443,6 +1447,7 @@ static int towns_cd_init(void) /* from ll_rw_blk.c */
 
     err = add_disk(townscd_gendisk);
     if (err) {
+	printk(DEVICE_NAME ": can't add disk (%d).\n", err);
 	put_disk(townscd_gendisk);
 	return err;
     }
