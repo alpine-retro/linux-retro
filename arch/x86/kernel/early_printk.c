@@ -188,6 +188,62 @@ static struct console early_pc98serial_console = {
 };
 #endif
 
+#ifdef CONFIG_X86_TOWNS
+/*
+ * FM-TOWNS built-in UART.  Not 8250 compatible: the line status is
+ * read at the mode-register offset and the baud rate is derived from
+ * PIT channel 4.
+ */
+static void early_towns_serial_init(unsigned int port, int baud)
+{
+	unsigned int divisor;
+	int i;
+
+	outb(0x27, port + 2);		/* DTR|RTS|RXEN|TXE */
+	outb(0, port + 8);		/* no interrupts */
+
+	outb(0x67, port + 2);		/* internal reset */
+	for (i = 1000; --i; )
+		cpu_relax();
+
+	outb(0x4e, port + 2);		/* async, 8N1, /16 */
+	for (i = 1000; --i; )
+		cpu_relax();
+
+	divisor = 76800 / baud;
+	outb(0x76, 0x56);		/* PIT ch4, mode 3 */
+	outb(divisor & 0xff, 0x52);
+	outb((divisor >> 8) & 0xff, 0x52);
+
+	outb(0x27, port + 2);		/* enable tx/rx */
+}
+
+static void early_towns_putc(unsigned char ch)
+{
+	unsigned timeout = 0xffff;
+
+	while ((inb(0xa02) & 0x01) == 0 && --timeout)
+		cpu_relax();
+	outb(ch, 0xa00);
+}
+
+static void early_towns_write(struct console *con, const char *s, unsigned n)
+{
+	while (n-- > 0 && *s) {
+		if (*s == '\n')
+			early_towns_putc('\r');
+		early_towns_putc(*s++);
+	}
+}
+
+static struct console early_towns_console = {
+	.name = "earlytowns",
+	.write = early_towns_write,
+	.flags = CON_PRINTBUFFER,
+	.index = -1,
+};
+#endif
+
 /* Serial functions loosely based on a similar package from Klaus P. Gerlicher */
 
 static unsigned long early_serial_base = 0x3f8;  /* ttyS0 */
@@ -486,6 +542,13 @@ static int __init setup_early_printk(char *buf)
 			if (!strncmp(buf, ",ttyS", 5))
 				buf += 5;
 		}
+#ifdef CONFIG_X86_TOWNS
+		if (!strncmp(buf, "towns", 5)) {
+			early_towns_serial_init(0xa00, 9600);
+			early_console_register(&early_towns_console, keep);
+			buf += 5;
+		}
+#endif
 		if (!strncmp(buf, "ttyS", 4)) {
 			early_serial_init(buf + 4);
 			early_console_register(&early_serial_console, keep);
