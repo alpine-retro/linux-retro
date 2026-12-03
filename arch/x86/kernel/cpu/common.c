@@ -2414,10 +2414,12 @@ void __init arch_cpu_finalize_init(void)
 
 	if (IS_ENABLED(CONFIG_X86_32)) {
 		/*
-		 * Check whether this is a real i386 which is not longer
-		 * supported and fixup the utsname.
+		 * Check whether this is a real i386.  Such a CPU is only
+		 * supported by a CONFIG_M386 kernel; other 32-bit kernels
+		 * need 'invlpg' and other 486 features.  Fixup the utsname
+		 * in either case.
 		 */
-		if (boot_cpu_data.x86 < 4)
+		if (!IS_ENABLED(CONFIG_M386) && boot_cpu_data.x86 < 4)
 			panic("Kernel requires i486+ for 'invlpg' and other features");
 
 		init_utsname()->machine[1] =
