@@ -489,6 +489,14 @@ void cr4_init(void)
  */
 static void __init setup_cr_pinning(void)
 {
+	/*
+	 * The 80386 has neither CR0.WP nor CR4: there is nothing to pin,
+	 * and checking for a missing WP bit would only trigger the
+	 * WARN_ONCE() in native_write_cr0() on every CR0 write.
+	 */
+	if (boot_cpu_data.x86 < 4)
+		return;
+
 	cr4_pinned_bits = this_cpu_read(cpu_tlbstate.cr4) & cr4_pinned_mask;
 	static_key_enable(&cr_pinning.key);
 }
