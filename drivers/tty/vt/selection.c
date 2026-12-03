@@ -243,7 +243,13 @@ static int vc_selection_store_chars(struct vc_data *vc, bool unicode)
 			}
 			obp = bp;
 		}
+		/*
+		 * The two marker cells of a wide character must sit in the
+		 * same row; with autowrap off a wide character in the last
+		 * column spills into the next row and is not a pair.
+		 */
 		if (unicode && i + 2 <= vc_sel.end &&
+		    (i % vc->vc_size_row) != vc->vc_size_row - 2 &&
 		    (screen_glyph(vc, i) & 0xff) == 0xff &&
 		    (screen_glyph(vc, i + 2) & 0xff) == 0xfe)
 			i += 2;
