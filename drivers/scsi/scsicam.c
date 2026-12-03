@@ -19,9 +19,15 @@
 #include <linux/blkdev.h>
 #include <linux/pagemap.h>
 #include <linux/msdos_partition.h>
+#include <linux/math64.h>
 #include <linux/unaligned.h>
 
 #include <scsi/scsicam.h>
+#include <scsi/scsi_device.h>
+
+#ifdef CONFIG_X86_PC9800
+#include <asm/pc9800.h>
+#endif
 
 /**
  * scsi_bios_ptable - Read PC partition table out of first sector of device.
@@ -221,6 +227,21 @@ int scsicam_bios_param(struct block_device *bdev, sector_t capacity, int *ip)
 	u64 capacity64 = capacity;	/* Suppress gcc warning */
 	int ret = 0;
 
+#ifdef CONFIG_X86_PC9800
+	{
+		struct scsi_device *sdev;
+		int pc98_ret;
+
+		/* The PC-9800 firmware boots according to its own geometry. */
+		sdev = scsi_device_from_queue(bdev_get_queue(bdev));
+		if (sdev) {
+			pc98_ret = pc9800_scsi_bios_param(sdev, bdev, capacity, ip);
+			scsi_device_put(sdev);
+			return pc98_ret;
+		}
+	}
+#endif
+
 	/* try to infer mapping from partition table */
 	if (scsi_partsize(bdev, capacity, ip))
 		return 0;
@@ -256,4 +277,43 @@ int scsicam_bios_param(struct block_device *bdev, sector_t capacity, int *ip)
 	return 0;
 }
 EXPORT_SYMBOL(scsicam_bios_param);
+
+#ifdef CONFIG_X86_PC9800
+/*
+ * The PC-9800 firmware boots disks with the geometry recorded in its boot
+ * device table, which the loader passes down through the boot protocol.
+ * Assume the PC-9801-92 convention when it is missing (for example on
+ * host adapters without a BIOS).
+ */
+int pc9800_scsi_bios_param(struct scsi_device *sdev, struct block_device *bdev,
+			   sector_t capacity, int *ip)
+{
+	unsigned int heads, sectors;
+	u64 cylinders;
+
+	if (sdev->id < 7 &&
+	    pc9800_get_boot_disk_geometry_for(0xa0, sdev->id, &heads, &sectors)) {
+		ip[0] = heads;
+		ip[1] = sectors;
+		ip[2] = min_t(u64, div_u64(capacity, heads * sectors), 65535);
+		return 0;
+	}
+
+	heads = 8;
+	sectors = 32;
+	cylinders = div_u64(capacity, heads * sectors);
+	if (cylinders > 65535) {
+		/* Recent on-board adapters seem to use this parameter. */
+		sectors = 128;
+		cylinders = div_u64(capacity, heads * sectors);
+		if (cylinders > 65535)
+			cylinders = 65535;
+	}
+	ip[0] = heads;
+	ip[1] = sectors;
+	ip[2] = cylinders;
+	return 0;
+}
+EXPORT_SYMBOL(pc9800_scsi_bios_param);
+#endif /* CONFIG_X86_PC9800 */
 #endif /* !CONFIG_X86_TOWNS */

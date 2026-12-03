@@ -16,4 +16,9 @@
 int scsicam_bios_param(struct block_device *bdev, sector_t capacity, int *ip);
 bool scsi_partsize(struct block_device *bdev, sector_t capacity, int geom[3]);
 unsigned char *scsi_bios_ptable(struct block_device *bdev);
+#ifdef CONFIG_X86_PC9800
+struct scsi_device;
+int pc9800_scsi_bios_param(struct scsi_device *sdev, struct block_device *bdev,
+			   sector_t capacity, int *ip);
+#endif
 #endif /* def SCSICAM_H */
