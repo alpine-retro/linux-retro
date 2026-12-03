@@ -16,14 +16,22 @@
 
 #include "boot.h"
 
+#ifdef CONFIG_X86_PC9800
+#define APM_INT		0x1f
+#define APM_AH		0x9a
+#else
+#define APM_INT		0x15
+#define APM_AH		0x53
+#endif
+
 int query_apm_bios(void)
 {
 	struct biosregs ireg, oreg;
 
 	/* APM BIOS installation check */
 	initregs(&ireg);
-	ireg.ah = 0x53;
-	intcall(0x15, &ireg, &oreg);
+	ireg.ah = APM_AH;
+	intcall(APM_INT, &ireg, &oreg);
 
 	if (oreg.flags & X86_EFLAGS_CF)
 		return -1;		/* No APM BIOS */
@@ -36,11 +44,11 @@ int query_apm_bios(void)
 
 	/* Disconnect first, just in case */
 	ireg.al = 0x04;
-	intcall(0x15, &ireg, NULL);
+	intcall(APM_INT, &ireg, NULL);
 
 	/* 32-bit connect */
 	ireg.al = 0x03;
-	intcall(0x15, &ireg, &oreg);
+	intcall(APM_INT, &ireg, &oreg);
 
 	boot_params.apm_bios_info.cseg        = oreg.ax;
 	boot_params.apm_bios_info.offset      = oreg.ebx;
@@ -57,12 +65,12 @@ int query_apm_bios(void)
 	   some BIOSes return different flags this way... */
 
 	ireg.al = 0x00;
-	intcall(0x15, &ireg, &oreg);
+	intcall(APM_INT, &ireg, &oreg);
 
 	if ((oreg.eflags & X86_EFLAGS_CF) || oreg.bx != 0x504d) {
 		/* Failure with 32-bit connect, try to disconnect and ignore */
 		ireg.al = 0x04;
-		intcall(0x15, &ireg, NULL);
+		intcall(APM_INT, &ireg, NULL);
 		return -1;
 	}
 

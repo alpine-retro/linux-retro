@@ -1670,7 +1670,11 @@ static int proc_apm_show(struct seq_file *m, void *v)
 	      -1: Unknown
 	   8) min = minutes; sec = seconds */
 
+#ifdef CONFIG_X86_PC9800
+	seq_printf(m, "%s %d.%02x 0x%02x 0x%02x 0x%02x 0x%02x %d%% %d %s\n",
+#else
 	seq_printf(m, "%s %d.%d 0x%02x 0x%02x 0x%02x 0x%02x %d%% %d %s\n",
+#endif
 		   driver_version,
 		   (apm_info.bios.version >> 8) & 0xff,
 		   apm_info.bios.version & 0xff,
@@ -2233,7 +2237,11 @@ static int __init apm_init(void)
 		return -ENODEV;
 	}
 	printk(KERN_INFO
+#ifdef CONFIG_X86_PC9800
+	       "apm: BIOS version %d.%02x Flags 0x%02x (Driver version %s)\n",
+#else
 	       "apm: BIOS version %d.%d Flags 0x%02x (Driver version %s)\n",
+#endif
 	       ((apm_info.bios.version >> 8) & 0xff),
 	       (apm_info.bios.version & 0xff),
 	       apm_info.bios.flags,
