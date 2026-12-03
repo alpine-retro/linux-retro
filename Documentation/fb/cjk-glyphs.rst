@@ -82,6 +82,56 @@ or does not read back valid glyph data, a fallback reads glyph rows
 through the ``0xff96``/``0xff97`` ports; the provider flags reflect
 which access path is in use.
 
+PC-9800 CG-ROM
+--------------
+
+``CONFIG_PC98_FONTROM`` reads the character generator through the
+PC-98 pattern port.  The code ports select the character (``0xa1``
+takes the JIS second byte, ``0xa3`` the first byte minus 0x20), the
+line port ``0xa5`` selects the scan line in bits 3-0 and the half of
+a kanji cell in bit 5, and each access to ``0xa9`` moves one byte of
+the 32-byte 1bpp cell.  The FF1 flip-flop at ``0x68`` switches the
+generator between code access (``0x0a``) and bitmap access (``0x0b``);
+pattern-port accesses are only reliable in bitmap mode, and the
+generator is restored afterwards.  The provider registers at priority
+100, above every software font, so a machine with a CG-ROM never
+carries duplicate Japanese glyph data.
+
+PC-9800 text console
+--------------------
+
+``CONFIG_PC98_CONSOLE`` drives the GDC text plane directly.  The
+console is 80x25 in the standard 400-line text format programmed by
+the firmware (16-dot font, ``bl=0x0f``/``cl=0x10``); the driver itself
+only programs the cursor and leaves the display format to the BIOS.
+
+For JIS text the GDC renders double-width glyphs in hardware: the vt
+kanji mode stores the JIS byte pair in two adjacent cells and the
+driver passes it through as a kanji code, exactly what the text VRAM
+expects.  With ``KD_SETKANJICODE`` set to off the vt stores Unicode
+markers instead and the driver encodes each wide character: JIS
+characters are converted to the GDC kanji code, halfwidth katakana
+maps to its ANK cell, and everything else (Simplified/Traditional
+Chinese, Korean, non-JIS symbols) goes to the dynamic gaiji cache.
+
+``CONFIG_PC98_GAJI`` provides that cache: 188 CG-RAM slots
+(``0x7621``-``0x767e`` and ``0x7721``-``0x777e``) hold 16x16 1bpp
+glyphs taken from the provider chain and are resolved on demand.
+Since the character generator serves the display while it draws,
+uploads run from a worker in the vertical-sync window, switch FF1 to
+bitmap mode, store as many glyphs as fit the time budget and return;
+the cells repaint once their glyph is resident, and the replacement
+glyph is a blank until then.  Gaiji codes live in the same two-cell
+TRAM scheme as JIS kanji, so scrolling and repaints keep working
+without driver involvement.  Uploaded glyphs are shared by every
+console; JIS pairs never alias a gaiji slot because the CG-ROM is
+read-only and the cache only fills rows 0x76/0x77.  Slot liveness is
+derived from the text plane itself: a slot is in use while some
+visible cell holds its code, so scrolling, clearing and console
+switches need no reference counts and slots that left the screen are
+reclaimed for new characters.  The ``slots`` module parameter caps
+the cache at 63, 94 or 188 entries.
+
 BMP16 and BMP32 font modules
 ----------------------------
 

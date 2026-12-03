@@ -10,4 +10,7 @@ obj-$(CONFIG_CJK_FONT_KO_MODERN) += cjkfont-ko-modern.o
 obj-$(CONFIG_CJK_FONT_TOWNS_ROMDELTA) += cjkfont-towns-romdelta.o
 obj-$(CONFIG_CJK_FONT_SPARSE_TEST) += cjkfont-sparse-test.o
 obj-$(CONFIG_FMTOWNS_FONTROM) += fmtowns-fontrom.o
+obj-$(CONFIG_PC98_CGROM) += pc98-cgrom.o
+obj-$(CONFIG_PC98_FONTROM) += pc98-fontrom.o
+obj-$(CONFIG_PC98_GAJI) += pc98-gaiji.o
 obj-$(CONFIG_CJK_FONT_TEST) += cjk-font-test.o

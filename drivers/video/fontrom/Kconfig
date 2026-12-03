@@ -3,14 +3,15 @@
 # CJK glyph providers for the framebuffer console.
 
 config CJK_FONT_PROVIDER
-	bool "CJK glyph providers for fbcon"
-	depends on FRAMEBUFFER_CONSOLE
+	bool "CJK glyph providers for the console"
+	depends on FRAMEBUFFER_CONSOLE || PC98_CONSOLE
 	select VT_UNICODE
 	help
 	  Support for obtaining CJK glyphs from firmware font ROMs
-	  (FM-TOWNS KROM, PC-98 CG-ROM) at runtime.  The console reads
-	  8x16/16x16 glyphs through a provider instead of keeping a
-	  multi-megabyte CJK font in the kernel image or in RAM.
+	  (FM-TOWNS KROM, PC-98 CG-ROM) and loadable font modules at
+	  runtime.  The console reads 8x16/16x16 glyphs through a
+	  provider instead of keeping a multi-megabyte CJK font in the
+	  kernel image or in RAM.
 
 	  The providers do not distribute ROM contents; glyphs are read
 	  from the machine's own font ROM.
@@ -148,3 +149,46 @@ config FMTOWNS_FONTROM
 	  distributed with the kernel; glyphs come from the machine's
 	  own ROM.  If the ROM window cannot be mapped, the 0xFF94-
 	  0xFF97 port sequence is used instead.
+
+config PC98_CGROM
+	bool
+	depends on X86_PC9800
+	help
+	  Low-level access to the PC-9800 character generator through
+	  the CG window at 0xA4000 and the 0xA1/0xA3/0xA5/0xA9 ports:
+	  glyph reads from the CG-ROM, uploads into CG-RAM (gaiji
+	  0x56xx/0x57xx) and the FF1 bitmap-mode window used to honour
+	  the GDC code-access restriction.
+
+config PC98_FONTROM
+	bool "PC-98 CG-ROM glyph provider"
+	depends on X86_PC9800 && CJK_FONT_PROVIDER
+	select PC98_CGROM
+	select CJK_JIS0208_MAP
+	default y
+	help
+	  Read 8x16 ANK and 16x16 JIS X 0208 glyphs from the PC-9800
+	  character generator ROM at runtime, for the fbcon glyph path
+	  and for the dynamic gaiji cache.  The ROM contents are not
+	  distributed with the kernel; glyphs come from the machine.
+
+config PC98_GAJI
+	bool "PC-98 dynamic gaiji cache"
+	depends on X86_PC9800 && PC98_CONSOLE && CJK_FONT_PROVIDER
+	select PC98_CGROM
+	select CJK_JIS0208_MAP
+	default y
+	help
+	  Use the PC-9800 CG-RAM user character area (外字, JIS rows
+	  0x76/0x77) as a dynamic glyph cache for the native text
+	  console: every Unicode character the hardware CG-ROM does
+	  not cover is taken from the CJK provider chain, uploaded
+	  into a free CG-RAM slot and displayed by the GDC in text
+	  mode.  This lets Chinese, Korean and other non-JIS text
+	  render on an unmodified text console, without a graphics
+	  fallback.
+
+	  Uploads are batched per vertical sync and the screen is
+	  repainted afterwards, so the GDC never reads CG-RAM while
+	  it is being written.  The number of slots follows the
+	  machine (module parameter slots=63/94/188).

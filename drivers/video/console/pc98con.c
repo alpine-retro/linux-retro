@@ -14,9 +14,13 @@
 #ifdef CONFIG_CONSOLE_KANJI
 #include <linux/townskanji.h>
 #endif
+#include <linux/cjk_font.h>
 #include <linux/init.h>
 #include <linux/kd.h>
 #include <linux/module.h>
+#include <linux/pc98_cgrom.h>
+#include <linux/pc98_gaiji.h>
+#include <linux/selection.h>
 #include <linux/types.h>
 #include <linux/vt_buffer.h>
 #include <linux/vt_kern.h>
@@ -92,8 +96,9 @@ static void pc98con_init(struct vc_data *vc, bool init)
 	 * The GDC renders JIS kanji in hardware: a double-width glyph is
 	 * simply two adjacent character cells holding the JIS byte pair,
 	 * which is exactly the encoding the vt layer stores in the screen
-	 * buffer when vc_kanji_flag is set.  Unlike FM-TOWNS (which has to
-	 * render glyphs in software) no glyph table is needed here.
+	 * buffer when vc_kanji_flag is set.  With the kanji code set to
+	 * "off" the vt stores Unicode text instead and the encoder uses
+	 * the CG-ROM directly or the dynamic gaiji cache.
 	 */
 	vc->vc_kanji_flag = 0x8000;
 #endif
@@ -115,43 +120,194 @@ static void pc98con_deinit(struct vc_data *vc)
 		pc98_foreground = NULL;
 }
 
-static u16 pc98con_attribute(u16 cell)
+/*
+ * Bit 15 of a screen cell can be the kanji-pair marker, so the vt
+ * attribute byte cannot carry hardware bit 7 (green).  con_build_attr
+ * uses bit 4 for green instead and the encoder expands it here; the
+ * hardware vertical-line bit 4 is never used.
+ */
+static u8 pc98con_hw_attr(u16 cell)
 {
-#ifdef CONFIG_CONSOLE_KANJI
+	u8 attr = (cell >> 8) & 0x7f;
+
+	if (attr & 0x10)
+		attr = (attr & ~0x10) | 0x80;
+	return attr;
+}
+
+static void pc98con_write_cell(unsigned int idx, u16 word, u8 attr)
+{
+	scr_writew(word, pc98_chars + idx);
+	scr_writew(attr, pc98_attrs + idx);
+}
+
+#if IS_ENABLED(CONFIG_PC98_GAJI)
+
+/* Halfwidth katakana is the only ANK the Unicode marker path needs. */
+static int pc98con_ank_code(u32 uc)
+{
+	if (uc >= 0xff61 && uc <= 0xff9f)
+		return 0xa1 + (uc - 0xff61);
+	return -1;
+}
+
+static void pc98con_emit_wide(struct vc_data *vc, unsigned int idx, u32 uc,
+			      u8 attr)
+{
+	u16 jis, word;
+
+	if (!cjk_jis0208_lookup(uc, &jis) && !pc98_cgrom_is_gaiji_jis(jis)) {
+		word = pc98_cgrom_kanji_code(jis);
+		pc98con_write_cell(idx, word, attr);
+		/* The GDC ignores the second cell of a kanji pair. */
+		pc98con_write_cell(idx + 1, word | 0x80, attr);
+		return;
+	}
+
 	/*
-	 * In a kanji cell bit 15 is the kanji-pair marker, not colour: the
-	 * vt layer builds both cells of a double-width glyph with the
-	 * attribute bits limited to 0-6 and vc_kanji_flag set.  Copying bit
-	 * 15 into the attribute plane would light the green gun on every
-	 * kanji glyph, so mask it there.  Plain cells keep all eight
-	 * attribute bits.
+	 * Not in the CG-ROM: use a CG-RAM user character slot.  The GDC
+	 * renders the two halves from consecutive cells carrying the
+	 * same gaiji code.  Until the upload worker has run the cell
+	 * shows the replacement glyph.
 	 */
-	if (cell & 0x8000)
-		return (cell >> 8) & 0x7f;
-#endif
-	return (cell >> 8) & 0xff;
+	word = pc98_gaiji_resolve(uc);
+	if (!word)
+		word = ' ';
+	pc98con_write_cell(idx, word, attr);
+	pc98con_write_cell(idx + 1, word, attr);
+}
+
+static void pc98con_emit_marker(struct vc_data *vc, unsigned int idx, u16 cell)
+{
+	u16 *plane = (u16 *)vc->vc_origin;
+	u16 next;
+	u32 uc = screen_glyph_unicode(vc, idx);
+	u8 attr = pc98con_hw_attr(cell);
+	bool wide;
+	int code;
+
+	/* A wide character is a 0xff/0xfe pair carrying the same scalar. */
+	next = idx % PC98_COLUMNS + 1 < PC98_COLUMNS ?
+	       scr_readw(plane + idx + 1) : 0;
+	wide = !(next & 0x8000) && (next & 0xff) == 0xfe &&
+	       screen_glyph_unicode(vc, idx + 1) == uc;
+
+	if (wide)
+		pc98con_emit_wide(vc, idx, uc, attr);
+	else {
+		code = pc98con_ank_code(uc);
+		pc98con_write_cell(idx, code < 0 ? ' ' : code, attr);
+	}
+}
+
+/* The vt may repaint the right half of a wide character on its own. */
+static void pc98con_emit_marker_right(struct vc_data *vc, unsigned int idx,
+				      u16 cell)
+{
+	u16 *plane = (u16 *)vc->vc_origin;
+	u16 prev = idx ? scr_readw(plane + idx - 1) : 0;
+
+	if (!(prev & 0x8000) && (prev & 0xff) == 0xff &&
+	    screen_glyph_unicode(vc, idx - 1) == screen_glyph_unicode(vc, idx)) {
+		pc98con_emit_marker(vc, idx - 1, prev);
+		return;
+	}
+	pc98con_write_cell(idx, ' ', pc98con_hw_attr(cell));
+}
+
+#else /* !CONFIG_PC98_GAJI */
+
+static void pc98con_emit_marker(struct vc_data *vc, unsigned int idx, u16 cell)
+{
+	pc98con_write_cell(idx, ' ', pc98con_hw_attr(cell));
+}
+
+static void pc98con_emit_marker_right(struct vc_data *vc, unsigned int idx,
+				      u16 cell)
+{
+	pc98con_write_cell(idx, ' ', pc98con_hw_attr(cell));
+}
+
+#endif /* CONFIG_PC98_GAJI */
+
+/*
+ * A pair stored by the vt kanji mode: the first half carries the JIS
+ * first byte, the second half the second byte with bit 7 set.  A
+ * double-width character at the right margin may wrap, so the partner
+ * is simply the neighbouring cell in the screen buffer.
+ */
+static void pc98con_emit_jis(struct vc_data *vc, unsigned int idx, u16 cell)
+{
+	u16 *plane = (u16 *)vc->vc_origin;
+	unsigned int limit = vc->vc_screenbuf_size / 2;
+	bool have_second;
+	u16 first, second, word;
+
+	if (cell & 0x80) {
+		/* Right half repainted on its own: redo the whole pair. */
+		if (!idx)
+			goto blank;
+		first = scr_readw(plane + idx - 1);
+		if (!(first & 0x8000) || (first & 0x80))
+			goto blank;
+		idx--;
+		second = cell;
+		have_second = true;
+	} else {
+		first = cell;
+		second = 0;
+		have_second = idx + 1 < limit;
+		if (have_second) {
+			second = scr_readw(plane + idx + 1);
+			have_second = (second & 0x8000) && (second & 0x80);
+		}
+		if (!have_second)
+			second = 0x21;	/* lone half: blank second byte */
+	}
+
+	word = pc98_cgrom_kanji_code(((first & 0x7f) << 8) | (second & 0x7f));
+	pc98con_write_cell(idx, word, pc98con_hw_attr(first));
+	if (have_second)
+		pc98con_write_cell(idx + 1, word | 0x80, pc98con_hw_attr(first));
+	return;
+blank:
+	pc98con_write_cell(idx, ' ', pc98con_hw_attr(cell));
+}
+
+static void pc98con_emit_cell(struct vc_data *vc, unsigned int idx, u16 cell)
+{
+	u8 lo = cell & 0xff;
+
+	if (cell & 0x8000) {
+		pc98con_emit_jis(vc, idx, cell);
+		return;
+	}
+	if (lo == 0xfe) {
+		pc98con_emit_marker_right(vc, idx, cell);
+		return;
+	}
+	if (lo == 0xff) {
+		pc98con_emit_marker(vc, idx, cell);
+		return;
+	}
+	pc98con_write_cell(idx, lo, pc98con_hw_attr(cell));
 }
 
 static void pc98con_putc(struct vc_data *vc, u16 cell,
 			 unsigned int y, unsigned int x)
 {
-	scr_writew(cell & 0xff, pc98_char_at(x, y));
-	scr_writew(pc98con_attribute(cell), pc98_attr_at(x, y));
+	pc98con_emit_cell(vc, y * PC98_COLUMNS + x, cell);
 }
 
 static void pc98con_putcs(struct vc_data *vc, const u16 *source,
 			  unsigned int count, unsigned int y,
 			  unsigned int x)
 {
-	u16 *chars = pc98_char_at(x, y);
-	u16 *attrs = pc98_attr_at(x, y);
+	unsigned int idx = y * PC98_COLUMNS + x;
+	unsigned int i;
 
-	while (count--) {
-		u16 cell = scr_readw(source++);
-
-		scr_writew(cell & 0xff, chars++);
-		scr_writew(pc98con_attribute(cell), attrs++);
-	}
+	for (i = 0; i < count; i++)
+		pc98con_emit_cell(vc, idx + i, scr_readw(source + i));
 }
 
 static void pc98con_clear(struct vc_data *vc, unsigned int y,
@@ -247,6 +403,9 @@ static u8 pc98con_build_attr(struct vc_data *vc, u8 color,
 	 * PC-98 has one RGB colour plus reverse video, rather than independent
 	 * VGA foreground/background nibbles.  A coloured background with black
 	 * text is represented exactly by selecting that colour and reversing.
+	 *
+	 * Green goes to bit 4: bit 7 of the attribute byte would collide
+	 * with the kanji-pair marker in bit 15 of a screen cell.
 	 */
 	if (!foreground && background) {
 		rgb = background;
@@ -255,7 +414,7 @@ static u8 pc98con_build_attr(struct vc_data *vc, u8 color,
 	if (rgb & 0x01)
 		attr |= 0x20;
 	if (rgb & 0x02)
-		attr |= 0x80;
+		attr |= 0x10;
 	if (rgb & 0x04)
 		attr |= 0x40;
 	if (blink)
@@ -264,8 +423,8 @@ static u8 pc98con_build_attr(struct vc_data *vc, u8 color,
 		attr |= 0x04;
 	if (underline)
 		attr |= 0x08;
-	if (!(attr & 0xe0) && !reverse)
-		attr |= 0xe0;
+	if (!(attr & 0x70) && !reverse)
+		attr |= 0x70;
 
 	return attr;
 }
