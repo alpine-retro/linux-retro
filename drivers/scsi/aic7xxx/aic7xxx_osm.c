@@ -678,7 +678,7 @@ ahc_linux_slave_configure(struct scsi_device *sdev)
 	return 0;
 }
 
-#if defined(__i386__)
+#if defined(__i386__) && !defined(CONFIG_X86_PC9800)
 /*
  * Return the disk geometry for the given SCSI device.
  */
@@ -784,7 +784,7 @@ struct scsi_host_template aic7xxx_driver_template = {
 	.eh_abort_handler	= ahc_linux_abort,
 	.eh_device_reset_handler = ahc_linux_dev_reset,
 	.eh_bus_reset_handler	= ahc_linux_bus_reset,
-#if defined(__i386__)
+#if defined(__i386__) && !defined(CONFIG_X86_PC9800)
 	.bios_param		= ahc_linux_biosparam,
 #endif
 	.can_queue		= AHC_MAX_QUEUE,
