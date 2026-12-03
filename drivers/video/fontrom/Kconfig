@@ -31,3 +31,14 @@ config CJK_JIS0208_MAP
 	help
 	  Unicode to JIS X 0208 mapping table shared by the CJK glyph
 	  providers.
+
+config FMTOWNS_FONTROM
+	bool "FM-TOWNS KROM glyph provider"
+	depends on X86_TOWNS && CJK_FONT_PROVIDER
+	default y
+	help
+	  Read 8x16 ANK and 16x16 JIS X 0208 glyphs from the FM-TOWNS
+	  KROM font ROM at runtime.  The KROM contents are not
+	  distributed with the kernel; glyphs come from the machine's
+	  own ROM.  If the ROM window cannot be mapped, the 0xFF94-
+	  0xFF97 port sequence is used instead.
