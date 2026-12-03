@@ -217,6 +217,12 @@ static void parse_earlyprintk(void)
 			port = DEFAULT_SERIAL_PORT;
 			pos += 6;
 		}
+#ifdef CONFIG_X86_TOWNS
+		if (!strncmp(arg, "towns", 5)) {
+			port = DEFAULT_SERIAL_PORT;
+			pos += 5;
+		}
+#endif
 
 		if (arg[pos] == ',')
 			pos++;
