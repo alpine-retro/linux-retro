@@ -79,7 +79,7 @@ config PC9800_OLDLP
 	tristate "NEC PC-9800 old-style printer port support"
 	depends on X86_PC9800
 	depends on HAS_IOPORT
-	depends on !PRINTER
+	depends on !PARPORT
 	help
 	  Say Y if you want to use the built-in printer port of an old
 	  PC-9800 series machine.  This port has no bidirectional mode;
@@ -87,8 +87,8 @@ config PC9800_OLDLP
 	  status input is BUSY#.  The driver is compatible with the
 	  generic lp driver ioctls, so tunelp(8) works.
 
-	  The generic parport-based lp driver does not support this port,
-	  so do not enable PRINTER alongside this driver.
+	  The parport subsystem can also drive this port through
+	  parport_pc98, but the two drivers must not be enabled together.
 
 	  To compile this driver as a module, choose M here: the module
 	  will be called lp_old98.

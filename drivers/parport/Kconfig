@@ -55,6 +55,16 @@ config PARPORT_PC
 
 	  If unsure, say Y.
 
+config PARPORT_PC98
+	tristate "NEC PC-9800 built-in port"
+	depends on X86_PC9800 && HAS_IOPORT
+	select PARPORT_NOT_PC
+	help
+	  Say Y or M here to support the built-in parallel port on NEC
+	  PC-9800 series machines.  Both the old-style 8255 interface
+	  at 0x40 and the IEEE 1284 interface at 0x140 are supported.
+	  The module will be called parport_pc98.
+
 config PARPORT_SERIAL
 	tristate "Multi-IO cards (parallel and serial)"
 	depends on SERIAL_8250_PCI && PARPORT_PC && PCI
