@@ -126,6 +126,7 @@ obj-$(CONFIG_FB_VGA16)            += vga16fb.o
 obj-$(CONFIG_FB_OF)               += offb.o
 obj-$(CONFIG_FB_SSD1307)	  += ssd1307fb.o
 obj-$(CONFIG_FB_SIMPLE)           += simplefb.o
+obj-$(CONFIG_FB_X68K_TVRAM)       += x68k-tvram.o
 
 obj-$(CONFIG_FB_TOWNS)		   += townsfb.o
 obj-$(CONFIG_FB_OLDTOWNS)	   += towns_oldfb.o

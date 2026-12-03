@@ -205,6 +205,33 @@ config DRAGEN2
 	help
 	  Support for the DragonEngine II board.
 
+config X68K
+	bool "Sharp X68000 support"
+	depends on !MMU
+	select M68000
+	select LEGACY_TIMER_TICK
+	help
+	  Enable support for the Sharp X68000.
+
+config X68K_EARLY_CONSOLE
+	bool "X68000 early console"
+	depends on X68K
+	help
+	  Enable early boot console output on the Sharp X68000.  The output is
+	  written to both the serial port and the IOCS text console.
+
+	  You should normally say N here, unless you need to debug an early boot
+	  failure.
+
+config X68K_LEGACY_TICK_DIVISOR
+	int "X68000 legacy timer tick divisor"
+	depends on X68K
+	default 10
+	range 1 100
+	help
+	  Call legacy_timer_tick() once per N timer IRQs on X68000.
+	  1 means every IRQ, 10 means once per 10 IRQs.
+
 config DIRECT_IO_ACCESS
 	bool "Allow user to access IO directly"
 	depends on (UCSIMM || UCDIMM || DRAGEN2)

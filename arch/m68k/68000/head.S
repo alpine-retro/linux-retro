@@ -55,6 +55,11 @@ _ramstart:
 	.long	0
 _ramend:
 	.long	0
+#ifdef CONFIG_X68K
+.global x68000_boot_command_line
+x68000_boot_command_line:
+	.long	0
+#endif
 
 __HEAD
 
@@ -74,6 +79,14 @@ _start:
 	movew	%d0, 0xfffff618			/* Watchdog off */
 	movel	#0x00011f07, 0xfffff114		/* CS A1 Mask */
 #endif /* CONFIG_PILOT */
+
+#ifdef CONFIG_X68K
+	/* Human68k-style LASCIIZ command line pointer from the loader. */
+	movel	%a2, x68000_boot_command_line
+	subal	%a1, %a1
+	moveq	#0xffffff81, %d0
+	trap	#15				/* IOCS _B_SUPER */
+#endif /* CONFIG_X68K */
 
 	movew	#0x2700, %sr			/* disable all interrupts */
 
@@ -191,7 +204,11 @@ _copy_initmem:
  *****************************************************************************/
 	movel	#CONFIG_VECTORBASE,_ramvec	/* set vector base location */
 	movel	#CONFIG_RAMBASE,_rambase	/* set the base of RAM */
+#ifdef CONFIG_X68K
+	movel	0xed0008, _ramend		/* get SRAM setting */
+#else
 	movel	#RAMEND, _ramend		/* set end ram addr */
+#endif
 	lea	__bss_stop,%a1
 	movel	%a1,_ramstart
 

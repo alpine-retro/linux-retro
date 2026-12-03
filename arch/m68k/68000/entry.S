@@ -122,6 +122,8 @@ Lsignal_return:
 /*
  * This is the main interrupt handler, responsible for calling process_int()
  */
+#ifndef CONFIG_X68K
+
 inthandler1:
 	SAVE_ALL_INT
 	movew	%sp@(PT_OFF_FORMATVEC), %d0
@@ -209,6 +211,38 @@ inthandler:
 	jbsr	process_int		/*  process the IRQ*/
 3:     	addql	#8,%sp			/*  pop parameters off stack*/
 	bra	ret_from_exception
+
+#else	/* CONFIG_X68K */
+
+.globl inthandler_x68k
+.globl inthandler_x68k_hook
+.globl inthandler_x68k_restore
+
+inthandler_x68k:
+	SAVE_ALL_INT
+	movel	%sp,%sp@-
+	pea	%pc@(1f)		/*  put current PC to get vector #*/
+1:	jbsr	process_int		/*  process the IRQ*/
+3:     	addql	#8,%sp			/*  pop parameters off stack*/
+	bra	ret_from_exception
+
+inthandler_x68k_hook:
+	SAVE_ALL_INT
+	movel	%sp,%sp@-
+	pea	%pc@(1f)		/*  put current PC to get vector #*/
+1:	jbsr	process_int_hook	/*  process the IRQ*/
+3:     	addql	#8,%sp			/*  pop parameters off stack*/
+	bra	ret_from_exception
+
+inthandler_x68k_restore:
+	SAVE_ALL_INT
+	movel	%sp,%sp@-
+	pea	%pc@(1f)		/*  put current PC to get vector #*/
+1:	jbsr	process_int_restore	/*  process the IRQ*/
+3:     	addql	#8,%sp			/*  pop parameters off stack*/
+	bra	ret_from_exception
+
+#endif	/* CONFIG_X68K */
 
 /*
  * Handler for uninitialized and spurious interrupts.

@@ -95,6 +95,7 @@ Documentation for filesystem implementations.
    hfs
    hfsplus
    hpfs
+   humanfs
    fuse
    fuse-io
    inotify
