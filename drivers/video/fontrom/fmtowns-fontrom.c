@@ -14,9 +14,10 @@
  *    ports return.  The glyph index is computed from the JIS row
  *    and cell by the KROM address translation (FontROMCode).
  *
- * The port sequence (0xFF94/0xFF95 latch, 0xFF96/0xFF97 rows) is
- * used when the ROM window cannot be mapped.  Register accesses
- * are not claimed here; the legacy krom(4) driver may share them.
+ * The ROM window is probed first; if it cannot be mapped or does not
+ * read back a valid glyph, the 0xFF94/0xFF95 latch and 0xFF96/0xFF97
+ * row port sequence is used instead.  Register accesses are not
+ * claimed here; the legacy krom(4) driver may share them.
  */
 
 #include <linux/bits.h>
@@ -25,6 +26,7 @@
 #include <linux/init.h>
 #include <linux/io.h>
 #include <linux/kernel.h>
+#include <linux/module.h>
 #include <linux/printk.h>
 #include <linux/spinlock.h>
 #include <linux/types.h>
@@ -38,6 +40,8 @@
 
 #define TOWNS_GLYPH_ANK		BIT(31)
 #define TOWNS_GLYPH_KANJI	BIT(30)
+
+#define TOWNS_PROBE_JIS		0x2422	/* あ, always present in the KROM */
 
 static void __iomem *towns_krom;
 
@@ -118,32 +122,45 @@ static void towns_port_read(u16 jis, u8 *data)
 	raw_spin_unlock_irqrestore(&towns_port_lock, flags);
 }
 
-static int towns_read_glyph(void *priv, u32 glyph_id, struct cjk_glyph *g)
+static int towns_read_glyph(void *priv, u32 glyph_id,
+			    const struct cjk_glyph_request *req,
+			    struct cjk_glyph *g)
 {
 	if (glyph_id & TOWNS_GLYPH_ANK) {
-		if (!towns_krom)
+		if (req->width != 8 || req->height != 16)
+			return -ENOSYS;
+		if (g->size < TOWNS_ANK_BYTES)
+			return -ENOSPC;
+		if (!towns_krom)	/* ANK is window-only */
 			return -ENOENT;
-		g->width = 8;
-		g->height = 16;
-		g->pitch = 1;
 		memcpy_fromio(g->data,
 			      towns_krom + TOWNS_ANK_BASE +
 				      (glyph_id & 0xff) * TOWNS_ANK_BYTES,
 			      TOWNS_ANK_BYTES);
+		g->width = 8;
+		g->height = 16;
+		g->pitch = 1;
+		g->size = TOWNS_ANK_BYTES;
 		return 0;
 	}
 	if (glyph_id & TOWNS_GLYPH_KANJI) {
-		g->width = 16;
-		g->height = 16;
-		g->pitch = 2;
+		if (req->width != 16 || req->height != 16)
+			return -ENOSYS;
+		if (g->size < TOWNS_KANJI_BYTES)
+			return -ENOSPC;
 		if (towns_krom) {
 			u32 code = towns_fontrom_code(glyph_id & 0xffff);
 
-			memcpy_fromio(g->data, towns_krom + code * TOWNS_KANJI_BYTES,
+			memcpy_fromio(g->data,
+				      towns_krom + code * TOWNS_KANJI_BYTES,
 				      TOWNS_KANJI_BYTES);
 		} else {
 			towns_port_read(glyph_id & 0xffff, g->data);
 		}
+		g->width = 16;
+		g->height = 16;
+		g->pitch = 2;
+		g->size = TOWNS_KANJI_BYTES;
 		return 0;
 	}
 	return -ENOENT;
@@ -157,60 +174,64 @@ static const struct cjk_font_ops towns_font_ops = {
 static struct cjk_font_provider towns_font_provider = {
 	.name = "fmtowns-krom",
 	.ops = &towns_font_ops,
-	.flags = CJK_FONT_DIRECT | CJK_FONT_NOSLEEP | CJK_FONT_UNICODE,
+	.owner = THIS_MODULE,
+	.flags = CJK_FONT_NOSLEEP | CJK_FONT_UNICODE,
+	.priority = 100,
 };
 
 /* Fail probing when the window reads back blank or floating bus data. */
-static bool __init towns_krom_present(void)
+static bool __init towns_glyph_valid(const u8 *data, int len)
 {
-	struct cjk_glyph g;
-	u32 id;
 	int i;
-	bool any = false;
-	int ret;
 
-	if (towns_lookup(NULL, 0x3042, &id))
-		return false;
-	ret = towns_read_glyph(NULL, id, &g);
-	if (ret)
-		return false;
-	for (i = 0; i < TOWNS_KANJI_BYTES; i++) {
-		if (g.data[i] != 0x00 && g.data[i] != 0xff)
-			any = true;
+	for (i = 0; i < len; i++) {
+		if (data[i] != 0x00 && data[i] != 0xff)
+			return true;
 	}
-	return any;
+	return false;
 }
 
 static int __init towns_fontrom_init(void)
 {
-	unsigned int base;
-	u8 machine;
+	unsigned int base, code;
+	u8 machine, probe[TOWNS_KANJI_BYTES];
 
 	machine = inb(0x30);
 	if ((machine & 0xf8) != 0x00)
 		return 0;
 
 	base = (machine & 0x07) == 0x03 ? TOWNS_KROM_BASE2 : TOWNS_KROM_BASE;
-	towns_krom = ioremap(base, TOWNS_KROM_SIZE);
-	if (!towns_krom)
-		pr_warn("fmtowns-krom: cannot map KROM at 0x%08x, using ports\n",
-			base);
+	code = towns_fontrom_code(TOWNS_PROBE_JIS);
 
-	if (!towns_krom_present()) {
-		pr_warn("fmtowns-krom: no KROM font found, provider disabled\n");
-		if (towns_krom)
+	towns_krom = ioremap(base, TOWNS_KROM_SIZE);
+	if (towns_krom) {
+		memcpy_fromio(probe, towns_krom + code * TOWNS_KANJI_BYTES,
+			      TOWNS_KANJI_BYTES);
+		if (towns_glyph_valid(probe, TOWNS_KANJI_BYTES)) {
+			towns_font_provider.flags |= CJK_FONT_DIRECT;
+		} else {
 			iounmap(towns_krom);
-		towns_krom = NULL;
-		return 0;
+			towns_krom = NULL;
+		}
+	}
+
+	if (towns_krom) {
+		pr_info("fmtowns-krom: font ROM at 0x%08x (mapped)\n", base);
+	} else {
+		towns_port_read(TOWNS_PROBE_JIS, probe);
+		if (!towns_glyph_valid(probe, TOWNS_KANJI_BYTES)) {
+			pr_warn("fmtowns-krom: no KROM font found, provider disabled\n");
+			return 0;
+		}
+		pr_info("fmtowns-krom: font ROM at 0x%08x (ports)\n", base);
 	}
 
 	if (cjk_font_register(&towns_font_provider)) {
-		iounmap(towns_krom);
-		towns_krom = NULL;
-		return 0;
+		if (towns_krom) {
+			iounmap(towns_krom);
+			towns_krom = NULL;
+		}
 	}
-	pr_info("fmtowns-krom: font ROM at 0x%08x (%s)\n", base,
-		towns_krom ? "mapped" : "ports");
 	return 0;
 }
 arch_initcall(towns_fontrom_init);
