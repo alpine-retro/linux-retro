@@ -126,7 +126,14 @@ Font modules wrap their blob in the container and hand it over with
 order, bitmaps and glyph area against the blob size, then registers it
 as an ordinary provider with the given priority and flags.  The
 ``cjktty_fontgen.py`` conversion tooling emits this format with
-``--sparse``.
+``--sparse``, and ``scripts/cjk/cjkf2h.py`` turns such a blob into a
+kernel header.
+
+``CONFIG_CJK_FONT_UNDOTUM`` builds ``cjkfont-undotum``, the reference
+font module: UnDotum (GPL v2) rendered at 8x16 and 16x16 and packed
+with the sparse generator, 155 Unicode pages and about 19.5k glyphs
+in 580 KiB.  It registers at priority 60, above the generic BMP
+bitmaps and below a platform font ROM.
 
 Selecting the font
 ------------------

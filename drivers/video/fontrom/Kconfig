@@ -74,6 +74,20 @@ config CJK_FONT_SPARSE
 	  The decoder itself carries no font data and never reads
 	  files or hardware.
 
+config CJK_FONT_UNDOTUM
+	tristate "UnDotum CJK console font (CJKF sparse)"
+	depends on CJK_FONT_SPARSE
+	help
+	  UnDotum (Korean gothic, GPL v2, copyright (c) 1998-2004
+	  Koanughi Un) converted from the vector font into a CJKF v1
+	  sparse container: 8x16 narrow and 16x16 wide cells, 155
+	  Unicode pages, about 19.5k glyphs in 580 KiB.  Strong Hangul
+	  and hanja coverage plus kana and ASCII.
+
+	  Registers at priority 60, above the generic BMP16/BMP32
+	  bitmaps, so loading it overrides their glyphs; a platform
+	  font ROM still takes precedence.
+
 config CJK_FONT_SPARSE_TEST
 	bool "KUnit tests for the sparse CJK font decoder"
 	depends on CJK_FONT_SPARSE && KUNIT
