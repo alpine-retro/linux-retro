@@ -254,6 +254,21 @@ do {									\
 /*
  * Add return operation
  */
+#if defined(CONFIG_X86_32) && !defined(CONFIG_X86_CMPXCHG)
+/*
+ * The 80386 has no XADD instruction either; see the cmpxchg fallbacks
+ * further down and percpu_add_return_386() in arch/x86/lib/cmpxchg.c.
+ */
+extern unsigned long percpu_add_return_386(volatile void *ptr, int size,
+					   unsigned long val);
+
+#define percpu_add_return_op(size, qual, _var, _val)			\
+({									\
+	(typeof(_var))(unsigned long) percpu_add_return_386(		\
+			(void __force *)this_cpu_ptr(&(_var)),		\
+			size, __pcpu_cast_##size(_val));		\
+})
+#else
 #define percpu_add_return_op(size, qual, _var, _val)			\
 ({									\
 	__pcpu_type_##size paro_tmp__ = __pcpu_cast_##size(_val);	\
@@ -265,6 +280,7 @@ do {									\
 		  : : "memory");					\
 	(typeof(_var))(unsigned long) (paro_tmp__ + _val);		\
 })
+#endif
 
 /*
  * raw_cpu_xchg() can use a load-store since
@@ -297,6 +313,47 @@ do {									\
  * CMPXCHG has no such implied lock semantics as a result it is much
  * more efficient for CPU-local operations.
  */
+#if defined(CONFIG_X86_32) && !defined(CONFIG_X86_CMPXCHG)
+/*
+ * The 80386 has no CMPXCHG instruction.  Dispatch at runtime between
+ * the native instruction (486+) and the IRQ-safe software fallback in
+ * arch/x86/lib/cmpxchg.c, as arch_cmpxchg() does for non-percpu
+ * accesses.  The fallback is IRQ-safe, so it also covers the raw_cpu_
+ * variants.
+ */
+extern unsigned long percpu_cmpxchg_386(volatile void *ptr, int size,
+					unsigned long old, unsigned long new);
+
+#define percpu_cmpxchg_op(size, qual, _var, _oval, _nval)		\
+({									\
+	__pcpu_type_##size pco_old__ = __pcpu_cast_##size(_oval);	\
+	__pcpu_type_##size pco_new__ = __pcpu_cast_##size(_nval);	\
+									\
+	pco_old__ = __pcpu_cast_##size(percpu_cmpxchg_386(		\
+			(void __force *)this_cpu_ptr(&(_var)),		\
+			size, pco_old__, pco_new__));			\
+									\
+	(typeof(_var))(unsigned long) pco_old__;			\
+})
+
+#define percpu_try_cmpxchg_op(size, qual, _var, _ovalp, _nval)		\
+({									\
+	bool pco_success__;						\
+	__pcpu_type_##size *pco_oval__ = (__pcpu_type_##size *)(_ovalp); \
+	__pcpu_type_##size pco_old__ = *pco_oval__;			\
+	__pcpu_type_##size pco_new__ = __pcpu_cast_##size(_nval);	\
+	__pcpu_type_##size pco_prev__;					\
+									\
+	pco_prev__ = __pcpu_cast_##size(percpu_cmpxchg_386(		\
+			(void __force *)this_cpu_ptr(&(_var)),		\
+			size, pco_old__, pco_new__));			\
+	pco_success__ = (pco_prev__ == pco_old__);			\
+	if (unlikely(!pco_success__))					\
+		*pco_oval__ = pco_prev__;				\
+									\
+	likely(pco_success__);						\
+})
+#else
 #define percpu_cmpxchg_op(size, qual, _var, _oval, _nval)		\
 ({									\
 	__pcpu_type_##size pco_old__ = __pcpu_cast_##size(_oval);	\
@@ -332,6 +389,7 @@ do {									\
 									\
 	likely(success);						\
 })
+#endif
 
 #if defined(CONFIG_X86_32) && !defined(CONFIG_UML)
 

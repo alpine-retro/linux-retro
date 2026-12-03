@@ -9,6 +9,8 @@
 #include <linux/module.h>
 #include <linux/irqflags.h>
 
+#include <asm/cmpxchg.h>
+
 #ifndef CONFIG_X86_CMPXCHG
 unsigned long cmpxchg_386_u8(volatile void *ptr, u8 old, u8 new)
 {
@@ -54,4 +56,77 @@ unsigned long cmpxchg_386_u32(volatile void *ptr, u32 old, u32 new)
 	return prev;
 }
 EXPORT_SYMBOL(cmpxchg_386_u32);
+
+/*
+ * Per-CPU cmpxchg for a kernel that supports the 80386: use the native
+ * instruction on 486+ and the IRQ-safe software fallback on a real 386.
+ */
+unsigned long percpu_cmpxchg_386(volatile void *ptr, int size,
+				 unsigned long old, unsigned long new)
+{
+	if (likely(boot_cpu_data.x86 > 3)) {
+		switch (size) {
+		case 1:
+			return __cmpxchg_local((u8 *)ptr, old, new, 1);
+		case 2:
+			return __cmpxchg_local((u16 *)ptr, old, new, 2);
+		case 4:
+			return __cmpxchg_local((u32 *)ptr, old, new, 4);
+		}
+	}
+	return cmpxchg_386(ptr, old, new, size);
+}
+EXPORT_SYMBOL(percpu_cmpxchg_386);
+
+/*
+ * Per-CPU xadd for a kernel that supports the 80386: XADD exists on
+ * 486+, a real 386 needs the IRQ-safe read/add/write sequence instead.
+ * Returns the new value, like the native instruction.
+ */
+unsigned long percpu_add_return_386(volatile void *ptr, int size,
+				    unsigned long val)
+{
+	unsigned long flags, old, new;
+
+	if (likely(boot_cpu_data.x86 > 3)) {
+		switch (size) {
+		case 1:
+			old = __xadd((u8 *)ptr, val, "");
+			new = (u8)(old + val);
+			break;
+		case 2:
+			old = __xadd((u16 *)ptr, val, "");
+			new = (u16)(old + val);
+			break;
+		case 4:
+			old = __xadd((u32 *)ptr, val, "");
+			new = (u32)(old + val);
+			break;
+		default:
+			return val;
+		}
+		return new;
+	}
+
+	local_irq_save(flags);
+	switch (size) {
+	case 1:
+		*(u8 *)ptr += (u8)val;
+		new = *(u8 *)ptr;
+		break;
+	case 2:
+		*(u16 *)ptr += (u16)val;
+		new = *(u16 *)ptr;
+		break;
+	case 4:
+		*(u32 *)ptr += (u32)val;
+		new = *(u32 *)ptr;
+		break;
+	default:
+		new = val;
+	}
+	local_irq_restore(flags);
+	return new;
+}
+EXPORT_SYMBOL(percpu_add_return_386);
 #endif
