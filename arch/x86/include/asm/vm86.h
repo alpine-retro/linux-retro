@@ -62,11 +62,23 @@ struct task_struct;
  * Support for VM86 programs to request interrupts for
  * real mode hardware drivers:
  */
+#ifdef CONFIG_X86_PC9800
+/*
+ * On PC-9800 the slave PIC is cascaded through IRQ 7, so vm86 must not
+ * be able to grab it; IRQ 2 is free for real mode drivers instead.
+ */
+#define FIRST_VM86_IRQ		 2
+#else
 #define FIRST_VM86_IRQ		 3
+#endif
 #define LAST_VM86_IRQ		15
 
 static inline int invalid_vm86_irq(int irq)
 {
+#ifdef CONFIG_X86_PC9800
+	if (irq == 7)
+		return 1;
+#endif
 	return irq < FIRST_VM86_IRQ || irq > LAST_VM86_IRQ;
 }
 

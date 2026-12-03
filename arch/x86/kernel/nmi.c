@@ -91,13 +91,13 @@ static DEFINE_PER_CPU(struct nmi_stats, nmi_stats);
 static int ignore_nmis __read_mostly;
 
 int unknown_nmi_panic;
-#ifndef CONFIG_X86_TOWNS
+#if !defined(CONFIG_X86_TOWNS) && !defined(CONFIG_X86_PC9800)
 /*
  * Prevent NMI reason port (0x61) being accessed simultaneously, can
  * only be used in NMI handler.
  */
 static DEFINE_RAW_SPINLOCK(nmi_reason_lock);
-#endif /* CONFIG_X86_TOWNS */
+#endif
 
 static int __init setup_unknown_nmi_panic(char *str)
 {
@@ -364,9 +364,9 @@ unknown_nmi_error(unsigned char reason, struct pt_regs *regs)
 NOKPROBE_SYMBOL(unknown_nmi_error);
 #endif /* CONFIG_X86_TOWNS */
 
-#ifndef CONFIG_X86_TOWNS
+#if !defined(CONFIG_X86_TOWNS) && !defined(CONFIG_X86_PC9800)
 static DEFINE_PER_CPU(bool, swallow_nmi);
-#endif /* CONFIG_X86_TOWNS */
+#endif
 static DEFINE_PER_CPU(unsigned long, last_nmi_rip);
 
 static noinstr void default_do_nmi(struct pt_regs *regs)
@@ -382,6 +382,29 @@ static noinstr void default_do_nmi(struct pt_regs *regs)
 	  printk("Dazed and confused, but trying to continue\n");
 	  printk("Do you have a strange power saving mode enabled?\n");
 	}
+#elif defined(CONFIG_X86_PC9800)
+	/*
+	 * The PC-9800 NMI is raised by the memory error detection circuit;
+	 * its reason is reported in port 0x33, not the generic 0x61/0x70.
+	 */
+	unsigned char sys33 = (inb(0x33) >> 1) & 3;
+	static const char *const mem[3] = {
+		"extension slot", "internal",
+		"both internal and extension slot"
+	};
+
+	pr_warn("Uhhuh. NMI received. Dazed and confused, but trying to continue\n");
+	if (!sys33)
+		pr_crit("(memory error flags indicate NO error, so other reason?)\n");
+	else
+		pr_crit("You probably have a hardware problem with your %s RAM chips\n",
+			mem[sys33 - 1]);
+
+	/* clear memory error flags */
+	outb(0x08, 0x37);
+	outb(0x09, 0x37);
+	outb(0x09, 0x50);	/* disable NMI once */
+	outb(0x09, 0x52);	/* re-enable it */
 #else /* CONFIG_X86_TOWNS */
 	unsigned char reason = 0;
 	int handled;
