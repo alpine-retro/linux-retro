@@ -10,13 +10,16 @@
 #include <asm/barrier.h>
 #ifdef CONFIG_M386
 /*
- * Only the runtime XADD fallback needs boot_cpu_data and the raw irq
- * helpers.  Including these unconditionally closes an include cycle
- * (irqflags.h -> nospec-branch.h -> static_key.h -> atomic.h ->
- * processor.h -> this_cpu_write()) on UP builds without jump labels.
+ * The runtime XADD fallback needs the CPU level and the raw irq helpers.
+ * This header is reached from linux/irqflags.h -> nospec-branch.h ->
+ * static_key.h -> jump_label.h on UP builds without jump labels, before
+ * irqflags.h has defined raw_local_irq_save(), so neither
+ * <asm/processor.h> (this_cpu_write()) nor <linux/irqflags.h> can be
+ * included here.  Check the level byte set at CPU identification instead
+ * and keep the irq-disabled path out of line.
  */
-#include <asm/processor.h>
-#include <linux/irqflags.h>
+extern int arch_atomic_add_return_386(int i, atomic_t *v);
+extern int arch_atomic_fetch_add_386(int i, atomic_t *v);
 #endif
 
 /*
@@ -93,22 +96,10 @@ static __always_inline bool arch_atomic_add_negative(int i, atomic_t *v)
 static __always_inline int arch_atomic_add_return(int i, atomic_t *v)
 {
 #ifdef CONFIG_M386
-	int __i;
-	unsigned long flags;
-	if (unlikely(boot_cpu_data.x86 <= 3))
-		goto no_xadd;
+	if (unlikely(x86_cpu_level <= 3))
+		return arch_atomic_add_return_386(i, v);
 #endif
-	/* Modern 486+ processor */
 	return i + xadd(&v->counter, i);
-
-#ifdef CONFIG_M386
-no_xadd: /* Legacy 386 processor */
-	raw_local_irq_save(flags);
-	__i = arch_atomic_read(v);
-	arch_atomic_set(v, i + __i);
-	raw_local_irq_restore(flags);
-	return i + __i;
-#endif
 }
 #define arch_atomic_add_return arch_atomic_add_return
 
@@ -117,22 +108,10 @@ no_xadd: /* Legacy 386 processor */
 static __always_inline int arch_atomic_fetch_add(int i, atomic_t *v)
 {
 #ifdef CONFIG_M386
-	int __i;
-	unsigned long flags;
-	if (unlikely(boot_cpu_data.x86 <= 3))
-		goto no_xadd;
+	if (unlikely(x86_cpu_level <= 3))
+		return arch_atomic_fetch_add_386(i, v);
 #endif
-	/* Modern 486+ processor */
 	return xadd(&v->counter, i);
-
-#ifdef CONFIG_M386
-no_xadd: /* Legacy 386 processor */
-	raw_local_irq_save(flags);
-	__i = arch_atomic_read(v);
-	arch_atomic_set(v, __i + i);
-	raw_local_irq_restore(flags);
-	return __i;
-#endif
 }
 #define arch_atomic_fetch_add arch_atomic_fetch_add
 

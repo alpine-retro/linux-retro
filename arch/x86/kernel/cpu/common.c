@@ -1998,9 +1998,17 @@ void enable_sep_cpu(void)
 }
 #endif
 
+#ifdef CONFIG_M386
+unsigned char x86_cpu_level;
+EXPORT_SYMBOL(x86_cpu_level);
+#endif
+
 static __init void identify_boot_cpu(void)
 {
 	identify_cpu(&boot_cpu_data);
+#ifdef CONFIG_M386
+	x86_cpu_level = boot_cpu_data.x86;
+#endif
 	if (HAS_KERNEL_IBT && cpu_feature_enabled(X86_FEATURE_IBT))
 		pr_info("CET detected: Indirect Branch Tracking enabled\n");
 #ifdef CONFIG_X86_32

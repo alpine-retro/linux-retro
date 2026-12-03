@@ -144,8 +144,15 @@ extern void __add_wrong_size(void)
  * Building a kernel capable of running on 80386.  It may be necessary
  * to simulate cmpxchg on the 80386 CPU, so dispatch at runtime between
  * the native instruction (486+) and the software fallback.
+ *
+ * <asm/processor.h> must not be included here: this header is reached
+ * from linux/irqflags.h -> nospec-branch.h -> static_key.h ->
+ * jump_label.h -> linux/atomic.h -> asm/atomic.h on UP builds without
+ * jump labels, before irqflags.h has defined raw_local_irq_save(), and
+ * native_load_sp0() in processor.h uses this_cpu_write() with those
+ * helpers.  Check the level byte set in identify_boot_cpu() instead.
  */
-#include <asm/processor.h>
+extern unsigned char x86_cpu_level;
 
 extern unsigned long cmpxchg_386_u8(volatile void *, u8, u8);
 extern unsigned long cmpxchg_386_u16(volatile void *, u16, u16);
@@ -168,7 +175,7 @@ static __always_inline unsigned long cmpxchg_386(volatile void *ptr,
 #define __cmpxchg_386(ptr, old, new, size)				\
 ({									\
 	__typeof__(*(ptr)) __ret;					\
-	if (likely(boot_cpu_data.x86 > 3))				\
+	if (likely(x86_cpu_level > 3))				\
 		__ret = (__typeof__(*(ptr)))__cmpxchg((ptr),		\
 			(old), (new), size);				\
 	else								\
@@ -190,7 +197,7 @@ static __always_inline unsigned long cmpxchg_386(volatile void *ptr,
 #define __try_cmpxchg_386(ptr, pold, new, size)				\
 ({									\
 	bool __success;							\
-	if (likely(boot_cpu_data.x86 > 3))				\
+	if (likely(x86_cpu_level > 3))				\
 		__success = __raw_try_cmpxchg((ptr), (pold), (new),	\
 					      (size), LOCK_PREFIX);	\
 	else {								\
