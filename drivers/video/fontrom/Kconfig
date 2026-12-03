@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# CJK glyph providers for the framebuffer console.
+
+config CJK_FONT_PROVIDER
+	bool "CJK glyph providers for fbcon"
+	depends on FRAMEBUFFER_CONSOLE
+	select VT_UNICODE
+	select CJK_JIS0208_MAP
+	help
+	  Support for obtaining CJK glyphs from firmware font ROMs
+	  (FM-TOWNS KROM, PC-98 CG-ROM) at runtime.  The console reads
+	  8x16/16x16 glyphs through a provider instead of keeping a
+	  multi-megabyte CJK font in the kernel image or in RAM.
+
+	  The providers do not distribute ROM contents; glyphs are read
+	  from the machine's own font ROM.
+
+config CJK_FONT_CACHE_GLYPHS
+	int "CJK glyph cache entries"
+	depends on CJK_FONT_PROVIDER
+	range 0 1024
+	default 256
+	help
+	  Number of entries in the direct-mapped CJK glyph cache.
+	  Each entry holds one 16x16 glyph (about 36 bytes).  Set to 0
+	  to disable caching.
+
+config CJK_JIS0208_MAP
+	bool
+	help
+	  Unicode to JIS X 0208 mapping table shared by the CJK glyph
+	  providers.
