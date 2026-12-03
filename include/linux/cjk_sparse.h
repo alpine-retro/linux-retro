@@ -3,6 +3,7 @@
 #define _LINUX_CJK_SPARSE_H
 
 #include <linux/cjk_font.h>
+#include <linux/spinlock.h>
 #include <linux/types.h>
 
 /*
@@ -42,6 +43,28 @@
  * (wide), so a glyph's position is its page data offset plus
  * narrow_bytes times the number of covered codepoints and wide glyphs
  * below it.
+ *
+ * The glyph area may optionally be LZ4 compressed in fixed-size
+ * blocks (flag CJK_SPARSE_FLAG_LZ4_BLOCKS, set by the cjkfpack.py
+ * build-time tool).  Then:
+ *
+ *   - reserved[0..3] holds the block size as a u32, a power of two
+ *     between 512 and 8192; reserved[4..19] must be zero;
+ *   - the page data offsets are offsets into the uncompressed glyph
+ *     stream (starting at 0) instead of file offsets, and the pages
+ *     must tile that stream without gaps;
+ *   - a block directory of 7-byte entries immediately follows the
+ *     page directory, one entry per block covering the stream in
+ *     order: u32 file offset, u16 stored length, u8 flags (bit 0
+ *     means the block is stored raw, i.e. it decodes to its own
+ *     bytes); a compressed block must be shorter than its
+ *     uncompressed size, a raw block exactly equal to it;
+ *   - the block directory ends at or before glyph_offset, and the
+ *     stored blocks live inside the [glyph_offset, glyph_offset +
+ *     glyph_length) area.
+ *
+ * The reader decodes at most one block at a time into a per-font
+ * buffer and serves glyphs crossing a block boundary by walking both.
  */
 
 #define CJK_SPARSE_MAGIC		0x464b4a43	/* "CJKF" */
@@ -51,6 +74,11 @@
 #define CJK_SPARSE_PAGE_ENTRY_SIZE	76
 #define CJK_SPARSE_PAGE_TYPE_SPARSE_MIXED 6
 #define CJK_SPARSE_FLAG_WIDE		0x0001
+#define CJK_SPARSE_FLAG_LZ4_BLOCKS	0x0002
+#define CJK_SPARSE_BLOCK_ENTRY_SIZE	7
+#define CJK_SPARSE_BLOCK_RAW		0x01
+#define CJK_SPARSE_MIN_BLOCK_SIZE	512
+#define CJK_SPARSE_MAX_BLOCK_SIZE	8192
 
 struct cjk_sparse_header {
 	__le32 magic;			/* "CJKF" */
@@ -85,6 +113,8 @@ struct cjk_sparse_info {
 	u16 cell_w;
 	u16 cell_h;
 	u32 glyph_count;
+	u32 stream_length;	/* uncompressed glyph area bytes */
+	u32 block_size;		/* 0 when the area is stored uncompressed */
 };
 
 struct cjk_sparse_font {
@@ -92,6 +122,12 @@ struct cjk_sparse_font {
 	const void *blob;
 	size_t size;
 	struct cjk_sparse_info info;
+	/* LZ4 containers: one decoded block at a time. */
+	u8 *block_cache;
+	spinlock_t lock;
+	u32 block_dir;		/* file offset of the block directory */
+	u32 block_count;
+	u32 cache_index;	/* block currently held in block_cache */
 };
 
 #if IS_ENABLED(CONFIG_CJK_FONT_SPARSE)

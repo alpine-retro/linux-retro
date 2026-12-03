@@ -4,9 +4,9 @@
  *
  * Validates a font blob laid out as described in <linux/cjk_sparse.h>
  * and registers it as a glyph provider.  The decoder knows nothing
- * about compression, scaling or where the glyphs came from: font
- * modules wrap their data in the container and hand it over, and the
- * provider core treats the result like any other provider.
+ * about scaling or where the glyphs came from: font modules wrap
+ * their data in the container and hand it over, and the provider core
+ * treats the result like any other provider.
  *
  * Only pages with glyphs are stored, as a directory of SPARSE_MIXED
  * entries sorted by page id.  A lookup binary-searches the page, then
@@ -14,6 +14,12 @@
  * wide glyphs below the requested one inside its page to find the
  * bitmap.  With the core's glyph cache in front, that short rank scan
  * runs once per glyph and screen.
+ *
+ * Containers with CJK_SPARSE_FLAG_LZ4_BLOCKS store the glyph area as
+ * LZ4 blocks (build-time compressed, possibly raw for incompressible
+ * blocks).  A read keeps one decoded block in a per-font buffer under
+ * a spinlock, so the decoder stays usable from atomic console paths;
+ * glyphs crossing a block boundary are assembled from both blocks.
  */
 
 #include <linux/bitops.h>
@@ -21,7 +27,11 @@
 #include <linux/cjk_sparse.h>
 #include <linux/errno.h>
 #include <linux/export.h>
+#include <linux/log2.h>
+#include <linux/lz4.h>
 #include <linux/module.h>
+#include <linux/slab.h>
+#include <linux/spinlock.h>
 #include <linux/stddef.h>
 #include <linux/unaligned.h>
 
@@ -48,6 +58,68 @@ static u32 sparse_rank(const u8 *map, u32 bit)
 		rank += hweight8(map[i]);
 	rank += hweight8(map[bit >> 3] & (BIT(bit & 7) - 1));
 	return rank;
+}
+
+/* Decode one LZ4 block into the font's block cache. */
+static int sparse_block_load(struct cjk_sparse_font *font, u32 index,
+			     u32 blen)
+{
+	const u8 *p = font->blob;
+	u32 ent = font->block_dir + index * CJK_SPARSE_BLOCK_ENTRY_SIZE;
+	u32 bsize = font->info.block_size;
+	u32 expect = min(bsize, font->info.stream_length - index * bsize);
+	u32 boff = sparse_u32(p, ent);
+	int n;
+
+	n = LZ4_decompress_safe(p + boff, font->block_cache, blen, expect);
+	if (n < 0 || n != expect)
+		return -EIO;
+	font->cache_index = index;
+	return 0;
+}
+
+/*
+ * Copy bytes out of the glyph stream.  With a compressed container
+ * @off is an offset into the uncompressed stream, otherwise it is the
+ * file offset stored in the page directory.
+ */
+static int sparse_stream_read(struct cjk_sparse_font *font, u32 off,
+			      u32 len, u8 *dst)
+{
+	const u8 *p = font->blob;
+	u32 bsize = font->info.block_size;
+	unsigned long irqflags;
+	int ret = 0;
+
+	if (!bsize) {
+		memcpy(dst, p + off, len);
+		return 0;
+	}
+
+	spin_lock_irqsave(&font->lock, irqflags);
+	while (len) {
+		u32 index = off / bsize;
+		u32 within = off - index * bsize;
+		u32 n = min(bsize - within, len);
+		u32 ent = font->block_dir + index * CJK_SPARSE_BLOCK_ENTRY_SIZE;
+
+		if (p[ent + 6] & CJK_SPARSE_BLOCK_RAW) {
+			memcpy(dst, p + sparse_u32(p, ent) + within, n);
+		} else {
+			if (font->cache_index != index) {
+				ret = sparse_block_load(font, index,
+							sparse_u16(p, ent + 4));
+				if (ret)
+					break;
+			}
+			memcpy(dst, font->block_cache + within, n);
+		}
+		dst += n;
+		off += n;
+		len -= n;
+	}
+	spin_unlock_irqrestore(&font->lock, irqflags);
+	return ret;
 }
 
 /*
@@ -106,10 +178,12 @@ static int sparse_read_glyph(void *priv, u32 glyph_id,
 	struct cjk_sparse_font *font = priv;
 	const struct cjk_sparse_info *info = &font->info;
 	const u8 *p = font->blob;
-	const u8 *cov, *wbm, *src;
+	const u8 *cov, *wbm;
+	u8 src[CJK_FONT_MAX_GLYPH_BYTES];
 	u32 entry, pitch, src_off, rank;
 	u32 idx, col, row;
 	bool wide;
+	int ret;
 
 	if (req->height != info->cell_h)
 		return -ENOSYS;
@@ -135,7 +209,9 @@ static int sparse_read_glyph(void *priv, u32 glyph_id,
 	rank = sparse_rank(cov, idx) + sparse_rank(wbm, idx);
 	src_off = sparse_u32(p, entry + PAGE_OFF(data_offset)) +
 		  rank * (info->cell_w / 8) * info->cell_h;
-	src = p + src_off;
+	ret = sparse_stream_read(font, src_off, pitch * req->height, src);
+	if (ret)
+		return ret;
 	for (col = 0; col < pitch; col++)
 		for (row = 0; row < req->height; row++)
 			glyph->data[row * pitch + col] =
@@ -158,10 +234,13 @@ int cjk_sparse_validate(const void *blob, size_t size,
 {
 	const u8 *p = blob;
 	u32 dir_off, glyph_off, glyph_len, lic_off, lic_len;
-	u32 pages, page, prev_page, glyphs = 0, prev_end;
+	u32 pages, page, prev_page, glyphs = 0, prev_end, flags;
 	u32 cell_w, cell_h, narrow;
 	u32 entry, data, i, count, wid, j;
+	u32 block_size = 0, nblocks = 0, block_dir = 0, stream_end = 0;
+	u32 block_end;
 	u16 width, height;
+	bool lz4;
 
 	BUILD_BUG_ON(sizeof(struct cjk_sparse_header) != CJK_SPARSE_HEADER_SIZE);
 	BUILD_BUG_ON(sizeof(struct cjk_sparse_page) != CJK_SPARSE_PAGE_ENTRY_SIZE);
@@ -179,11 +258,26 @@ int cjk_sparse_validate(const void *blob, size_t size,
 	cell_w = width;
 	cell_h = height;
 	narrow = (cell_w / 8) * cell_h;
+
+	flags = sparse_u16(p, SPARSE_OFF(flags));
 	if (sparse_u16(p, SPARSE_OFF(narrow_bytes)) != narrow ||
 	    sparse_u16(p, SPARSE_OFF(wide_bytes)) != 2 * narrow ||
 	    2 * narrow > CJK_FONT_MAX_GLYPH_BYTES ||
-	    sparse_u16(p, SPARSE_OFF(flags)) & ~CJK_SPARSE_FLAG_WIDE)
+	    flags & ~(CJK_SPARSE_FLAG_WIDE | CJK_SPARSE_FLAG_LZ4_BLOCKS))
 		return -EINVAL;
+
+	lz4 = flags & CJK_SPARSE_FLAG_LZ4_BLOCKS;
+	if (lz4) {
+		block_size = sparse_u32(p, SPARSE_OFF(reserved));
+		if (block_size < CJK_SPARSE_MIN_BLOCK_SIZE ||
+		    block_size > CJK_SPARSE_MAX_BLOCK_SIZE ||
+		    !is_power_of_2(block_size))
+			return -EINVAL;
+		for (j = 4; j < 20; j++) {
+			if (p[SPARSE_OFF(reserved) + j])
+				return -EINVAL;
+		}
+	}
 
 	pages = sparse_u16(p, SPARSE_OFF(page_count));
 	dir_off = sparse_u32(p, SPARSE_OFF(dir_offset));
@@ -200,7 +294,7 @@ int cjk_sparse_validate(const void *blob, size_t size,
 	    (u64)lic_off + lic_len > size)
 		return -EINVAL;
 
-	prev_end = glyph_off;
+	prev_end = lz4 ? 0 : glyph_off;
 	prev_page = 0;
 	for (i = 0; i < pages; i++) {
 		const u8 *cov, *wbm;
@@ -226,17 +320,54 @@ int cjk_sparse_validate(const void *blob, size_t size,
 		}
 
 		data = sparse_u32(p, entry + PAGE_OFF(data_offset));
-		if (data < prev_end ||
-		    (u64)data + (u64)(count + wid) * narrow >
-		    (u64)glyph_off + glyph_len)
+		if (lz4) {
+			/* Compressed pages tile the stream from zero. */
+			if (data != prev_end)
+				return -EINVAL;
+		} else if (data < prev_end ||
+			   (u64)data + (u64)(count + wid) * narrow >
+			   (u64)glyph_off + glyph_len) {
 			return -EINVAL;
+		}
 		prev_end = data + (count + wid) * narrow;
 		glyphs += count;
+	}
+	stream_end = lz4 ? prev_end : glyph_len;
+
+	if (lz4) {
+		block_dir = dir_off + pages * CJK_SPARSE_PAGE_ENTRY_SIZE;
+		nblocks = DIV_ROUND_UP(stream_end, block_size);
+		if ((u64)block_dir + (u64)nblocks * CJK_SPARSE_BLOCK_ENTRY_SIZE >
+		    glyph_off)
+			return -EINVAL;
+		block_end = glyph_off;
+		for (i = 0; i < nblocks; i++) {
+			u32 ent = block_dir + i * CJK_SPARSE_BLOCK_ENTRY_SIZE;
+			u32 boff = sparse_u32(p, ent);
+			u32 blen = sparse_u16(p, ent + 4);
+			u32 expect = min(block_size,
+					 stream_end - i * block_size);
+
+			if (p[ent + 6] & ~CJK_SPARSE_BLOCK_RAW || !blen)
+				return -EINVAL;
+			if (boff < block_end ||
+			    (u64)boff + blen > (u64)glyph_off + glyph_len)
+				return -EINVAL;
+			if (p[ent + 6] & CJK_SPARSE_BLOCK_RAW) {
+				if (blen != expect)
+					return -EINVAL;
+			} else if (blen >= expect) {
+				return -EINVAL;
+			}
+			block_end = boff + blen;
+		}
 	}
 
 	info->cell_w = cell_w;
 	info->cell_h = cell_h;
 	info->glyph_count = glyphs;
+	info->stream_length = stream_end;
+	info->block_size = block_size;
 	return 0;
 }
 EXPORT_SYMBOL_GPL(cjk_sparse_validate);
@@ -269,13 +400,33 @@ int cjk_sparse_register(struct cjk_sparse_font *font, const char *name,
 	if (err)
 		return err;
 
+	if (font->info.block_size) {
+		spin_lock_init(&font->lock);
+		font->block_cache = kmalloc(font->info.block_size, GFP_KERNEL);
+		if (!font->block_cache)
+			return -ENOMEM;
+		font->block_dir = sparse_u32(font->blob,
+					     SPARSE_OFF(dir_offset)) +
+				  sparse_u16(font->blob,
+					     SPARSE_OFF(page_count)) *
+				  CJK_SPARSE_PAGE_ENTRY_SIZE;
+		font->block_count = DIV_ROUND_UP(font->info.stream_length,
+						 font->info.block_size);
+		font->cache_index = (u32)-1;
+	}
+
 	font->provider.name = name;
 	font->provider.ops = &sparse_ops;
 	font->provider.owner = owner;
 	font->provider.priv = font;
 	font->provider.flags = flags | CJK_FONT_UNICODE;
 	font->provider.priority = priority;
-	return cjk_font_register(&font->provider);
+	err = cjk_font_register(&font->provider);
+	if (err) {
+		kfree(font->block_cache);
+		font->block_cache = NULL;
+	}
+	return err;
 }
 EXPORT_SYMBOL_GPL(cjk_sparse_register);
 
@@ -284,6 +435,8 @@ void cjk_sparse_unregister(struct cjk_sparse_font *font)
 	if (!font)
 		return;
 	cjk_font_unregister(&font->provider);
+	kfree(font->block_cache);
+	font->block_cache = NULL;
 }
 EXPORT_SYMBOL_GPL(cjk_sparse_unregister);
 

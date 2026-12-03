@@ -62,12 +62,15 @@ config CJK_JIS0208_MAP
 config CJK_FONT_SPARSE
 	tristate "CJKF sparse CJK font container decoder"
 	depends on CJK_FONT_PROVIDER
+	select LZ4_DECOMPRESS
 	help
 	  Decoder for the CJKF v1 sparse glyph container format: one
 	  contiguous byte array holding only the glyphs a font
 	  provides, with a sparse Unicode page directory, coverage and
-	  width bitmaps, and 1bpp glyph data.  Font modules wrap their
-	  data in the container and register it with
+	  width bitmaps, and 1bpp glyph data.  The glyph area may be
+	  stored as fixed-size LZ4 blocks (raw for incompressible
+	  ones), as produced by scripts/cjk/cjkfpack.py.  Font modules
+	  wrap their data in the container and register it with
 	  cjk_sparse_register(); the decoder validates the container
 	  and serves narrow and wide glyph requests.
 
@@ -81,7 +84,9 @@ config CJK_FONT_UNDOTUM
 	  UnDotum (Korean gothic, GPL v2, copyright (c) 1998-2004
 	  Koanughi Un) converted from the vector font into a CJKF v1
 	  sparse container: 8x16 narrow and 16x16 wide cells, 155
-	  Unicode pages, about 19.5k glyphs in 580 KiB.  Strong Hangul
+	  Unicode pages, about 19.5k glyphs.  The glyph area is
+	  LZ4-packed in 8 KiB blocks, so the module carries about
+	  305 KiB of data (from 578 KiB unpacked).  Strong Hangul
 	  and hanja coverage plus kana and ASCII.
 
 	  Registers at priority 60, above the generic BMP16/BMP32
