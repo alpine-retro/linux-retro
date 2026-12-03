@@ -31,8 +31,10 @@
 #include <linux/timex.h>
 #ifdef CONFIG_X86_TOWNS
 #include <linux/sysfb.h>
-#include <linux/townskanji.h>
 #endif /* CONFIG_X86_TOWNS */
+#ifdef CONFIG_CONSOLE_KANJI
+#include <linux/townskanji.h>
+#endif
 
 #include <asm/io.h>
 #include <linux/uaccess.h>

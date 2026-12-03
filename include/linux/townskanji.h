@@ -1,6 +1,8 @@
 #ifndef __TOWNSKANJI_H__
 #define __TOWNSKANJI_H__
 
+#include <linux/kd.h>
+
 #ifdef CONFIG_CONSOLE_KANJI
 /* drivers/tty/vt/vt.c */
 void set_kanji_mode(int);

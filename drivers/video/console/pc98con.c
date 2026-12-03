@@ -11,6 +11,9 @@
 
 #include <linux/console.h>
 #include <linux/delay.h>
+#ifdef CONFIG_CONSOLE_KANJI
+#include <linux/townskanji.h>
+#endif
 #include <linux/init.h>
 #include <linux/kd.h>
 #include <linux/module.h>
@@ -84,6 +87,17 @@ static void pc98con_init(struct vc_data *vc, bool init)
 	vc->vc_complement_mask = 0x0400;
 	vc->vc_display_fg = &pc98_foreground;
 
+#ifdef CONFIG_CONSOLE_KANJI
+	/*
+	 * The GDC renders JIS kanji in hardware: a double-width glyph is
+	 * simply two adjacent character cells holding the JIS byte pair,
+	 * which is exactly the encoding the vt layer stores in the screen
+	 * buffer when vc_kanji_flag is set.  Unlike FM-TOWNS (which has to
+	 * render glyphs in software) no glyph table is needed here.
+	 */
+	vc->vc_kanji_flag = 0x8000;
+#endif
+
 	if (init) {
 		vc->vc_cols = PC98_COLUMNS;
 		vc->vc_rows = PC98_LINES;
@@ -103,6 +117,18 @@ static void pc98con_deinit(struct vc_data *vc)
 
 static u16 pc98con_attribute(u16 cell)
 {
+#ifdef CONFIG_CONSOLE_KANJI
+	/*
+	 * In a kanji cell bit 15 is the kanji-pair marker, not colour: the
+	 * vt layer builds both cells of a double-width glyph with the
+	 * attribute bits limited to 0-6 and vc_kanji_flag set.  Copying bit
+	 * 15 into the attribute plane would light the green gun on every
+	 * kanji glyph, so mask it there.  Plain cells keep all eight
+	 * attribute bits.
+	 */
+	if (cell & 0x8000)
+		return (cell >> 8) & 0x7f;
+#endif
 	return (cell >> 8) & 0xff;
 }
 
@@ -267,6 +293,19 @@ static const struct consw pc98_con = {
 	.con_build_attr = pc98con_build_attr,
 	.con_invert_region = pc98con_invert_region,
 };
+
+#ifdef CONFIG_CONSOLE_KANJI
+/*
+ * The vt ioctl layer unconditionally references this for CONSOLE_KANJI.
+ * On FM-TOWNS it manages the software-rendered user font; on PC-9800 the
+ * GDC renders kanji from the fixed CG ROM and there is no user font
+ * interface in this driver, so there is nothing to get or set.
+ */
+int set_get_kanji_font(struct kanji_font_map __user *arg, int set)
+{
+	return -ENOSYS;
+}
+#endif
 
 void __init pc98con_register_screen(void)
 {

@@ -49,7 +49,7 @@ config PC98_CONSOLE
 
 config CONSOLE_KANJI
 	bool "KANJI support in console"
-	depends on X86_TOWNS && VGA_CONSOLE
+	depends on (X86_TOWNS && VGA_CONSOLE) || (X86_PC9800 && PC98_CONSOLE)
 
 choice
 	prompt "Default Console Kanji Code"

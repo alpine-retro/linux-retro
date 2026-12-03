@@ -110,7 +110,7 @@
 #include <linux/ctype.h>
 #include <linux/bsearch.h>
 #include <linux/gcd.h>
-#ifdef CONFIG_X86_TOWNS
+#ifdef CONFIG_CONSOLE_KANJI
 #include <linux/townskanji.h>
 #endif
 
