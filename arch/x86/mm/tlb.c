@@ -1192,7 +1192,7 @@ STATIC_NOPV void native_flush_tlb_one_user(unsigned long addr)
 
 	/* 80386 has no invlpg: fall back to a full TLB flush. */
 	if (!cpu_has_invlpg) {
-		native_flush_tlb_local();
+		flush_tlb_local();
 		return;
 	}
 
