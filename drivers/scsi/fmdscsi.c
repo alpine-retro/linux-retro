@@ -41,6 +41,10 @@
 #include <scsi/scsi_eh.h>
 #include <scsi/scsi_host.h>
 
+#ifndef RESERVE_6
+#define RESERVE_6 0x16
+#endif
+
 #undef DEBUG
 
 #ifdef DEBUG
@@ -241,11 +245,35 @@ struct fmdscsi_cmd_priv {
     int have_data_in;
     int sent_command;
     int phase;
+    char *dma_ptr;
+    char *bounce_alloc[2];
+    char *copy_dst;
+    int copy_len;
 };
 
 static struct fmdscsi_cmd_priv *fmdscsi_priv(struct scsi_cmnd *cmd)
 {
     return scsi_cmd_priv(cmd);
+}
+
+static void fm_scsi_dma_reset(struct fmdscsi_cmd_priv *fmscp)
+{
+    fmscp->dma_ptr = NULL;
+    fmscp->bounce_alloc[0] = NULL;
+    fmscp->bounce_alloc[1] = NULL;
+    fmscp->copy_dst = NULL;
+    fmscp->copy_len = 0;
+}
+
+/* The bounce buffers must stay alive until the DMA has actually finished,
+ * which is only known when the target enters the status phase. */
+static void fm_scsi_dma_finish(struct fmdscsi_cmd_priv *fmscp)
+{
+    if (fmscp->copy_dst && fmscp->dma_ptr != fmscp->copy_dst)
+	memcpy(fmscp->copy_dst, fmscp->dma_ptr, fmscp->copy_len);
+    kfree(fmscp->bounce_alloc[0]);
+    kfree(fmscp->bounce_alloc[1]);
+    fm_scsi_dma_reset(fmscp);
 }
 
 /*****************************************************************************/
@@ -477,6 +505,7 @@ DBG(printk("Command[%02x]=%02x  ",fmscp->sent_command,curSC->cmnd[fmscp->sent_co
 			break;
 		case REQ_STATIN :
 			disable_dma(FM_SCSI_CH);
+			fm_scsi_dma_finish(fmscp);
 			fmscp->Status = DATA_IN;
 DBG(printk("Status_In: %02x  ",fmscp->Status);)
 #ifdef PROFILE
@@ -529,7 +558,7 @@ DBG(printk("Message_In: %02x\n",fmscp->Message);)
 					data_elaps = -1;
 					prof_rw = -1;
 #endif /* PROFILE */
-					curSC->result = DID_OK<<16;
+					RETCODE(curSC, DID_OK);
 				}
 				else if ((fmscp->Message == LINKED_CMD_COMPLETE) ||
 					 (fmscp->Message == LINKED_FLG_CMD_COMPLETE)) {
@@ -930,6 +959,7 @@ DBG(printk("fm_scsi_internal:use cdrom\n"););
 		       count);
 		if (!(buf16m = kzalloc(count*2, GFP_ATOMIC))) {
 		    printk("fm_scsi_internal: can't allocate memory for buf16m.\n");
+		    kfree(cdbuf);
 		    RETCODE(curSC,DID_ERROR);
 		    goto error_exit;
 		}
@@ -945,6 +975,7 @@ DBG(printk("fm_scsi_internal:use cdrom\n"););
 	    } else {
 		printk("fm_scsi_internal: buffer size is greater than 16MB(%d)\n",
 		       count);
+		kfree(cdbuf);
 		RETCODE(curSC,DID_ERROR);
 		goto error_exit;
 	    }
@@ -992,19 +1023,13 @@ DBG(printk("fm_scsi_internal:use cdrom\n"););
 #endif /* PROFILE */
 
 	fmscp = fmdscsi_priv(curSC);
-	if (cdbuf) {
-	    if (fmscp->have_data_in == 1) {
-		memcpy(fmscp->ptr, cdbuf, fmscp->this_residual);
-	    }
-	    kfree(cdbuf);
+	if (fmscp->have_data_in == 1 && ptr != fmscp->ptr) {
+	    fmscp->copy_dst = fmscp->ptr;
+	    fmscp->copy_len = count2;
 	}
-
-	if (buf16m) {
-	    if (fmscp->have_data_in == 1) {
-		memcpy(fmscp->ptr, tmpptr, count2);
-	    }
-	    kfree(buf16m);
-	}
+	fmscp->dma_ptr = ptr;
+	fmscp->bounce_alloc[0] = cdbuf;
+	fmscp->bounce_alloc[1] = buf16m;
 
 	done = 1;
 	if (fmscp->buffer) {
@@ -1054,6 +1079,7 @@ static int fm_scsi_queue_command_lck(struct scsi_cmnd *SCpnt)
 	fmscp->have_data_in = 0;
 	fmscp->sent_command = 0;
 	fmscp->phase = non_queueing;
+	fm_scsi_dma_reset(fmscp);
 
 	SCpnt->result = DID_OK<<16;
 #ifdef FM_SCSI_NEW_EH
@@ -1132,6 +1158,7 @@ DBG(printk("fm_scsi_abort: ptr=%08x\n",(unsigned int) SCpnt);)
 	if (SCpnt == curSC) {
 	    RETCODE(SCpnt, DID_ABORT);
 	    fmdscsi_priv(SCpnt)->phase |= aborted;
+	    fm_scsi_dma_finish(fmdscsi_priv(SCpnt));
 	    spin_unlock_irqrestore(&fmdscsi_lock, flags);
 	    return FAILED;
 	}
@@ -1176,6 +1203,7 @@ DBG(printk("fm_scsi_reset\n");)
 	if (curSC){
 	    RETCODE(curSC,DID_RESET);
 	    fmdscsi_priv(curSC)->phase = aborted;
+	    fm_scsi_dma_finish(fmdscsi_priv(curSC));
 	}
 	spin_unlock_irqrestore(&fmdscsi_lock, flags);
 
@@ -1220,6 +1248,8 @@ DBG(printk("fm_scsi_init"););
 	fm_done_flag = -1;
 	shost->irq = FM_SCSI_IRQ;
 	shost->dma_channel = FM_SCSI_CH;
+	/* No IDENTIFY/LUN message is ever sent on this bus. */
+	shost->max_lun = 1;
 /* this is stupid check :-) */
 	if (STATUS != 0xfb){
 		disable_dma(FM_SCSI_CH);
