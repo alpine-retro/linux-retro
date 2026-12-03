@@ -3584,7 +3584,9 @@ static int vc_con_write_normal(struct vc_data *vc, int tc, int c,
 		}
 	}
 
-	next_c = (c <= 0xffff) ? c : 0xfffd;
+	/* The mirror keeps the full scalar; a renderer that cannot draw
+	 * a non-BMP glyph decides on its replacement, not the VT. */
+	next_c = c;
 	if (width == 2 && !vc->vc_need_wrap && vc->state.x == vc->vc_cols - 1) {
 		vc->vc_need_wrap = vc->vc_decawm;
 		draw->to = vc->vc_pos + 2;
