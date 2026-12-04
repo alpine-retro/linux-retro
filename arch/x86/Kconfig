@@ -675,6 +675,19 @@ config X86_PC9800
 
 	  If unsure, say N.
 
+config PC9800_EPSON_MEMWIN
+	bool "EPSON PC-486 memory window"
+	depends on X86_PC9800
+	help
+	  Some EPSON PC-486 machines can turn the 15-16 MiB RAM slice into
+	  a chipset memory window.  Enable this to run the chipset sequence
+	  that disconnects the slice and opens the window; the slice is then
+	  excluded from the kernel memory map.
+
+	  The sequence has not been validated on an emulator, so it is off
+	  by default.  It is inert on NEC machines and on EPSON models
+	  without the window.  If unsure, say N.
+
 config X86_TOWNS
 	bool "FM-TOWNS"
 	depends on X86_32

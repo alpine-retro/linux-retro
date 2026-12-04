@@ -666,6 +666,49 @@ void __init pc9800_init_platform(void)
 }
 
 /*
+ * Open the EPSON memory window at 15-16 MiB.
+ *
+ * The window takes over the top RAM slice below 16 MiB, so the slice has
+ * to be disconnected first.  The 486 HX/HG/HA program the cache
+ * controller; the GR family uses the paging ports.
+ */
+static void __init pc9800_epson_memwin(void)
+{
+	switch (pc9800_machine_caps.epson_model) {
+	case PC98_EPSON_486_HX:
+	case PC98_EPSON_486_HG:
+	case PC98_EPSON_486_HA:
+		/* Cache-controller sequence. */
+		outb(0x42, 0x43f);
+		outw(0x0033, 0xc40);
+		outb(0x49, 0xc48);
+		outb(0x00, 0xc4c);
+		outb(0x48, 0xc48);
+		outb(0xf0, 0xc4c);
+		outb(0x4d, 0xc48);
+		outb(0x00, 0xc4c);
+		outb(0x4c, 0xc48);
+		outb(0xff, 0xc4c);
+		outb(0x4f, 0xc48);
+		outb(0x00, 0xc4c);
+		outb(0x40, 0x43f);
+		break;
+	default:
+		/* Paging sequence. */
+		outb(0x42, 0x43f);
+		outb(0xe0, 0x467);
+		outb(0xd8, 0x567);
+		outb(0x40, 0x43f);
+		outb(0xe0, 0x467);
+		outb(0xe0, 0x567);
+		break;
+	}
+
+	/* Disconnect the slice from RAM and enable the window decode. */
+	outb(inb(0x43b) & ~0x02, 0x43b);
+}
+
+/*
  * PC-9800 memory sizing.
  *
  * The PC-98 BIOS has no int 15h services a PC/AT kernel could use — no
@@ -687,17 +730,17 @@ void __init pc9800_init_platform(void)
  * loader did hand us an e820 table, prefer that: it can describe holes
  * this scheme cannot.
  *
- * The EPSON memory window is not activated here.  Taking the 15-16 MiB
- * slice away from RAM requires a chipset-specific register sequence that
- * cannot be validated on an emulator, so the window stays closed and the
- * slice stays RAM; pc9800_machine_caps only records that the machine
- * could carve it out.
+ * With CONFIG_PC9800_EPSON_MEMWIN the window is opened instead and the
+ * 15-16 MiB slice is excluded from the map even when EXPMMSZ counts it
+ * as RAM.  The register sequence cannot be validated on an emulator, so
+ * the option is off by default; the NEC path is unaffected.
  */
 static char *__init pc9800_memory_setup(void)
 {
 	u8 exp, flag;
 	u16 mm16;
 	u64 low, lower_high, higher_high;
+	bool memwin = false;
 
 	if (boot_params.e820_entries)
 		return e820__memory_setup_default();
@@ -711,22 +754,33 @@ static char *__init pc9800_memory_setup(void)
 	lower_high = (u64)exp << 17;
 	higher_high = (u64)mm16 << 20;
 
+	if (IS_ENABLED(CONFIG_PC9800_EPSON_MEMWIN) &&
+	    pc9800_machine_caps.mem_window) {
+		pc9800_epson_memwin();
+		memwin = true;
+		/* RAM below 16 MiB now ends at 15 MiB. */
+		if (lower_high > 0x00e00000UL)
+			lower_high = 0x00e00000UL;
+	}
+
 	e820_table->nr_entries = 0;
 	e820__range_add(0, low, E820_TYPE_RAM);
-	if (lower_high != 0x00f00000UL) {
+	if (!memwin && lower_high == 0x00f00000UL) {
+		e820__range_add(HIGH_MEMORY, lower_high + higher_high,
+				E820_TYPE_RAM);
+	} else {
 		e820__range_add(HIGH_MEMORY, lower_high, E820_TYPE_RAM);
 		if (higher_high)
 			e820__range_add(0x01000000UL, higher_high,
 					E820_TYPE_RAM);
-	} else {
-		e820__range_add(HIGH_MEMORY, lower_high + higher_high,
-				E820_TYPE_RAM);
 	}
 
 	e820__update_table(e820_table);
 
 	pr_info("PC-98 memory: low %llu KiB, ext %u x 128 KiB, above-16M %u MiB\n",
 		low >> 10, exp, mm16);
+	if (memwin)
+		pr_info("PC-98: EPSON memory window owns 15-16 MiB\n");
 
 	return "PC-98 system common area";
 }
