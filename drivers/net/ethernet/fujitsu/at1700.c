@@ -62,6 +62,9 @@
 #include <linux/bitops.h>
 
 #include <asm/io.h>
+#ifdef CONFIG_X86_PC9800
+#include <asm/pc98_cbus.h>
+#endif
 #include <asm/dma.h>
 
 
@@ -287,21 +290,30 @@ static void __init rex_read_rom(int ioaddr, u_char *p)
 #endif /* CONFIG_X86_TOWNS */
 
 #ifndef CONFIG_X86_TOWNS
+#ifdef CONFIG_X86_PC9800
+/* Both bytes of all sixteen 2-byte windows belong to the card. */
+static const unsigned int at1700_cbus_offsets[] = {
+	0x0000, 0x0001, 0x0200, 0x0201,
+	0x0400, 0x0401, 0x0600, 0x0601,
+	0x0800, 0x0801, 0x0a00, 0x0a01,
+	0x0c00, 0x0c01, 0x0e00, 0x0e01,
+	0x1000, 0x1001, 0x1200, 0x1201,
+	0x1400, 0x1401, 0x1600, 0x1601,
+	0x1800, 0x1801, 0x1a00, 0x1a01,
+	0x1c00, 0x1c01, 0x1e00, 0x1e01,
+};
+#endif
+
 static int request_io_regions(int ioaddr)
 {
 #ifdef CONFIG_X86_PC9800
-	int i;
+	const struct pc98_cbus_io io = {
+		.base = ioaddr,
+		.offsets = at1700_cbus_offsets,
+		.nr_ports = ARRAY_SIZE(at1700_cbus_offsets),
+	};
 
-	for (i = 0; i < 0x2000; i += 0x200) {
-		if (!request_region(ioaddr + i, 2, DRV_NAME)) {
-			while (i > 0) {
-				i -= 0x200;
-				release_region(ioaddr + i, 2);
-			}
-			return -EBUSY;
-		}
-	}
-	return 0;
+	return pc98_cbus_request_regions(&io, DRV_NAME);
 #else
 	if (!request_region(ioaddr, AT1700_IO_EXTENT, DRV_NAME))
 		return -EBUSY;
@@ -313,10 +325,13 @@ static int request_io_regions(int ioaddr)
 static void release_io_regions(int ioaddr)
 {
 #ifdef CONFIG_X86_PC9800
-	int i;
+	const struct pc98_cbus_io io = {
+		.base = ioaddr,
+		.offsets = at1700_cbus_offsets,
+		.nr_ports = ARRAY_SIZE(at1700_cbus_offsets),
+	};
 
-	for (i = 0; i < 0x2000; i += 0x200)
-		release_region(ioaddr + i, 2);
+	pc98_cbus_release_regions(&io);
 #else
 	release_region(ioaddr, AT1700_IO_EXTENT);
 #endif
