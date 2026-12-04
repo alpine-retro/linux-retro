@@ -64,3 +64,19 @@ config XTENSA_XT2000_SONIC
 	  This is the driver for the onboard card of the Xtensa XT2000 board.
 
 endif # NET_VENDOR_NATSEMI
+
+config PC9800_SONIC_CBUS
+	tristate "PC-98 C-Bus SONIC Ethernet support"
+	depends on X86_PC9800
+	help
+	  This driver supports the NEC PC-9801-83/84/103/104 C-Bus
+	  Ethernet boards, which are built around the National
+	  Semiconductor DP8393X SONIC controller.
+
+	  The I/O window, interrupt line and 8 KB memory window of the
+	  board are given as module parameters, for example:
+
+	      sonic98.io=0x888 sonic98.irq=6 sonic98.mem=0xc0000
+
+	  There is no emulator for these boards, so the driver can only
+	  be verified on real hardware.  Say N unless you have the card.
