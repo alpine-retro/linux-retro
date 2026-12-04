@@ -150,6 +150,16 @@ config TCIC
 	  "Bridge" is the name used for the hardware inside your computer that
 	  PCMCIA cards are plugged into. If unsure, say N.
 
+config PCMCIA_MECIA98
+	tristate "PC-9800 MECIA PCMCIA socket support"
+	depends on PCMCIA && X86_PC9800
+	select PCMCIA_PROBE
+	help
+	  Say Y here to include support for the MECIA PCMCIA controller in
+	  the 110-pin note slot of the NEC PC-9801 note series (NS/A, Ne,
+	  NX/C and NR/L).  This is the quasi-PC Card slot of those machines,
+	  not CardBus.  If unsure, say N.
+
 config PCMCIA_ALCHEMY_DEVBOARD
 	tristate "Alchemy Db/Pb1xxx PCMCIA socket services"
 	depends on MIPS_DB1XXX && PCMCIA

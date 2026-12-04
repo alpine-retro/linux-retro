@@ -113,7 +113,6 @@ typedef struct io_window_t {
  * Socket operations.
  */
 struct pcmcia_socket;
-struct pccard_resource_ops;
 struct config_t;
 struct pcmcia_callback;
 struct user_info_t;
@@ -225,6 +224,18 @@ struct pcmcia_socket {
 	int				resume_status;
 };
 
+
+struct pccard_resource_ops {
+	int (*validate_mem)(struct pcmcia_socket *s);
+	int (*find_io)(struct pcmcia_socket *s, unsigned int attr,
+		       unsigned int *base, unsigned int num,
+		       unsigned int align, struct resource **parent);
+	struct resource *(*find_mem)(unsigned long base, unsigned long num,
+				     unsigned long align, int low,
+				     struct pcmcia_socket *s);
+	int (*init)(struct pcmcia_socket *s);
+	void (*exit)(struct pcmcia_socket *s);
+};
 
 /* socket drivers must define the resource operations type they use. There
  * are three options:
