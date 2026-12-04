@@ -117,7 +117,7 @@ config NE2000
 
 config NE2K_LGY98
 	tristate "Melco/Buffalo LGY-98 support"
-	depends on X86_PC9800 && ISA && HAS_IOPORT
+	depends on X86_PC9800 && ISA && HAS_IOPORT && !NE2K_CBUS
 	select CRC32
 	help
 	  Support for the Melco/Buffalo LGY-98 C-Bus Ethernet adapter.
