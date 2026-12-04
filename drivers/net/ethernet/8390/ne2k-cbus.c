@@ -29,6 +29,7 @@
 #include <linux/string.h>
 
 #include <asm/io.h>
+#include <asm/pc98_cbus.h>
 
 #define DRV_NAME	"ne2k-cbus"
 
@@ -52,17 +53,11 @@ struct ne2k_cbus_offsetinfo {
 	u16 offset1f;	/* reset latch, used as reg_offset[17] */
 };
 
-struct ne2k_cbus_region {
-	u16 start;
-	u16 range;
-};
-
 struct ne2k_cbus_hwinfo {
 	u16 hwtype;
 	const char *hwident;
 	const u16 *portlist;
 	const struct ne2k_cbus_offsetinfo *offsetinfo;
-	const struct ne2k_cbus_region *regionlist;
 };
 
 static const u16 atla98_portlist[] = {
@@ -71,10 +66,6 @@ static const u16 atla98_portlist[] = {
 
 static const struct ne2k_cbus_offsetinfo ne2k_offsetinfo = {
 	0x01, 0x08, 0x10, 0x1f
-};
-
-static const struct ne2k_cbus_region ne2k_regionlist[] = {
-	{ 0x0000, 32 }, { 0x0000, 0 }
 };
 
 static const u16 bdn_portlist[] = {
@@ -86,28 +77,12 @@ static const struct ne2k_cbus_offsetinfo bdn_offsetinfo = {
 	0x1000, 0x8000, 0x100, 0x7f00
 };
 
-static const struct ne2k_cbus_region bdn_regionlist[] = {
-	{ 0x0000, 1 }, { 0x1000, 1 }, { 0x2000, 1 }, { 0x3000, 1 },
-	{ 0x4000, 1 }, { 0x5000, 1 }, { 0x6000, 1 }, { 0x7000, 1 },
-	{ 0x8000, 1 }, { 0x9000, 1 }, { 0xa000, 1 }, { 0xb000, 1 },
-	{ 0xc000, 1 }, { 0xd000, 1 }, { 0xe000, 1 }, { 0xf000, 1 },
-	{ 0x0100, 1 }, { 0x7f00, 1 }, { 0x0000, 0 }
-};
-
 static const u16 egy98_portlist[] = {
 	0x00d0, 0
 };
 
 static const struct ne2k_cbus_offsetinfo egy98_offsetinfo = {
 	0x02, 0x100, 0x200, 0x300
-};
-
-static const struct ne2k_cbus_region egy98_regionlist[] = {
-	{ 0x0000, 1 }, { 0x0002, 1 }, { 0x0004, 1 }, { 0x0006, 1 },
-	{ 0x0008, 1 }, { 0x000a, 1 }, { 0x000c, 1 }, { 0x000e, 1 },
-	{ 0x0100, 1 }, { 0x0102, 1 }, { 0x0104, 1 }, { 0x0106, 1 },
-	{ 0x0108, 1 }, { 0x010a, 1 }, { 0x010c, 1 }, { 0x010e, 1 },
-	{ 0x0200, 1 }, { 0x0300, 1 }, { 0x0000, 0 }
 };
 
 static const u16 lgy98_portlist[] = {
@@ -119,10 +94,6 @@ static const struct ne2k_cbus_offsetinfo lgy98_offsetinfo = {
 	0x01, 0x08, 0x200, 0x300
 };
 
-static const struct ne2k_cbus_region lgy98_regionlist[] = {
-	{ 0x0000, 16 }, { 0x0200, 1 }, { 0x0300, 1 }, { 0x0000, 0 }
-};
-
 static const u16 icm_portlist[] = {
 	0x56d0,	/* ICM */
 	0x46d0, 0x66d0, 0x76d0, 0x86d0, 0x96d0, 0xa6d0, 0xb6d0, 0xc6d0,
@@ -131,10 +102,6 @@ static const u16 icm_portlist[] = {
 
 static const struct ne2k_cbus_offsetinfo icm_offsetinfo = {
 	0x01, 0x08, 0x100, 0x10f
-};
-
-static const struct ne2k_cbus_region icm_regionlist[] = {
-	{ 0x0000, 16 }, { 0x0100, 16 }, { 0x0000, 0 }
 };
 
 static const u16 ne2k_portlist[] = {
@@ -149,15 +116,6 @@ static const struct ne2k_cbus_offsetinfo nec108_offsetinfo = {
 	0x02, 0x1000, 0x888, 0x88a
 };
 
-static const struct ne2k_cbus_region nec108_regionlist[] = {
-	{ 0x0000, 1 }, { 0x0002, 1 }, { 0x0004, 1 }, { 0x0006, 1 },
-	{ 0x0008, 1 }, { 0x000a, 1 }, { 0x000c, 1 }, { 0x000e, 1 },
-	{ 0x1000, 1 }, { 0x1002, 1 }, { 0x1004, 1 }, { 0x1006, 1 },
-	{ 0x1008, 1 }, { 0x100a, 1 }, { 0x100c, 1 }, { 0x100e, 1 },
-	{ 0x0888, 1 }, { 0x088a, 1 }, { 0x088c, 1 }, { 0x088e, 1 },
-	{ 0x0000, 0 }
-};
-
 static const u16 iola98_portlist[] = {
 	0x00d0, 0x00d2, 0x00d4, 0x00d6,
 	0x00d8, 0x00da, 0x00dc, 0x00de, 0
@@ -165,14 +123,6 @@ static const u16 iola98_portlist[] = {
 
 static const struct ne2k_cbus_offsetinfo iola98_offsetinfo = {
 	0x1000, 0x8000, 0x100, 0xf100
-};
-
-static const struct ne2k_cbus_region iola98_regionlist[] = {
-	{ 0x0000, 1 }, { 0x1000, 1 }, { 0x2000, 1 }, { 0x3000, 1 },
-	{ 0x4000, 1 }, { 0x5000, 1 }, { 0x6000, 1 }, { 0x7000, 1 },
-	{ 0x8000, 1 }, { 0x9000, 1 }, { 0xa000, 1 }, { 0xb000, 1 },
-	{ 0xc000, 1 }, { 0xd000, 1 }, { 0xe000, 1 }, { 0xf000, 1 },
-	{ 0x0100, 1 }, { 0xf100, 1 }, { 0x0000, 0 }
 };
 
 static const u16 cnet98el_portlist[] = {
@@ -184,51 +134,47 @@ static const struct ne2k_cbus_offsetinfo cnet98el_offsetinfo = {
 	0x01, 0x08, 0x40e, 0x400
 };
 
-static const struct ne2k_cbus_region cnet98el_regionlist[] = {
-	{ 0x0000, 16 }, { 0x0400, 16 }, { 0x0000, 0 }
-};
-
 /*
  * LGY98 must be probed before EGY98, otherwise some systems hang.
  */
 static const struct ne2k_cbus_hwinfo ne2k_cbus_hwinfo_list[] = {
 	{
 		NE2K_CBUS_HARDWARE_TYPE_ATLA98, "LA-98-T",
-		atla98_portlist, &ne2k_offsetinfo, ne2k_regionlist
+		atla98_portlist, &ne2k_offsetinfo
 	},
 	{
 		NE2K_CBUS_HARDWARE_TYPE_BDN, "LD-BDN[123]A",
-		bdn_portlist, &bdn_offsetinfo, bdn_regionlist
+		bdn_portlist, &bdn_offsetinfo
 	},
 	{
 		NE2K_CBUS_HARDWARE_TYPE_ICM, "IF-27xxET",
-		icm_portlist, &icm_offsetinfo, icm_regionlist
+		icm_portlist, &icm_offsetinfo
 	},
 	{
 		NE2K_CBUS_HARDWARE_TYPE_NE2K, "NE2000 compat.",
-		ne2k_portlist, &ne2k_offsetinfo, ne2k_regionlist
+		ne2k_portlist, &ne2k_offsetinfo
 	},
 	{
 		NE2K_CBUS_HARDWARE_TYPE_NEC108, "PC-9801-108",
-		nec108_portlist, &nec108_offsetinfo, nec108_regionlist
+		nec108_portlist, &nec108_offsetinfo
 	},
 	{
 		NE2K_CBUS_HARDWARE_TYPE_IOLA98, "LA-98",
-		iola98_portlist, &iola98_offsetinfo, iola98_regionlist
+		iola98_portlist, &iola98_offsetinfo
 	},
 	{
 		NE2K_CBUS_HARDWARE_TYPE_CNET98EL, "C-NET(98)E/L",
-		cnet98el_portlist, &cnet98el_offsetinfo, cnet98el_regionlist
+		cnet98el_portlist, &cnet98el_offsetinfo
 	},
 	{
 		NE2K_CBUS_HARDWARE_TYPE_LGY98, "LGY-98",
-		lgy98_portlist, &lgy98_offsetinfo, lgy98_regionlist
+		lgy98_portlist, &lgy98_offsetinfo
 	},
 	{
 		NE2K_CBUS_HARDWARE_TYPE_EGY98, "EGY-98",
-		egy98_portlist, &egy98_offsetinfo, egy98_regionlist
+		egy98_portlist, &egy98_offsetinfo
 	},
-	{ 0, "unsupported hardware", NULL, NULL, NULL }
+	{ 0, "unsupported hardware", NULL, NULL }
 };
 
 #define NE_BASE		(dev->base_addr)
@@ -257,7 +203,8 @@ static const char version[] = "ne2k-cbus.c:v1.0";
 struct ne2k_cbus_priv {
 	struct ei_device ei;
 	const struct ne2k_cbus_hwinfo *hw;
-	u32 reg_offset[18];
+	struct pc98_cbus_io io;
+	u32 reg_offset[20];
 };
 
 static int io = -1;
@@ -334,6 +281,17 @@ static void ne2k_cbus_set_hwtype(struct net_device *dev,
 	} else {
 		priv->reg_offset[16] = hw->offsetinfo->offset10;
 		priv->reg_offset[17] = hw->offsetinfo->offset1f;
+	}
+
+	priv->io.base = ioaddr;
+	priv->io.offsets = priv->reg_offset;
+	priv->io.nr_ports = 18;
+
+	if (hw->hwtype == NE2K_CBUS_HARDWARE_TYPE_CNET98EL) {
+		/* The IRQ configuration ports sit outside the 8390 file. */
+		priv->reg_offset[18] = 0x402;
+		priv->reg_offset[19] = 0x404;
+		priv->io.nr_ports = 20;
 	}
 }
 
@@ -507,15 +465,6 @@ static void ne2k_cbus_block_output(struct net_device *dev, int count,
 	ei_status.dmaing = 0;
 }
 
-static void ne2k_cbus_release_regions(unsigned long ioaddr,
-				      const struct ne2k_cbus_hwinfo *hw)
-{
-	const struct ne2k_cbus_region *rlist;
-
-	for (rlist = hw->regionlist; rlist->range; rlist++)
-		release_region(ioaddr + rlist->start, rlist->range);
-}
-
 static int ne2k_cbus_probe1(struct net_device *dev,
 			    const struct ne2k_cbus_hwinfo *hw,
 			    unsigned long ioaddr)
@@ -534,7 +483,6 @@ static int ne2k_cbus_probe1(struct net_device *dev,
 	static const char pat[32] = "AbcdeFghijKlmnoPqrstUvwxyZ78901";
 	struct ne2k_cbus_priv *priv = ne2k_priv(dev);
 	struct ei_device *ei_local = &priv->ei;
-	const struct ne2k_cbus_region *rlist;
 	unsigned long reset_start_time;
 	unsigned char SA_prom[32];
 	const char *name = NULL;
@@ -552,14 +500,9 @@ static int ne2k_cbus_probe1(struct net_device *dev,
 		       CONFIG_NE2K_CBUS_CNET98EL_IO_BASE + 2);
 	}
 
-	rlist = hw->regionlist;
-	for (; rlist->range; rlist++) {
-		if (!request_region(ioaddr + rlist->start, rlist->range,
-				    DRV_NAME)) {
-			ret = -EBUSY;
-			goto err_release;
-		}
-	}
+	ret = pc98_cbus_request_regions(&priv->io, DRV_NAME);
+	if (ret)
+		return ret;
 
 	reg0 = inb_p(ioaddr + EI_SHIFT(0));
 	if (reg0 == 0xff) {
@@ -754,10 +697,7 @@ err_nocard:
 	netdev_err(dev, "board check failed\n");
 	ret = -ENODEV;
 err_release:
-	while (rlist > hw->regionlist) {
-		rlist--;
-		release_region(ioaddr + rlist->start, rlist->range);
-	}
+	pc98_cbus_release_regions(&priv->io);
 	return ret;
 }
 
@@ -821,8 +761,7 @@ static int __init ne2k_cbus_init(void)
 	ret = register_netdev(dev);
 	if (ret) {
 		free_irq(dev->irq, dev);
-		ne2k_cbus_release_regions(dev->base_addr,
-					  ne2k_priv(dev)->hw);
+		pc98_cbus_release_regions(&ne2k_priv(dev)->io);
 		free_netdev(dev);
 		return ret;
 	}
@@ -838,7 +777,7 @@ static void __exit ne2k_cbus_exit(void)
 
 	unregister_netdev(dev);
 	free_irq(dev->irq, dev);
-	ne2k_cbus_release_regions(dev->base_addr, ne2k_priv(dev)->hw);
+	pc98_cbus_release_regions(&ne2k_priv(dev)->io);
 	free_netdev(dev);
 }
 module_exit(ne2k_cbus_exit);

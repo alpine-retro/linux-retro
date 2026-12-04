@@ -75,7 +75,7 @@ static int pc98_cbus_collect_runs(const struct pc98_cbus_io *io,
 	nr = 0;
 	for (i = 0; i < io->nr_ports; i++) {
 		unsigned int j;
-		u16 offset = io->offsets[i];
+		unsigned int offset = io->offsets[i];
 
 		if (io->base + offset >= PC98_CBUS_IO_LIMIT)
 			return -EINVAL;

@@ -18,9 +18,9 @@
 #define PC98_CBUS_MAX_PORTS	64
 
 struct pc98_cbus_io {
-	unsigned long base;	/* first port of the window */
-	const u16 *offsets;	/* register offsets, in register order */
-	unsigned int nr_ports;	/* number of entries in @offsets */
+	unsigned long base;		/* first port of the window */
+	const unsigned int *offsets;	/* register offsets, in register order */
+	unsigned int nr_ports;		/* number of entries in @offsets */
 };
 
 u8 pc98_cbus_inb(const struct pc98_cbus_io *io, unsigned int reg);
