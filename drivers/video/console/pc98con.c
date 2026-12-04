@@ -103,6 +103,15 @@ static void pc98con_init(struct vc_data *vc, bool init)
 	vc->vc_kanji_flag = 0x8000;
 #endif
 
+	/*
+	 * The PC-9800 font is JIS X 0201; con_set_default_unimap() builds
+	 * the matching Unicode map on this platform.  console_map_init()
+	 * has usually run before the first bind, but consoles allocated
+	 * later need it here, as fbcon does for its VCs.
+	 */
+	if (!*vc->uni_pagedict_loc)
+		con_set_default_unimap(vc);
+
 	if (init) {
 		vc->vc_cols = PC98_COLUMNS;
 		vc->vc_rows = PC98_LINES;

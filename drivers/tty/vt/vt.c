@@ -3389,8 +3389,8 @@ static int vc_translate(struct vc_data *vc, int *c, bool *rescan)
 			if(is_euckana_1_byte(*c) || is_euc_1_byte(*c)) {
 				vc->vc_kanji_prev_byte=*c;
 				ret = -1;
-			}
-			ret=*c;
+			} else
+				ret=*c;
 			break;
 		case 0x8e:
 			/* Memorized code is SI of the right table
@@ -3539,9 +3539,25 @@ static int vc_con_write_normal(struct vc_data *vc, int tc, int c,
 	}
 #endif /* CONFIG_CONSOLE_KANJI */
 
-	/* Now try to find out how to display it */
+	/* Now try to find out how to display it.  In PC-98 kanji mode the
+	 * codes are raw JIS X 0201/JIS X 0208 font addresses, not Unicode,
+	 * so they must not go through the unimap.  Halfwidth katakana on a
+	 * Unicode renderer (fbcon, no kanji flag) must stay scalars so the
+	 * CG-ROM glyph provider can draw them through marker cells. */
+#if defined(CONFIG_CONSOLE_KANJI) && defined(CONFIG_X86_PC9800)
+	if (!(vc->vc_kanji_flag && vc->vc_kanji_mode) &&
+	    (vc->vc_kanji_flag || tc < 0xff61 || tc > 0xff9f))
+#endif
 	tc = conv_uni_to_pc(vc, tc);
+	/* A raw JIS X 0208 pair is a two-cell hardware font address, not
+	 * a Unicode glyph index; the not-found fallback below only knows
+	 * Unicode and would turn it into U+FFFD. */
+#if defined(CONFIG_CONSOLE_KANJI) && defined(CONFIG_X86_PC9800)
+	if (!((vc->vc_kanji_flag && vc->vc_kanji_mode) && tc > 0xff) &&
+	    (tc & ~charmask)) {
+#else
 	if (tc & ~charmask) {
+#endif
 		if (tc == -1 || tc == -2)
 			return -1; /* nothing to display */
 
@@ -3587,6 +3603,12 @@ static int vc_con_write_normal(struct vc_data *vc, int tc, int c,
 	/* The mirror keeps the full scalar; a renderer that cannot draw
 	 * a non-BMP glyph decides on its replacement, not the VT. */
 	next_c = c;
+#ifdef CONFIG_CONSOLE_KANJI
+	/* A byte shown in kanji mode is a JIS X 0201 code point; on PC-98
+	 * the mirror must hold its Unicode scalar (e.g. 0x5c is U+00A5). */
+	if (vc->vc_kanji_flag && vc->vc_kanji_mode)
+		next_c = pc98_jisx0201_to_uni(c);
+#endif
 	if (width == 2 && !vc->vc_need_wrap && vc->state.x == vc->vc_cols - 1) {
 		vc->vc_need_wrap = vc->vc_decawm;
 		draw->to = vc->vc_pos + 2;

@@ -12,9 +12,16 @@ enum translation_map {
 	GRAF_MAP,
 	IBMPC_MAP,
 	USER_MAP,
+#ifdef CONFIG_X86_PC9800
+	JP_MAP,
+#endif
 
 	FIRST_MAP = LAT1_MAP,
+#ifdef CONFIG_X86_PC9800
+	LAST_MAP = JP_MAP,
+#else
 	LAST_MAP = USER_MAP,
+#endif
 };
 
 #include <linux/types.h>
@@ -58,5 +65,14 @@ static inline int conv_uni_to_8bit(u32 uni)
 
 static inline void console_map_init(void) { }
 #endif /* CONFIG_CONSOLE_TRANSLATIONS */
+
+#if defined(CONFIG_X86_PC9800) && defined(CONFIG_CONSOLE_TRANSLATIONS)
+u32 pc98_jisx0201_to_uni(u8 c);
+#else
+static inline u32 pc98_jisx0201_to_uni(u8 c)
+{
+	return c;
+}
+#endif
 
 #endif /* __LINUX_CONSOLEMAP_H__ */
