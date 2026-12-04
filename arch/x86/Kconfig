@@ -699,6 +699,18 @@ config PC9800_CANBE
 	  The card cannot be emulated, so this is off by default.
 	  If unsure, say N.
 
+config PC9800_PMC
+	bool "NEC PC-98Note power management controller"
+	depends on X86_PC9800
+	help
+	  Many NEC PC-98Note models can switch the machine off through a
+	  power management controller at I/O ports 0x8f0-0x8f3.  Enable
+	  this to detect the controller and use it as the power-off
+	  handler.
+
+	  Detection writes to the controller registers, and the controller
+	  cannot be emulated, so this is off by default.  If unsure, say N.
+
 config X86_TOWNS
 	bool "FM-TOWNS"
 	depends on X86_32

@@ -88,6 +88,7 @@ obj-y				+= reboot.o
 obj-$(CONFIG_X86_PC9800)	+= pc9800.o
 obj-$(CONFIG_X86_PC9800)	+= pc98_cbus.o
 obj-$(CONFIG_PC9800_CANBE)	+= pc9800_canbe.o
+obj-$(CONFIG_PC9800_PMC)	+= pc9800_pmc.o
 obj-$(CONFIG_X86_MSR)		+= msr.o
 obj-$(CONFIG_X86_CPUID)		+= cpuid.o
 obj-$(CONFIG_PCI)		+= early-quirks.o
