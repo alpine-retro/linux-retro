@@ -39,3 +39,21 @@ config AT1700
 
 	  To compile this driver as a module, choose M here: the module
 	  will be called at1700.
+
+config PC9800_FE_CBUS
+	bool "Fujitsu MB86960/86965 C-Bus Ethernet (fe) support"
+	depends on X86_PC9800
+	select CRC32
+	help
+	  This driver supports PC-98 C-Bus Ethernet boards built around
+	  the Fujitsu MB86960A/MB86965A controller: Allied Telesis
+	  RE1000/RE1000Plus, Contec C-NET(9N)C/E and C-NET(98)P2,
+	  Ungermann-Bass Access/PC, and Gateway or generic OEM cards.
+
+	  The I/O window and interrupt line of each board are given as
+	  module parameters, for example:
+
+	      fe98.io=0x3d0 fe98.irq=6
+
+	  There is no emulator for these boards, so the driver can only
+	  be verified on real hardware.  Say N unless you have the card.
