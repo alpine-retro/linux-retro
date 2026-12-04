@@ -101,3 +101,4 @@ obj-$(CONFIG_SERIAL_KGDB_NMI) += kgdb_nmi.o
 obj-$(CONFIG_KGDB_SERIAL_CONSOLE) += kgdboc.o
 obj-$(CONFIG_SERIAL_NUVOTON_MA35D1) += ma35d1_serial.o
 obj-$(CONFIG_SERIAL_PC98_8251)	+= pc98_8251.o
+obj-$(CONFIG_SERIAL_PC98_CBUS_8250)	+= pc98_cbus_8250.o

@@ -1636,6 +1636,21 @@ config SERIAL_PC98_8251_CONSOLE
 	  Enable the standard PC-9800 RS-232C interface as a kernel console.
 	  Select it with a command line such as "console=ttyPC0,9600".
 
+config SERIAL_PC98_CBUS_8250
+	tristate "PC-98 C-Bus 16550 serial cards (RSA-98III, ESP98)"
+	depends on X86_PC9800 && SERIAL_8250
+	help
+	  Support the I-O DATA RSA-98III and the Hayes ESP98 C-Bus serial
+	  cards through the generic 8250 driver.  Both cards are registered
+	  as high-speed 16550 ports.
+
+	  The board addresses and interrupt lines default to the standard
+	  DIP switch positions and can be changed with the rsa98_io,
+	  rsa98_irq, esp98_io and esp98_irq module parameters.  Setting an
+	  address to zero disables probing for that card.
+
+	  Say N unless you have one of these C-Bus cards.
+
 endmenu
 
 config SERIAL_MCTRL_GPIO
