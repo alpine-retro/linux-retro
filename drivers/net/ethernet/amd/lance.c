@@ -63,12 +63,18 @@ static const char version[] = "lance.c:v1.16 2006/11/09 dplatt@3do.com, becker@c
 
 #include <asm/io.h>
 #include <asm/dma.h>
+#ifdef CONFIG_PC9800_CNET98S
+#include <asm/pc98_cbus.h>
+#endif
 
+#ifndef CONFIG_PC9800_CNET98S
 static unsigned int lance_portlist[] __initdata = { 0x300, 0x320, 0x340, 0x360, 0};
+#endif
 static int lance_probe1(struct net_device *dev, int ioaddr, int irq, int options);
 static int __init do_lance_probe(struct net_device *dev);
 
 
+#ifndef CONFIG_PC9800_CNET98S
 static struct card {
 	char id_offset14;
 	char id_offset15;
@@ -87,6 +93,7 @@ static struct card {
 	},
 };
 #define NUM_CARDS 3
+#endif /* !CONFIG_PC9800_CNET98S */
 
 #ifdef LANCE_DEBUG
 static int lance_debug = LANCE_DEBUG;
@@ -210,6 +217,41 @@ tx_full and tbusy flags.
 
 #define TX_TIMEOUT	(HZ/5)
 
+#ifdef CONFIG_PC9800_CNET98S
+/*
+ * The Contec C-NET(98)S decodes two 16-port windows: the station address
+ * PROM in the low one and the LANCE registers at base + 0x400.  Passing
+ * base + 0x3f0 as ioaddr makes the generic offsets 0x10..0x16 land on the
+ * register window.
+ */
+#define CNET98S_IOADDR_OFFSET	0x3f0
+
+static void cnet98s_reset(int ioaddr)
+{
+	/* Writing the value read back pulses the board's reset line. */
+	outw(inw(ioaddr+LANCE_RESET), ioaddr+LANCE_RESET);
+	udelay(500);
+}
+
+static void cnet98s_wrbcr(int ioaddr, int reg, int value)
+{
+	outw(reg, ioaddr+LANCE_ADDR);
+	outw(value, ioaddr+LANCE_BUS_IF);
+}
+
+static void cnet98s_hwreset(int ioaddr)
+{
+	cnet98s_reset(ioaddr);
+
+	/* 300ns master read/write access time. */
+	cnet98s_wrbcr(ioaddr, 0, 0x0006);
+	cnet98s_wrbcr(ioaddr, 1, 0x0006);
+	cnet98s_wrbcr(ioaddr, 5, 0x0090);	/* LED1: pulse + transmit */
+	cnet98s_wrbcr(ioaddr, 6, 0x0084);	/* LED2: pulse + receive */
+	cnet98s_wrbcr(ioaddr, 7, 0x0081);	/* LED3: pulse + collision */
+}
+#endif
+
 /* The LANCE Rx and Tx ring descriptors. */
 struct lance_rx_head {
 	s32 base;
@@ -311,13 +353,18 @@ static void lance_tx_timeout (struct net_device *dev, unsigned int txqueue);
 
 
 
-#ifdef MODULE
+#if defined(MODULE) || defined(CONFIG_PC9800_CNET98S)
 #define MAX_CARDS		8	/* Max number of interfaces (cards) per module */
 
-static struct net_device *dev_lance[MAX_CARDS];
+#ifdef CONFIG_PC9800_CNET98S
+/* C-Bus boards have no autoprobe: both values are fixed by the card. */
+static int io[MAX_CARDS] = { 0x3d0, };
+static int irq[MAX_CARDS] = { 6, };
+#else
 static int io[MAX_CARDS];
-static int dma[MAX_CARDS];
 static int irq[MAX_CARDS];
+#endif
+static int dma[MAX_CARDS];
 
 module_param_hw_array(io, int, ioport, NULL, 0);
 module_param_hw_array(dma, int, dma, NULL, 0);
@@ -327,6 +374,10 @@ MODULE_PARM_DESC(io, "LANCE/PCnet I/O base address(es),required");
 MODULE_PARM_DESC(dma, "LANCE/PCnet ISA DMA channel (ignored for some devices)");
 MODULE_PARM_DESC(irq, "LANCE/PCnet IRQ number (ignored for some devices)");
 MODULE_PARM_DESC(lance_debug, "LANCE/PCnet debug level (0-7)");
+#endif /* MODULE || CONFIG_PC9800_CNET98S */
+
+#ifdef MODULE
+static struct net_device *dev_lance[MAX_CARDS];
 
 static int __init lance_init_module(void)
 {
@@ -388,13 +439,74 @@ module_exit(lance_cleanup_module);
 MODULE_DESCRIPTION("AMD LANCE/PCnet Ethernet driver");
 MODULE_LICENSE("GPL");
 
+#ifdef CONFIG_PC9800_CNET98S
+static int __init lance_pc98_init(void)
+{
+	struct net_device *dev;
+	int this_dev, found = 0;
+
+	for (this_dev = 0; this_dev < MAX_CARDS && io[this_dev]; this_dev++) {
+		dev = alloc_etherdev(0);
+		if (!dev)
+			break;
+		dev->irq = irq[this_dev];
+		dev->base_addr = io[this_dev];
+		if (do_lance_probe(dev)) {
+			free_netdev(dev);
+			break;
+		}
+		found++;
+	}
+	return found ? 0 : -ENODEV;
+}
+device_initcall(lance_pc98_init);
+#endif
+
 
 /* Starting in v2.1.*, the LANCE/PCnet probe is now similar to the other
    board probes now that kmalloc() can allocate ISA DMA-able regions.
    This also allows the LANCE driver to be used as a module.
    */
+#ifdef CONFIG_PC9800_CNET98S
+static const unsigned int cnet98s_offsets[] __initconst = {
+	0x000, 0x001, 0x002, 0x003, 0x004, 0x005, 0x006, 0x007,
+	0x008, 0x009, 0x00a, 0x00b, 0x00c, 0x00d, 0x00e, 0x00f,
+	0x400, 0x401, 0x402, 0x403, 0x404, 0x405, 0x406, 0x407,
+	0x408, 0x409, 0x40a, 0x40b, 0x40c, 0x40d, 0x40e, 0x40f,
+};
+
+static int __init do_lance_probe_pc98(struct net_device *dev)
+{
+	struct pc98_cbus_io cb_io = {
+		.base = dev->base_addr,
+		.offsets = cnet98s_offsets,
+		.nr_ports = ARRAY_SIZE(cnet98s_offsets),
+	};
+	int err;
+
+	if (!dev->base_addr || !dev->irq)
+		return -EINVAL;
+
+	err = pc98_cbus_request_regions(&cb_io, "cnet98s");
+	if (err)
+		return err;
+
+	err = lance_probe1(dev, dev->base_addr + CNET98S_IOADDR_OFFSET,
+			   pc98_cbus_irq(dev->irq), 0);
+	if (err)
+		pc98_cbus_release_regions(&cb_io);
+	return err;
+}
+#endif
+
 static int __init do_lance_probe(struct net_device *dev)
 {
+#ifdef CONFIG_PC9800_CNET98S
+	if (high_memory <= phys_to_virt(16*1024*1024))
+		lance_need_isa_bounce_buffers = 0;
+
+	return do_lance_probe_pc98(dev);
+#else
 	unsigned int *port;
 	int result;
 
@@ -434,9 +546,10 @@ static int __init do_lance_probe(struct net_device *dev)
 		}
 	}
 	return -ENODEV;
+#endif /* CONFIG_PC9800_CNET98S */
 }
 
-#ifndef MODULE
+#if !defined(MODULE) && !defined(CONFIG_PC9800_CNET98S)
 struct net_device * __init lance_probe(int unit)
 {
 	struct net_device *dev = alloc_etherdev(0);
@@ -473,7 +586,7 @@ static int __init lance_probe1(struct net_device *dev, int ioaddr, int irq, int 
 {
 	struct lance_private *lp;
 	unsigned long dma_channels;	/* Mark spuriously-busy DMA channels */
-	int i, reset_val, lance_version;
+	int i, lance_version;
 	const char *chipname;
 	/* Flags for specific chips or boards. */
 	unsigned char hpJ2405A = 0;	/* HP ISA adaptor */
@@ -481,9 +594,26 @@ static int __init lance_probe1(struct net_device *dev, int ioaddr, int irq, int 
 	static int did_version;		/* Already printed version info. */
 	unsigned long flags;
 	int err = -ENOMEM;
-	void __iomem *bios;
 	u8 addr[ETH_ALEN];
+#ifndef CONFIG_PC9800_CNET98S
+	void __iomem *bios;
+	int reset_val;
+#endif
 
+#ifdef CONFIG_PC9800_CNET98S
+	/*
+	 * C-Bus boards have no readable configuration; the window and the
+	 * interrupt line are fixed by the card.  Pulse the board's reset
+	 * line and check that the controller reports back stopped.
+	 */
+	cnet98s_reset(ioaddr);
+	outw(0x0000, ioaddr+LANCE_ADDR); /* Switch to window 0 */
+	outw(0x0004, ioaddr+LANCE_DATA); /* Stop the chip */
+	udelay(100);
+	if (inw(ioaddr+LANCE_DATA) != 0x0004)
+		return -ENODEV;
+	lance_version = OLD_LANCE;
+#else
 	/* First we look for special cases.
 	   Check for HP's on-board ethernet by looking for 'HP' in the BIOS.
 	   There are two HP versions, check the BIOS for the configuration port.
@@ -535,16 +665,24 @@ static int __init lance_probe1(struct net_device *dev, int ioaddr, int irq, int 
 				break;
 		}
 	}
+#endif /* CONFIG_PC9800_CNET98S */
 
 	/* We can't allocate private data from alloc_etherdev() because it must
 	   a ISA DMA-able region. */
 	chipname = chip_table[lance_version].name;
 	printk("%s: %s at %#3x, ", dev->name, chipname, ioaddr);
 
+#ifdef CONFIG_PC9800_CNET98S
+	/* The station address PROM shares the low card window, one byte
+	   every two ports; ioaddr points at the register window. */
+	for (i = 0; i < 6; i++)
+		addr[i] = inb(ioaddr - CNET98S_IOADDR_OFFSET + i * 2);
+#else
 	/* There is a 16 byte station address PROM at the base address.
 	   The first six bytes are the station address. */
 	for (i = 0; i < 6; i++)
 		addr[i] = inb(ioaddr + i);
+#endif
 	eth_hw_addr_set(dev, addr);
 	printk("%pM", dev->dev_addr);
 
@@ -766,8 +904,12 @@ lance_open(struct net_device *dev)
 	/* We used to allocate DMA here, but that was silly.
 	   DMA lines can't be shared!  We now permanently allocate them. */
 
+#ifdef CONFIG_PC9800_CNET98S
+	cnet98s_hwreset(ioaddr);
+#else
 	/* Reset the LANCE */
 	inw(ioaddr+LANCE_RESET);
+#endif
 
 	/* The DMA controller is used as a no-operation slave, "cascade mode". */
 	if (dev->dma != 4) {
@@ -777,9 +919,11 @@ lance_open(struct net_device *dev)
 		release_dma_lock(flags);
 	}
 
+#ifndef CONFIG_PC9800_CNET98S
 	/* Un-Reset the LANCE, needed only for the NE2100. */
 	if (chip_table[lp->chip_version].flags & LANCE_MUST_UNRESET)
 		outw(0, ioaddr+LANCE_RESET);
+#endif
 
 	if (chip_table[lp->chip_version].flags & LANCE_ENABLE_AUTOSELECT) {
 		/* This is 79C960-specific: Turn on auto-select of media (AUI, BNC). */

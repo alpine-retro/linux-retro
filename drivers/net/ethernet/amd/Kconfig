@@ -66,6 +66,21 @@ config LANCE
 	  To compile this driver as a module, choose M here: the module
 	  will be called lance.  This is recommended.
 
+config PC9800_CNET98S
+	bool "Contec C-NET(98)S (AMD LANCE) support"
+	depends on X86_PC9800
+	help
+	  This driver supports the Contec C-NET(98)S Ethernet board for
+	  the PC-98 C-Bus.  The board carries an Am7990-compatible LANCE
+	  controller behind a fixed I/O window; the window and the
+	  interrupt line are given with the io and irq module parameters,
+	  for example:
+
+	      lance.io=0x3d0 lance.irq=6
+
+	  There is no emulator for this card, so the driver can only be
+	  verified on real hardware.  Say N unless you have the board.
+
 config PCNET32
 	tristate "AMD PCnet32 PCI support"
 	depends on PCI && HAS_IOPORT
