@@ -688,6 +688,17 @@ config PC9800_EPSON_MEMWIN
 	  by default.  It is inert on NEC machines and on EPSON models
 	  without the window.  If unsure, say N.
 
+config PC9800_CANBE
+	bool "Canopus CanBe power-off support"
+	depends on X86_PC9800
+	help
+	  The Canopus CanBe sound card carries a power management block
+	  that can cut power to the machine.  Enable this to probe the
+	  card's index/data ports and use it as the power-off handler.
+
+	  The card cannot be emulated, so this is off by default.
+	  If unsure, say N.
+
 config X86_TOWNS
 	bool "FM-TOWNS"
 	depends on X86_32
