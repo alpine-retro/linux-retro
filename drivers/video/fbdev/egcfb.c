@@ -9,7 +9,13 @@
  * colour-generation bit cleared (port 0x7c), the CPU can address each
  * plane directly, so this driver renders the console in software.
  *
- * Based on the Linux 2.4.7 egcfb driver by Satoshi YAMADA.
+ * Between the planes, the EGC can expand a bit pattern into a colour,
+ * move bit ranges with shifts, and copy with raster operations, so the
+ * console fill, scroll and glyph blits run through it; reads and writes
+ * outside those operations still address the planes directly.
+ *
+ * Based on the Linux 2.4.7 egcfb and fbcon-egc drivers by Satoshi
+ * YAMADA.
  */
 
 #include <linux/errno.h>
@@ -66,6 +72,23 @@
 /* system common area */
 #define EGC_SYS_RAM	0x54c
 #define EGC_SYS_EGC	0x54d
+
+/* EGC registers */
+#define EGC_EGC_R0	0x4a0
+#define EGC_EGC_R1	0x4a2
+#define EGC_EGC_R2	0x4a4
+#define EGC_EGC_R3	0x4a6
+#define EGC_EGC_R4	0x4a8
+#define EGC_EGC_R5	0x4aa
+#define EGC_EGC_R6	0x4ac
+#define EGC_EGC_R7	0x4ae
+/* EGC access latch in the extended system common area */
+#define EGC_EGC_ACC	0x495
+
+/* R2 opcodes: put the pattern bits in the fg colour, keep the rest */
+#define EGC_OP_PUT	0x2cac
+/* R2 opcode: shifted copy from the source reads */
+#define EGC_OP_BMOVE	0x29f0
 
 struct egcfb_par {
 	u8 __iomem *rgb;
@@ -175,67 +198,212 @@ static void egcfb_put_bits(struct egcfb_par *par, int x, int y, int width,
 	}
 }
 
-static void egcfb_read_pixels(struct egcfb_par *par, int x, int y, int width,
-			      u8 *pixels)
+/*
+ * The EGC is swung in around each operation and handed back afterwards,
+ * as the 2.4.7 fbcon-egc driver did: GRCG colour generation on, EGC
+ * opcodes active, then back to the plain direct plane access the rest
+ * of this driver uses.
+ */
+static void egcfb_egc_begin(void)
 {
-	unsigned int row = y * EGC_LINE_LEN;
-	int b, i, p;
-
-	for (b = x >> 3; b <= (x + width - 1) >> 3; b++) {
-		u8 plane[4];
-
-		for (p = 0; p < 4; p++)
-			plane[p] = readb(egc_plane(par, p, row + b));
-
-		for (i = 0; i < 8; i++) {
-			int pix = (b << 3) + i - x;
-			u8 val = 0;
-
-			if (pix < 0 || pix >= width)
-				continue;
-			for (p = 0; p < 4; p++)
-				if (plane[p] & (0x80 >> i))
-					val |= 1 << p;
-			pixels[pix] = val;
-		}
-	}
+	outb(0xcf, EGC_GRCG);
+	outb(inb(EGC_EGC_ACC) | 0x80, EGC_EGC_ACC);
+	outb(0x07, EGC_MODE2);	/* unprotect */
+	outb(0x05, EGC_MODE2);	/* EGC mode */
+	outb(0x06, EGC_MODE2);	/* protect */
+	outw(0xfff0, EGC_EGC_R0);
+	outw(0x00ff, EGC_EGC_R1);
+	outw(0xffff, EGC_EGC_R4);
+	outw(0x0000, EGC_EGC_R6);
+	outw(0x000f, EGC_EGC_R7);
 }
 
-static void egcfb_put_pixels(struct egcfb_par *par, int x, int y, int width,
-			     const u8 *pixels)
+static void egcfb_egc_end(void)
+{
+	outb(0x07, EGC_MODE2);	/* unprotect */
+	outb(0x04, EGC_MODE2);	/* GRCG mode */
+	outb(0x06, EGC_MODE2);	/* protect */
+	outb(0x00, EGC_GRCG);
+	outb(inb(EGC_EGC_ACC) & 0x7f, EGC_EGC_ACC);
+}
+
+/*
+ * Ask the opcodes to paint the pattern bits in a single colour: R1 bit
+ * 14 selects fg-colour expansion and R3 carries the palette index.
+ */
+static void egcfb_egc_set_color(u8 color)
+{
+	outw(0x40ff, EGC_EGC_R1);
+	outw(color & 0xf, EGC_EGC_R3);
+}
+
+/*
+ * Pattern bit of pixel @p (0..15) in a 16-pixel word: the low byte of
+ * the little-endian word is the left byte of the row, so pixel 0 is
+ * bit 7 of the value and pixel 8 is bit 15.
+ */
+static u16 egcfb_egc_pixel_bit(u32 p)
+{
+	return 1u << (p < 8 ? 7 - p : 23 - p);
+}
+
+/*
+ * Mask of the pixels of the 16-pixel word at byte offset @b (even)
+ * that lie inside [x, x + width).
+ */
+static u16 egcfb_egc_cover(int x, int width, int b)
+{
+	u32 lo = max(x, b << 3);
+	u32 hi = min(x + width, (b << 3) + 16);
+	u16 mask = 0;
+	u32 p;
+
+	for (p = lo; p < hi; p++)
+		mask |= egcfb_egc_pixel_bit(p - (b << 3));
+	return mask;
+}
+
+static void egcfb_egc_fillrect(struct egcfb_par *par, int x, int y,
+			       int width, int height, u8 color)
 {
 	unsigned int row = y * EGC_LINE_LEN;
-	int b, i, p;
+	int first = (x >> 3) & ~1;
+	int last = (x + width - 1) >> 3;
+	int i, b;
 
-	for (b = x >> 3; b <= (x + width - 1) >> 3; b++) {
-		u8 mask = 0;
-		u8 bits[4] = { 0, 0, 0, 0 };
-		bool full;
+	egcfb_egc_begin();
+	outw(EGC_OP_PUT, EGC_EGC_R2);
+	egcfb_egc_set_color(color);
 
-		for (i = 0; i < 8; i++) {
-			int pix = (b << 3) + i - x;
-			u8 bit, val;
+	for (i = 0; i < height; i++) {
+		u8 __iomem *p = par->rgb + row + first;
 
-			if (pix < 0 || pix >= width)
-				continue;
-			bit = 0x80 >> i;
-			mask |= bit;
-			val = pixels[pix] & 0xf;
-			for (p = 0; p < 4; p++)
-				if ((val >> p) & 1)
-					bits[p] |= bit;
+		for (b = first; b <= last; b += 2, p += 2)
+			writew(egcfb_egc_cover(x, width, b),
+			       (u16 __iomem *)p);
+		row += EGC_LINE_LEN;
+	}
+	egcfb_egc_end();
+}
+
+static void egcfb_egc_copyarea(struct egcfb_par *par, int sx, int sy,
+			       int dx, int dy, int width, int height)
+{
+	u8 __iomem *src, *dst, *save_src, *save_dst;
+	int x, y, word_cnt;
+
+	egcfb_egc_begin();
+	outw(EGC_OP_BMOVE, EGC_EGC_R2);
+
+	if (dy < sy || (dy == sy && dx < sx)) {
+		src = par->rgb + sy * EGC_LINE_LEN + (sx >> 3);
+		dst = par->rgb + dy * EGC_LINE_LEN + (dx >> 3);
+		src = (u8 __iomem *)((unsigned long)src & ~1UL);
+		dst = (u8 __iomem *)((unsigned long)dst & ~1UL);
+
+		outw((sx & 0xf) | ((dx & 0xf) << 4), EGC_EGC_R6);
+		word_cnt = ((dx & 0xf) + width + 15) >> 4;
+		if ((sx & 0xf) != (dx & 0xf) &&
+		    ((sx & 0xf) > (dx & 0xf) ||
+		     (((sx & 0xf) + width + 15) >> 4) >
+		     (((dx & 0xf) + width + 15) >> 4))) {
+			word_cnt++;
+			dst -= 2;
 		}
-		full = (mask == 0xff);
+		outw(width - 1, EGC_EGC_R7);
 
-		for (p = 0; p < 4; p++) {
-			u8 __iomem *addr = egc_plane(par, p, row + b);
-			u8 val = bits[p];
+		for (y = 0; y < height; y++) {
+			save_src = src;
+			save_dst = dst;
+			for (x = 0; x < word_cnt; x++) {
+				u16 v = readw((u16 __iomem *)src);
 
-			if (!full)
-				val |= readb(addr) & ~mask;
-			writeb(val, addr);
+				writew(v, (u16 __iomem *)dst);
+				src += 2;
+				dst += 2;
+			}
+			src = save_src + EGC_LINE_LEN;
+			dst = save_dst + EGC_LINE_LEN;
+		}
+	} else {
+		int sb = (16 - ((sx + width) & 0xf)) & 0xf;
+		int db = (16 - ((dx + width) & 0xf)) & 0xf;
+
+		src = par->rgb + (sy + height - 1) * EGC_LINE_LEN +
+		      ((sx + width - 1) >> 3);
+		dst = par->rgb + (dy + height - 1) * EGC_LINE_LEN +
+		      ((dx + width - 1) >> 3);
+		src = (u8 __iomem *)((unsigned long)src & ~1UL);
+		dst = (u8 __iomem *)((unsigned long)dst & ~1UL);
+
+		outw(width - 1, EGC_EGC_R7);
+		outw(0x1000 | (db << 4) | sb, EGC_EGC_R6);
+		word_cnt = (db + width + 15) >> 4;
+		if (sb > db || (sb < db &&
+		    (sb + width + 15) >> 4 > (db + width + 15) >> 4)) {
+			word_cnt++;
+			dst += 2;
+		}
+
+		for (y = 0; y < height; y++) {
+			save_src = src;
+			save_dst = dst;
+			for (x = 0; x < word_cnt; x++) {
+				u16 v = readw((u16 __iomem *)src);
+
+				writew(v, (u16 __iomem *)dst);
+				src -= 2;
+				dst -= 2;
+			}
+			src = save_src - EGC_LINE_LEN;
+			dst = save_dst - EGC_LINE_LEN;
 		}
 	}
+	egcfb_egc_end();
+}
+
+static void egcfb_egc_imageblit(struct egcfb_par *par,
+				const struct fb_image *image,
+				int dx, int dy, int width, int height)
+{
+	int stride = (image->width + 7) >> 3;
+	int first = (dx >> 3) & ~1;
+	int last = (dx + width - 1) >> 3;
+	const u8 *data = image->data;
+	int pass, i, b;
+
+	egcfb_egc_begin();
+	outw(EGC_OP_PUT, EGC_EGC_R2);
+
+	/* Opaque blit: paint the set bits in fg, then the rest in bg. */
+	for (pass = 0; pass < 2; pass++) {
+		egcfb_egc_set_color(pass ? image->bg_color : image->fg_color);
+
+		for (i = 0; i < height; i++) {
+			const u8 *line = data + i * stride;
+			unsigned int row = (dy + i) * EGC_LINE_LEN;
+			u8 __iomem *p = par->rgb + row + first;
+
+			for (b = first; b <= last; b += 2, p += 2) {
+				u16 cover = egcfb_egc_cover(dx, width, b);
+				u16 bits = 0;
+				int k;
+
+				for (k = 0; k < 16; k++) {
+					u16 bit = egcfb_egc_pixel_bit(k);
+					int px = (b << 3) + k - dx;
+
+					if (!(cover & bit))
+						continue;
+					if (line[px >> 3] & (0x80 >> (px & 7)))
+						bits |= bit;
+				}
+				writew(pass ? cover & ~bits : bits,
+				       (u16 __iomem *)p);
+			}
+		}
+	}
+	egcfb_egc_end();
 }
 
 static void egcfb_fillrect(struct fb_info *info,
@@ -254,6 +422,11 @@ static void egcfb_fillrect(struct fb_info *info,
 	if (width <= 0 || height <= 0)
 		return;
 
+	if (rect->rop == ROP_COPY) {
+		egcfb_egc_fillrect(par, x, y, width, height, rect->color);
+		return;
+	}
+
 	memset(ones, 0xff, sizeof(ones));
 	for (i = 0; i < height; i++)
 		egcfb_put_bits(par, x, y + i, width, ones,
@@ -264,11 +437,9 @@ static void egcfb_copyarea(struct fb_info *info,
 			   const struct fb_copyarea *area)
 {
 	struct egcfb_par *par = info->par;
-	u8 line[EGC_WIDTH];
 	int sx = area->sx, sy = area->sy;
 	int dx = area->dx, dy = area->dy;
 	int width = area->width, height = area->height;
-	int i, y, step;
 
 	if (sx >= EGC_WIDTH || sy >= EGC_HEIGHT ||
 	    dx >= EGC_WIDTH || dy >= EGC_HEIGHT)
@@ -279,31 +450,18 @@ static void egcfb_copyarea(struct fb_info *info,
 	height = min(height, EGC_HEIGHT - dy);
 	if (width <= 0 || height <= 0)
 		return;
+	if (sx == dx && sy == dy)
+		return;
 
-	/* When moving down, copy bottom-up so rows are not overwritten. */
-	if (dy > sy) {
-		step = -1;
-		y = height - 1;
-	} else {
-		step = 1;
-		y = 0;
-	}
-
-	for (i = 0; i < height; i++, y += step) {
-		egcfb_read_pixels(par, sx, sy + y, width, line);
-		egcfb_put_pixels(par, dx, dy + y, width, line);
-	}
+	egcfb_egc_copyarea(par, sx, sy, dx, dy, width, height);
 }
 
 static void egcfb_imageblit(struct fb_info *info,
 			    const struct fb_image *image)
 {
 	struct egcfb_par *par = info->par;
-	int stride = (image->width + 7) >> 3;
 	int x = image->dx, y = image->dy;
 	int width = image->width, height = image->height;
-	const u8 *data = image->data;
-	int i;
 
 	if (image->depth != 1)
 		return;
@@ -314,9 +472,7 @@ static void egcfb_imageblit(struct fb_info *info,
 	if (width <= 0 || height <= 0)
 		return;
 
-	for (i = 0; i < height; i++)
-		egcfb_put_bits(par, x, y + i, width, data + i * stride,
-			       image->fg_color & 0xf, image->bg_color & 0xf);
+	egcfb_egc_imageblit(par, image, x, y, width, height);
 }
 
 static int egcfb_check_var(struct fb_var_screeninfo *var,
