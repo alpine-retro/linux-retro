@@ -378,20 +378,40 @@ static struct console lp_old98_console = {
 
 static int __init lp_old98_init(void)
 {
-	if (!request_region(LP_PORT_DATA, 7, "lp_old98")) {
+	/*
+	 * Claim only the printer's own ports.  The I/O map of this region
+	 * is sparse: 0x41/0x43 belong to the keyboard USART and 0x45 is
+	 * unused (PC-9800 Technical Data Book, printer interface).
+	 */
+	if (!request_region(LP_PORT_DATA, 1, "lp_old98")) {
 		pr_err("lp_old98: printer port 0x%x is busy\n", LP_PORT_DATA);
+		return -EBUSY;
+	}
+	if (!request_region(LP_PORT_STATUS, 1, "lp_old98")) {
+		pr_err("lp_old98: status port 0x%x is busy\n", LP_PORT_STATUS);
+		release_region(LP_PORT_DATA, 1);
+		return -EBUSY;
+	}
+	if (!request_region(LP_PORT_CONTROL, 1, "lp_old98")) {
+		pr_err("lp_old98: control port 0x%x is busy\n", LP_PORT_CONTROL);
+		release_region(LP_PORT_STATUS, 1);
+		release_region(LP_PORT_DATA, 1);
 		return -EBUSY;
 	}
 	if (!request_region(LP_PORT_EXTMODE, 1, "lp_old98")) {
 		pr_err("lp_old98: extended mode port 0x%x is busy\n",
 		       LP_PORT_EXTMODE);
-		release_region(LP_PORT_DATA, 7);
+		release_region(LP_PORT_CONTROL, 1);
+		release_region(LP_PORT_STATUS, 1);
+		release_region(LP_PORT_DATA, 1);
 		return -EBUSY;
 	}
 	if (register_chrdev(LP_MAJOR, "lp", &lp_old98_fops)) {
 		pr_err("lp_old98: unable to get major %d\n", LP_MAJOR);
 		release_region(LP_PORT_EXTMODE, 1);
-		release_region(LP_PORT_DATA, 7);
+		release_region(LP_PORT_CONTROL, 1);
+		release_region(LP_PORT_STATUS, 1);
+		release_region(LP_PORT_DATA, 1);
 		return -EBUSY;
 	}
 
@@ -412,7 +432,9 @@ static void __exit lp_old98_exit(void)
 #endif
 	unregister_chrdev(LP_MAJOR, "lp");
 	release_region(LP_PORT_EXTMODE, 1);
-	release_region(LP_PORT_DATA, 7);
+	release_region(LP_PORT_CONTROL, 1);
+	release_region(LP_PORT_STATUS, 1);
+	release_region(LP_PORT_DATA, 1);
 }
 
 module_init(lp_old98_init);
