@@ -113,10 +113,10 @@ config X86
 	select ARCH_HAVE_EXTRA_ELF_NOTES
 	select ARCH_MHP_MEMMAP_ON_MEMORY_ENABLE
 	select ARCH_MIGHT_HAVE_ACPI_PDC		if ACPI
-	select ARCH_MIGHT_HAVE_PC_PARPORT	if !X86_TOWNS
-	select ARCH_MIGHT_HAVE_PC_SERIO		if !X86_TOWNS
+	select ARCH_MIGHT_HAVE_PC_PARPORT	if !X86_TOWNS && !X86_XBOX
+	select ARCH_MIGHT_HAVE_PC_SERIO		if !X86_TOWNS && !X86_XBOX
 	select ARCH_STACKWALK
-	select ARCH_SUPPORTS_ACPI		if !X86_TOWNS
+	select ARCH_SUPPORTS_ACPI		if !X86_TOWNS && !X86_XBOX
 	select ARCH_SUPPORTS_ATOMIC_RMW
 	select ARCH_SUPPORTS_DEBUG_PAGEALLOC
 	select ARCH_SUPPORTS_PAGE_TABLE_CHECK	if X86_64
@@ -264,7 +264,7 @@ config X86
 	select HAVE_OBJTOOL			if X86_64
 	select HAVE_OPTPROBES
 	select HAVE_PAGE_SIZE_4KB
-	select HAVE_PCSPKR_PLATFORM		if !X86_PC9800
+	select HAVE_PCSPKR_PLATFORM		if !X86_PC9800 && !X86_XBOX
 	select HAVE_PERF_EVENTS
 	select HAVE_PERF_EVENTS_NMI
 	select HAVE_HARDLOCKUP_DETECTOR_PERF	if PERF_EVENTS && HAVE_PERF_EVENTS_NMI
@@ -550,6 +550,7 @@ config X86_EXTENDED_PLATFORM
 		AMD Elan
 		RDC R-321x SoC
 		Fujitsu FM-TOWNS
+		Microsoft Xbox (original)
 		SGI 320/540 (Visual Workstation)
 		STA2X11-based (e.g. Northville)
 		Moorestown MID devices
@@ -719,6 +720,21 @@ config X86_TOWNS
 	help
 	  Choose this option if your computer is one of the FM-TOWNS series,
 	  and browse the material available in Documentation/TOWNS.
+
+config X86_XBOX
+	bool "Microsoft Xbox (original)"
+	depends on X86_32 && X86_EXTENDED_PLATFORM && PCI && !SMP
+	depends on !X86_PC9800 && !X86_TOWNS
+	help
+	  Enable support for the original Microsoft Xbox (2001), a Pentium
+	  III based console with an NVIDIA NV2A GPU, an MCPX south bridge
+	  and no PC/AT BIOS, keyboard controller, VGA text mode or ISA bus.
+
+	  This is a compile-time platform choice: an X86_XBOX kernel does
+	  not boot on a PC/AT machine, and a PC kernel does not boot on an
+	  Xbox.
+
+	  If unsure, say N.
 
 config X86_INTEL_LPSS
 	bool "Intel Low Power Subsystem Support"
@@ -3083,6 +3099,7 @@ config PCI_CNB20LE_QUIRK
 
 config ISA_BUS
 	bool "ISA bus support on modern systems" if EXPERT
+	depends on !X86_XBOX
 	help
 	  Expose ISA bus device drivers and options available for selection and
 	  configuration. Enable this option if your target machine has an ISA
@@ -3096,6 +3113,7 @@ config ISA_BUS
 config ISA_DMA_API
 	bool "ISA-style DMA support" if (X86_64 && EXPERT)
 	default y
+	depends on !X86_XBOX
 	help
 	  Enables ISA-style DMA support for devices requiring such controllers.
 	  If unsure, say Y.
@@ -3104,7 +3122,7 @@ if X86_32
 
 config ISA
 	bool "ISA support"
-	depends on !X86_TOWNS
+	depends on !X86_TOWNS && !X86_XBOX
 	help
 	  Find out whether you have ISA slots on your motherboard.  ISA is the
 	  name of a bus system, i.e. the way the CPU talks to the other stuff

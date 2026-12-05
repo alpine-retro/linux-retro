@@ -6,6 +6,7 @@
 #include <asm/setup.h>
 #include <asm/bios_ebda.h>
 #include <asm/pc9800.h>
+#include <asm/xbox.h>
 
 void __init x86_early_init_platform_quirks(void)
 {
@@ -34,6 +35,9 @@ void __init x86_early_init_platform_quirks(void)
 	/* Not a subarch of its own: PC-9800 is a compile-time target, and its
 	 * clock and legacy-device answers differ from every case above. */
 	pc9800_init_platform();
+
+	/* The original Xbox is likewise a compile-time platform. */
+	xbox_init_platform();
 
 	if (x86_platform.set_legacy_features)
 		x86_platform.set_legacy_features();

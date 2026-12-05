@@ -172,6 +172,9 @@ extern unsigned long pc9800_pit_tick_rate;
 #define PIT_TICK_RATE pc9800_pit_tick_rate
 #elif defined(CONFIG_X86_TOWNS)
 #define PIT_TICK_RATE 307200ul
+#elif defined(CONFIG_X86_XBOX)
+/* The MCPX does not use the PC/AT 14.31818 MHz reference. */
+#define PIT_TICK_RATE 1125000ul
 #else
 #define PIT_TICK_RATE 1193182ul
 #endif
