@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: GPL-2.0-only
+config FATX_FS
+	tristate "FATX filesystem support (EXPERIMENTAL)"
+	depends on BLOCK
+	select BUFFER_HEAD
+	select NLS
+	help
+	  FATX is the filesystem used by the original Microsoft Xbox.
+	  This is a read-write implementation derived from the FAT driver.
+	  It is not the same as FAT32; the directory entry format and
+	  filename rules are Xbox-specific.
+
+	  If you are unsure, say N.
