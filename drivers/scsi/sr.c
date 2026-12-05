@@ -31,6 +31,10 @@
  *
  *	Modified by Arnaldo Carvalho de Melo <acme@conectiva.com.br>
  *	check resource allocation in sr_init and some cleanups
+ *
+ *	Xbox DVD tray/lock quirks are based on the xbox-linux 2.6.16
+ *	patch's drivers/ide/ide-cd.c changes.  The original hunks had no
+ *	per-file author header; credited to the xbox-linux project.
  */
 
 #include <linux/module.h>
@@ -40,6 +44,7 @@
 #include <linux/bio.h>
 #include <linux/compat.h>
 #include <linux/string.h>
+#include <linux/xbox.h>
 #include <linux/errno.h>
 #include <linux/cdrom.h>
 #include <linux/interrupt.h>
@@ -113,6 +118,31 @@ static void sr_release(struct cdrom_device_info *);
 
 static int get_sectorsize(struct scsi_cd *);
 static int get_capabilities(struct scsi_cd *);
+
+#ifdef CONFIG_X86_XBOX
+/*
+ * The original Xbox shipped four DVD drive families.  THOMSON and the
+ * older PHILIPS drive do not implement the ATAPI eject command; the SMC
+ * has to drive the tray for them.  The later PHILIPS and SAMSUNG drives
+ * understand ATAPI eject, so leave those to sr_tray_move().
+ */
+bool sr_is_xbox_dvd(struct scsi_device *sdev)
+{
+	if (!machine_is_xbox())
+		return false;
+
+	return !strncmp(sdev->model, "THOMSON-DVD", 11) ||
+	       !strncmp(sdev->model, "PHILIPS XBOX DVD DRIVE", 22) ||
+	       !strncmp(sdev->model, "PHILIPS J5 3235C", 16) ||
+	       !strncmp(sdev->model, "SAMSUNG DVD-ROM SDG-605B", 24);
+}
+
+bool sr_xbox_uses_smc_eject(struct scsi_device *sdev)
+{
+	return !strncmp(sdev->model, "THOMSON-DVD", 11) ||
+	       !strncmp(sdev->model, "PHILIPS XBOX DVD DRIVE", 22);
+}
+#endif
 
 static unsigned int sr_check_events(struct cdrom_device_info *cdi,
 				    unsigned int clearing, int slot);
@@ -929,6 +959,16 @@ static int get_capabilities(struct scsi_cd *cd)
 			(CDC_DVD_RAM | CDC_MRW_W | CDC_RAM | CDC_CD_RW)) {
 		cd->writeable = 1;
 	}
+
+#ifdef CONFIG_X86_XBOX
+	/*
+	 * THOMSON and the older PHILIPS drive report "cannot eject" in
+	 * mode page 0x2a.  The SMC can still eject and load the tray, so
+	 * don't let that capability bit hide CDROMEJECT/CDROMCLOSETRAY.
+	 */
+	if (sr_is_xbox_dvd(cd->device))
+		cd->cdi.mask &= ~(CDC_OPEN_TRAY | CDC_CLOSE_TRAY);
+#endif
 
 	kfree(buffer);
 	return 0;

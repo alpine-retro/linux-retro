@@ -68,6 +68,11 @@ int sr_reset(struct cdrom_device_info *);
 int sr_select_speed(struct cdrom_device_info *cdi, unsigned long speed);
 int sr_audio_ioctl(struct cdrom_device_info *, unsigned int, void *);
 
+#ifdef CONFIG_X86_XBOX
+bool sr_is_xbox_dvd(struct scsi_device *sdev);
+bool sr_xbox_uses_smc_eject(struct scsi_device *sdev);
+#endif
+
 int sr_is_xa(Scsi_CD *);
 
 /* sr_vendor.c */

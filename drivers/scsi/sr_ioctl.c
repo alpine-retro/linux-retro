@@ -12,6 +12,7 @@
 #include <linux/slab.h>
 #include <asm/io.h>
 #include <linux/uaccess.h>
+#include <linux/xbox.h>
 
 #include <scsi/scsi.h>
 #include <scsi/scsi_dbg.h>
@@ -274,6 +275,21 @@ int sr_tray_move(struct cdrom_device_info *cdi, int pos)
 	Scsi_CD *cd = cdi->handle;
 	struct packet_command cgc;
 
+#ifdef CONFIG_X86_XBOX
+	/*
+	 * The THOMSON and older PHILIPS Xbox drives ignore the ATAPI
+	 * START_STOP command; the SMC owns their tray.  The later drives
+	 * understand ATAPI, so keep the normal path for them.
+	 */
+	if (machine_is_xbox() && sr_xbox_uses_smc_eject(cd->device)) {
+		if (pos == 0)
+			xbox_tray_load();
+		else
+			xbox_tray_eject();
+		return 0;
+	}
+#endif
+
 	memset(&cgc, 0, sizeof(struct packet_command));
 	cgc.cmd[0] = GPCMD_START_STOP_UNIT;
 	cgc.cmd[4] = (pos == 0) ? 0x03 /* close */ : 0x02 /* eject */ ;
@@ -285,6 +301,18 @@ int sr_tray_move(struct cdrom_device_info *cdi, int pos)
 int sr_lock_door(struct cdrom_device_info *cdi, int lock)
 {
 	Scsi_CD *cd = cdi->handle;
+
+#ifdef CONFIG_X86_XBOX
+	/*
+	 * All Xbox DVD drives use the software lock: the drive's own
+	 * PREVENT/ALLOW command is not wired to the eject button, and the
+	 * SMC eject-button handler checks xbox_simulate_drive_locked.
+	 */
+	if (machine_is_xbox() && sr_is_xbox_dvd(cd->device)) {
+		xbox_simulate_drive_locked = !!lock;
+		return 0;
+	}
+#endif
 
 	return scsi_set_medium_removal(cd->device, lock ?
 		       SCSI_REMOVAL_PREVENT : SCSI_REMOVAL_ALLOW);
