@@ -20,6 +20,16 @@
 targets := vmlinux vmlinux.bin vmlinux.bin.gz vmlinux.bin.bz2 vmlinux.bin.lzma \
 	vmlinux.bin.xz vmlinux.bin.lzo vmlinux.bin.lz4 vmlinux.bin.zst
 
+ifdef CONFIG_X86_XBOX
+#
+# There is some strange interaction when paging is off that makes newer
+# v1.1+ Xboxes (manufactured August 2002 or later) crash while
+# decompressing the kernel.  Compiling the decompressor without any
+# optimization reliably works around this problem.
+#
+CFLAGS_misc.o := -O0
+endif
+
 # CLANG_FLAGS must come before any cc-disable-warning or cc-option calls in
 # case of cross compiling, as it has the '--target=' flag, which is needed to
 # avoid errors with '-march=i386', and future flags may depend on the target to

@@ -534,10 +534,12 @@ asmlinkage __visible void *extract_kernel(void *rmode, unsigned char *output)
 
 	debug_putstr("\nDecompressing Linux... ");
 
+#ifdef CONFIG_UNACCEPTED_MEMORY
 	if (init_unaccepted_memory()) {
 		debug_putstr("Accepting memory... ");
 		accept_memory(__pa(output), needed_size);
 	}
+#endif
 
 	entry_offset = decompress_kernel(output, virt_addr, error);
 
