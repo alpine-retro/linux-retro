@@ -6,6 +6,7 @@
 #include <linux/pci.h>
 #include <linux/init.h>
 #include <linux/dmi.h>
+#include <linux/xbox.h>
 #include <asm/pci_x86.h>
 
 /*
@@ -25,6 +26,12 @@ static int pci_conf1_read(unsigned int seg, unsigned int bus,
 
 	if (seg || (bus > 255) || (devfn > 255) || (reg > 4095)) {
 		*value = -1;
+		return -EINVAL;
+	}
+
+	if (machine_is_xbox() &&
+	    xbox_pci_blacklisted(bus, PCI_SLOT(devfn), PCI_FUNC(devfn))) {
+		*value = ~0U;
 		return -EINVAL;
 	}
 
@@ -55,6 +62,10 @@ static int pci_conf1_write(unsigned int seg, unsigned int bus,
 	unsigned long flags;
 
 	if (seg || (bus > 255) || (devfn > 255) || (reg > 4095))
+		return -EINVAL;
+
+	if (machine_is_xbox() &&
+	    xbox_pci_blacklisted(bus, PCI_SLOT(devfn), PCI_FUNC(devfn)))
 		return -EINVAL;
 
 	raw_spin_lock_irqsave(&pci_config_lock, flags);

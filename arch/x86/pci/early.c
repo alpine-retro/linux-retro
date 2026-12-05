@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0
 #include <linux/kernel.h>
 #include <linux/pci.h>
+#include <linux/xbox.h>
 #include <asm/pci-direct.h>
 #include <asm/io.h>
 #include <asm/pci_x86.h>
@@ -8,9 +9,18 @@
 /* Direct PCI access. This is used for PCI accesses in early boot before
    the PCI subsystem works. */
 
+static inline bool xbox_pci_skip(u8 bus, u8 slot, u8 func)
+{
+	return machine_is_xbox() && xbox_pci_blacklisted(bus, slot, func);
+}
+
 u32 read_pci_config(u8 bus, u8 slot, u8 func, u8 offset)
 {
 	u32 v;
+
+	if (xbox_pci_skip(bus, slot, func))
+		return 0xffffffff;
+
 	outl(0x80000000 | (bus<<16) | (slot<<11) | (func<<8) | offset, 0xcf8);
 	v = inl(0xcfc);
 	return v;
@@ -19,6 +29,10 @@ u32 read_pci_config(u8 bus, u8 slot, u8 func, u8 offset)
 u8 read_pci_config_byte(u8 bus, u8 slot, u8 func, u8 offset)
 {
 	u8 v;
+
+	if (xbox_pci_skip(bus, slot, func))
+		return 0xff;
+
 	outl(0x80000000 | (bus<<16) | (slot<<11) | (func<<8) | offset, 0xcf8);
 	v = inb(0xcfc + (offset&3));
 	return v;
@@ -27,6 +41,10 @@ u8 read_pci_config_byte(u8 bus, u8 slot, u8 func, u8 offset)
 u16 read_pci_config_16(u8 bus, u8 slot, u8 func, u8 offset)
 {
 	u16 v;
+
+	if (xbox_pci_skip(bus, slot, func))
+		return 0xffff;
+
 	outl(0x80000000 | (bus<<16) | (slot<<11) | (func<<8) | offset, 0xcf8);
 	v = inw(0xcfc + (offset&2));
 	return v;
@@ -35,18 +53,27 @@ u16 read_pci_config_16(u8 bus, u8 slot, u8 func, u8 offset)
 void write_pci_config(u8 bus, u8 slot, u8 func, u8 offset,
 				    u32 val)
 {
+	if (xbox_pci_skip(bus, slot, func))
+		return;
+
 	outl(0x80000000 | (bus<<16) | (slot<<11) | (func<<8) | offset, 0xcf8);
 	outl(val, 0xcfc);
 }
 
 void write_pci_config_byte(u8 bus, u8 slot, u8 func, u8 offset, u8 val)
 {
+	if (xbox_pci_skip(bus, slot, func))
+		return;
+
 	outl(0x80000000 | (bus<<16) | (slot<<11) | (func<<8) | offset, 0xcf8);
 	outb(val, 0xcfc + (offset&3));
 }
 
 void write_pci_config_16(u8 bus, u8 slot, u8 func, u8 offset, u16 val)
 {
+	if (xbox_pci_skip(bus, slot, func))
+		return;
+
 	outl(0x80000000 | (bus<<16) | (slot<<11) | (func<<8) | offset, 0xcf8);
 	outw(val, 0xcfc + (offset&2));
 }
