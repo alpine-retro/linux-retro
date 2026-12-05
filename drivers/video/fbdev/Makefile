@@ -133,3 +133,5 @@ obj-$(CONFIG_FB_OLDTOWNS)	   += towns_oldfb.o
 obj-$(CONFIG_X86_TOWNS)		   += townsfbres.o
 # the test framebuffer is last
 obj-$(CONFIG_FB_VIRTUAL)          += vfb.o
+
+obj-$(CONFIG_FB_XBOX) += xbox/

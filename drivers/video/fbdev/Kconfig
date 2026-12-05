@@ -756,6 +756,24 @@ config FB_NVIDIA_BACKLIGHT
 	help
 	  Say Y here if you want to control the backlight of your display.
 
+config FB_XBOX
+	tristate "Xbox NV2A framebuffer support"
+	depends on FB && PCI && X86_XBOX && I2C_XBOX
+	select FB_CFB_FILLRECT
+	select FB_CFB_COPYAREA
+	select FB_CFB_IMAGEBLIT
+	select FB_IOMEM_FOPS
+	select FB_MODE_HELPERS
+	select BITREVERSE
+	select VGASTATE
+	help
+	  This driver supports the NV2A graphics engine and the TV encoder
+	  on the original Microsoft Xbox.  The framebuffer is carved out of
+	  the top of the Xbox's unified memory and is not a PCI BAR.
+
+	  To compile this driver as a module, choose M here: the module
+	  will be called xboxfb.
+
 config FB_RIVA
 	tristate "nVidia Riva support"
 	depends on FB && PCI
