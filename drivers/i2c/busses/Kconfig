@@ -241,6 +241,16 @@ config I2C_CHT_WC
 	  combined with a FUSB302 Type-C port-controller as such it is advised
 	  to also select CONFIG_TYPEC_FUSB302=m.
 
+config I2C_XBOX
+	bool "Xbox MCPX SMBus interface"
+	depends on X86_XBOX && I2C
+	help
+	  Say Y here to include the SMBus interface of the original
+	  Microsoft Xbox.  The controller is a fixed 16-bit I/O port block
+	  at 0xc000, not the PCI SMBus block found on other nForce chipsets.
+
+	  This is only useful on an Xbox; say N on normal PCs.
+
 config I2C_NFORCE2
 	tristate "Nvidia nForce2, nForce3 and nForce4"
 	depends on PCI && HAS_IOPORT
