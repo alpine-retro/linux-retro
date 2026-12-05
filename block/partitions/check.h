@@ -69,3 +69,4 @@ int sun_partition(struct parsed_partitions *state);
 int sysv68_partition(struct parsed_partitions *state);
 int ultrix_partition(struct parsed_partitions *state);
 int fujitsu_fm_partition(struct parsed_partitions *state);
+int xbox_partition(struct parsed_partitions *state);
