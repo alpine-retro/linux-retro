@@ -3148,6 +3148,21 @@ config ISA
 	  (MCA) or VESA.  ISA is an older system, now being displaced by PCI;
 	  newer boards don't support it.  If you have ISA, say Y, otherwise N.
 
+config MCA
+	bool "MCA support"
+	depends on !X86_XBOX
+	help
+	  MicroChannel Architecture is found in some IBM PS/2 machines and
+	  laptops.  It is a bus system similar to PCI or ISA. See
+	  <file:Documentation/mca.txt> before attempting to build an MCA bus
+	  kernel.
+
+	  The bus is normally detected through the firmware provided System
+	  Descriptor Table.  Boot loaders that do not provide one can enable
+	  the bus with "mca=force" on the kernel command line.
+
+source "drivers/mca/Kconfig"
+
 config SCx200
 	tristate "NatSemi SCx200 support"
 	depends on !X86_TOWNS

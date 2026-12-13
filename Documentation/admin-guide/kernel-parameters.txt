@@ -3270,6 +3270,17 @@
 			devices can be requested on-demand with the
 			/dev/loop-control interface.
 
+	mca=		[X86-32] Micro Channel Architecture bus
+			Format: { force | off }
+			force
+				Enable the MCA bus even if the firmware did
+				not announce it through the System Descriptor
+				Table.  Needed on MCA machines whose boot
+				loader does not pass that table on.
+			off
+				Ignore the MCA bus even if the firmware
+				announced it.
+
 	mce		[X86-32] Machine Check Exception
 
 	mce=option	[X86-64] See Documentation/arch/x86/x86_64/boot-options.rst

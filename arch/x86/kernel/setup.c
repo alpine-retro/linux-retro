@@ -15,6 +15,7 @@
 #include <linux/init_ohci1394_dma.h>
 #include <linux/initrd.h>
 #include <linux/iscsi_ibft.h>
+#include <linux/mca.h>
 #include <linux/memblock.h>
 #include <linux/panic_notifier.h>
 #include <linux/pci.h>
@@ -857,6 +858,15 @@ void __init setup_arch(char **cmdline_p)
 #ifdef CONFIG_X86_32
 	apm_info.bios = boot_params.apm_bios_info;
 	ist_info = boot_params.ist_info;
+#ifdef CONFIG_MCA
+	/*
+	 * The firmware System Descriptor Table tells us whether this is an
+	 * MCA machine; it is only handed to us by boot loaders that know
+	 * about it ("mca=force" covers the rest).
+	 */
+	if (boot_params.sys_desc_table.length != 0)
+		MCA_bus = boot_params.sys_desc_table.table[3] & 0x2;
+#endif
 #endif
 	saved_video_mode = boot_params.hdr.vid_mode;
 	bootloader_type = boot_params.hdr.type_of_loader;
