@@ -13,6 +13,7 @@ obj-$(CONFIG_IBM_BSR)		+= bsr.o
 obj-$(CONFIG_XENON_SMC)		+= xenon_smc.o
 obj-$(CONFIG_XENON_ANA)		+= xenon_ana.o
 obj-$(CONFIG_XENON_PROBE)	+= xenon_probe.o
+obj-$(CONFIG_XENOS_RB)		+= xenos_rb.o
 
 obj-$(CONFIG_PRINTER)		+= lp.o
 obj-$(CONFIG_PC9800_OLDLP)	+= lp_old98.o
