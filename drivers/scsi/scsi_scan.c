@@ -698,6 +698,13 @@ static int scsi_probe_lun(struct scsi_device *sdev, unsigned char *inq_result,
 		memset(scsi_cmd, 0, 6);
 		scsi_cmd[0] = INQUIRY;
 		scsi_cmd[4] = (unsigned char) try_inquiry_len;
+		/*
+		 * The Xbox 360 DVD drive only answers INQUIRY when the vendor
+		 * specific control byte is set.  Keep this local to Xenon
+		 * builds so that every other platform sends a plain INQUIRY.
+		 */
+		if (IS_ENABLED(CONFIG_PPC_XENON))
+			scsi_cmd[5] = 0xc0;
 
 		memset(inq_result, 0, try_inquiry_len);
 
