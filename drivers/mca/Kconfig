@@ -1,0 +1,2 @@
+# MCA bus core.  The legacy slot based API and the /proc/mca interface are
+# still being restored; they will add their own options here.
