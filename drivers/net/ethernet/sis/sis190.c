@@ -24,6 +24,7 @@
 #include <linux/interrupt.h>
 #include <linux/module.h>
 #include <linux/moduleparam.h>
+#include <linux/of_net.h>
 #include <linux/netdevice.h>
 #include <linux/rtnetlink.h>
 #include <linux/etherdevice.h>
@@ -319,6 +320,7 @@ static struct mii_chip_info {
 	{ "Broadcom PHY AC131",   { 0x0143, 0xbc70 }, LAN, 0 },
 	{ "Agere PHY ET1101B",    { 0x0282, 0xf010 }, LAN, 0 },
 	{ "Marvell PHY 88E1111",  { 0x0141, 0x0cc0 }, LAN, F_PHY_88E1111 },
+	{ "Marvell PHY 88E3015",  { 0x0141, 0x0e20 }, LAN, F_PHY_88E1111 },
 	{ "Realtek PHY RTL8201",  { 0x0000, 0x8200 }, LAN, 0 },
 	{ NULL, }
 };
@@ -328,11 +330,13 @@ static const struct {
 } sis_chip_info[] = {
 	{ "SiS 190 PCI Fast Ethernet adapter" },
 	{ "SiS 191 PCI Gigabit Ethernet adapter" },
+	{ "Xenon PCI Fast Ethernet adapter" }
 };
 
 static const struct pci_device_id sis190_pci_tbl[] = {
-	{ PCI_DEVICE(PCI_VENDOR_ID_SI, 0x0190), 0, 0, 0 },
-	{ PCI_DEVICE(PCI_VENDOR_ID_SI, 0x0191), 0, 0, 1 },
+	{ PCI_DEVICE(PCI_VENDOR_ID_SI,        0x0190), 0, 0, 0 },
+	{ PCI_DEVICE(PCI_VENDOR_ID_SI,        0x0191), 0, 0, 1 },
+	{ PCI_DEVICE(PCI_VENDOR_ID_MICROSOFT, 0x580a), 0, 0, 2 },
 	{ 0, },
 };
 
@@ -1717,6 +1721,22 @@ static int sis190_get_mac_addr(struct pci_dev *pdev, struct net_device *dev)
 
 		if (reg & 0x00000001)
 			rc = sis190_get_mac_addr_from_apc(pdev, dev);
+
+		if (rc < 0) {
+			/*
+			 * The Xenon southbridge has neither an EEPROM nor an
+			 * APC register file: the MAC address lives in the
+			 * console's NAND flash, from where the bootloader puts
+			 * it into the device tree (mac-address or nvmem cell).
+			 * If that is missing, fall back to a random address.
+			 */
+			if (of_get_ethdev_address(pdev->dev.of_node, dev) < 0) {
+				eth_hw_addr_random(dev);
+				netdev_info(dev, "using random MAC address %pM\n",
+					    dev->dev_addr);
+			}
+			rc = 0;
+		}
 	}
 	return rc;
 }
