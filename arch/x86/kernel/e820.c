@@ -454,9 +454,12 @@ static int __init __append_e820_table(struct boot_e820_entry *entries, u32 nr_en
  */
 static int __init __maybe_unused append_e820_table(struct boot_e820_entry *entries, u32 nr_entries)
 {
-	/* Only one memory region (or negative)? Ignore it */
-	if (nr_entries < 2)
-		return -1;
+	/*
+	 * No entries at all: reject the table so that the caller falls back
+	 * to another source (BIOS-88/e801).  A single entry is a valid map.
+	 */
+	if (!nr_entries)
+		return -ENOENT;
 
 	return __append_e820_table(entries, nr_entries);
 }
