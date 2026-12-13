@@ -28,11 +28,13 @@ static int fbcon_rotate_font(struct fb_info *info, struct vc_data *vc)
 	u8 *dst;
 
 	if (vc->vc_font.data == par->fontdata &&
-	    par->p->con_rotate == par->cur_rotate)
+	    par->p->con_rotate == par->cur_rotate &&
+	    vc->vc_font.width == par->fd_width &&
+	    vc->vc_font.height == par->fd_height &&
+	    vc->vc_font.charcount == par->fd_charcount &&
+	    par->fontbuffer)
 		goto finished;
 
-	src = par->fontdata = vc->vc_font.data;
-	par->cur_rotate = par->p->con_rotate;
 	len = vc->vc_font.charcount;
 	s_cellsize = ((vc->vc_font.width + 7)/8) *
 		vc->vc_font.height;
@@ -46,7 +48,7 @@ static int fbcon_rotate_font(struct fb_info *info, struct vc_data *vc)
 	if (info->fbops->fb_sync)
 		info->fbops->fb_sync(info);
 
-	if (par->fd_size < d_cellsize * len) {
+	if (!par->fontbuffer || par->fd_size < d_cellsize * len) {
 		dst = kvmalloc_array(len, d_cellsize, GFP_KERNEL | __GFP_RETRY_MAYFAIL);
 
 		if (dst == NULL) {
@@ -58,6 +60,18 @@ static int fbcon_rotate_font(struct fb_info *info, struct vc_data *vc)
 		kvfree(par->fontbuffer);
 		par->fontbuffer = dst;
 	}
+
+	/*
+	 * The cache may only be marked valid once the buffer exists and the
+	 * geometry it was built for is recorded.  Otherwise a failed
+	 * allocation would leave a hit for a font of a different size and
+	 * the rotation helpers would read and write past the buffer.
+	 */
+	src = par->fontdata = vc->vc_font.data;
+	par->cur_rotate = par->p->con_rotate;
+	par->fd_width = vc->vc_font.width;
+	par->fd_height = vc->vc_font.height;
+	par->fd_charcount = len;
 
 	dst = par->fontbuffer;
 	memset(dst, 0, par->fd_size);
