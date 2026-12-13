@@ -7,10 +7,38 @@
 #define	SYSCALL_ENTER_KERNEL	int $0x80
 #endif
 
+/*
+ * WARNING:
+ *
+ * A bug in the libgcc unwinder as of at least gcc 15.2 (2026) means that
+ * the unwinder fails to recognize the signal frame flag.
+ *
+ * There is a hacky legacy fallback path in libgcc which ends up getting
+ * invoked instead.  It happens to work as long as BOTH of the following
+ * conditions are true:
+ *
+ * 1. There is at least one byte before each of the sigreturn functions
+ *    which falls outside any function.  This is enforced by an explicit
+ *    nop instruction before the ALIGN.
+ * 2. The code sequences from the entry point up to and including the
+ *    int $0x80 below need to match EXACTLY.  Do not change them in any
+ *    way.  The exact byte sequences are:
+ *
+ *    __kernel_sigreturn:
+ *        0:   58                      pop    %eax
+ *        1:   b8 77 00 00 00          mov    $0x77,%eax
+ *        6:   cd 80                   int    $0x80
+ *
+ *    __kernel_rt_sigreturn:
+ *        0:   b8 ad 00 00 00          mov    $0xad,%eax
+ *        5:   cd 80                   int    $0x80
+ *
+ * For details, see: https://gcc.gnu.org/bugzilla/show_bug.cgi?id=124050
+ */
 	.text
 	.globl __kernel_sigreturn
 	.type __kernel_sigreturn,@function
-	nop /* this guy is needed for .LSTARTFDEDLSI1 below (watch for HACK) */
+	nop /* libgcc hack: see comment above; also needed for .LSTARTFDEDLSI1 */
 	ALIGN
 __kernel_sigreturn:
 .LSTART_sigreturn:
@@ -24,6 +52,7 @@ SYM_INNER_LABEL(vdso32_sigreturn_landing_pad, SYM_L_GLOBAL)
 
 	.globl __kernel_rt_sigreturn
 	.type __kernel_rt_sigreturn,@function
+	nop /* libgcc hack: see comment above */
 	ALIGN
 __kernel_rt_sigreturn:
 .LSTART_rt_sigreturn:
