@@ -79,6 +79,7 @@ struct fbcon_par {
         int    currcon;	                /* Current VC. */
 	int    cur_blink_jiffies;
 	int    cursor_flash;
+	bool   cursor_blink_on;
 	int    cursor_reset;
 	int    blank_state;
 	int    graphics;
@@ -92,6 +93,10 @@ struct fbcon_par {
 	u8    *cursor_src;
 	u32    cursor_size;
 	u32    fd_size;
+	/* geometry the rotated font in fontbuffer was built for */
+	unsigned int fd_width;
+	unsigned int fd_height;
+	unsigned int fd_charcount;
 	u8     cursor_glyph[CJK_GLYPH_BUF_BYTES];
 };
     /*
