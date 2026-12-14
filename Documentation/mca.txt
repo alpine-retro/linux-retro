@@ -29,10 +29,13 @@ What has been restored so far:
   - the /proc/mca interface (drivers/mca/mca-proc.c, CONFIG_MCA_PROC_FS and
     CONFIG_MCA_LEGACY), rewritten on top of seq_file.
 
+  - the ibmmca SCSI driver (drivers/scsi/ibmmca.c, CONFIG_SCSI_IBMMCA) for
+    the integrated SCSI subsystem and the SCSI adapters of the PS/2 line.
+
 Still to be restored separately:
 
-  - the MCA device drivers themselves (ibmmca, ibmtr, 3c523, ...), which
-    were deleted upstream and have to come back one at a time;
+  - the remaining MCA device drivers (ibmtr, 3c523, ...), which were
+    deleted upstream and have to come back one at a time;
   - NMI based error reporting, which has to be rebuilt on top of
     register_nmi_handler().
 
