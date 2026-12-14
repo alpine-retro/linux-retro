@@ -21,20 +21,24 @@ What has been restored so far:
     "pos" attributes for every adapter found while booting;
   - the PC/AT style POS register backend for 32 bit x86
     (arch/x86/kernel/mca_32.c), which scans the motherboard, the integrated
-    video and SCSI controllers and the eight adapter slots.
+    video and SCSI controllers and the eight adapter slots;
+  - the legacy slot based API (drivers/mca/mca-legacy.c, CONFIG_MCA_LEGACY)
+    used by the older drivers, together with the machine_id,
+    machine_submodel_id and BIOS_revision values read from the same System
+    Descriptor Table;
+  - the /proc/mca interface (drivers/mca/mca-proc.c, CONFIG_MCA_PROC_FS and
+    CONFIG_MCA_LEGACY), rewritten on top of seq_file.
 
 Still to be restored separately:
 
-  - the legacy slot based API (drivers/mca/mca-legacy.c) used by older
-    drivers, and the /proc/mca interface;
   - the MCA device drivers themselves (ibmmca, ibmtr, 3c523, ...), which
     were deleted upstream and have to come back one at a time;
   - NMI based error reporting, which has to be rebuilt on top of
     register_nmi_handler().
 
-Everything below is the original documentation from 2.6/3.x; it still
-describes the /proc/mca interface and the drivers that are not part of this
-tree yet.
+Everything below is the original documentation from 2.6/3.x; apart from the
+bits about the machine detection it still describes the /proc/mca interface
+and the drivers that are not part of this tree yet.
 
 Adapter Detection
 =================

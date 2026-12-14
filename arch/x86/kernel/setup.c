@@ -123,6 +123,13 @@ static struct resource bss_resource = {
 
 
 #ifdef CONFIG_X86_32
+#ifdef CONFIG_MCA
+/* for MCA, but anyone else can use it if they want */
+unsigned int machine_id;
+unsigned int machine_submodel_id;
+unsigned int BIOS_revision;
+#endif
+
 /* CPU data as detected by the assembly code in head_32.S */
 struct cpuinfo_x86 new_cpu_data;
 
@@ -864,8 +871,12 @@ void __init setup_arch(char **cmdline_p)
 	 * MCA machine; it is only handed to us by boot loaders that know
 	 * about it ("mca=force" covers the rest).
 	 */
-	if (boot_params.sys_desc_table.length != 0)
+	if (boot_params.sys_desc_table.length != 0) {
 		MCA_bus = boot_params.sys_desc_table.table[3] & 0x2;
+		machine_id = boot_params.sys_desc_table.table[0];
+		machine_submodel_id = boot_params.sys_desc_table.table[1];
+		BIOS_revision = boot_params.sys_desc_table.table[2];
+	}
 #endif
 #endif
 	saved_video_mode = boot_params.hdr.vid_mode;

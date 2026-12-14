@@ -40,4 +40,10 @@
  */
 #define MCA_NUMADAPTERS (MCA_MAX_SLOT_NR+3)
 
+/* Machine information from the firmware System Descriptor Table, shown by
+ * /proc/mca/machine */
+extern unsigned int machine_id;
+extern unsigned int machine_submodel_id;
+extern unsigned int BIOS_revision;
+
 #endif /* _ASM_X86_MCA_H */
