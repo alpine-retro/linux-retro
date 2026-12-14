@@ -1,4 +1,9 @@
 # SPDX-License-Identifier: GPL-2.0-only
+config TR
+	tristate "Token Ring device support"
+	help
+	  Say Y here if you want to use a Token Ring network adapter.
+
 config STP
 	tristate
 	select LLC
