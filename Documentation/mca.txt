@@ -36,11 +36,13 @@ What has been restored so far:
     3c523 EtherLink/MC (drivers/net/ethernet/i825xx/3c523.c, CONFIG_ELMC)
     and 3c527 EtherLink/MC32 (3c527.c, CONFIG_ELMC_II).
 
+  - the ibmtr Token Ring driver (drivers/net/tokenring/ibmtr.c,
+    CONFIG_IBMTR), on top of the restored Token Ring device helpers.
+
 Still to be restored separately:
 
-  - the ibmtr Token Ring driver, which needs the Token Ring core
-    (alloc_trdev(), tr_type_trans(), tr_source_route() and
-    include/linux/trdevice.h) back first;
+  - the RIF cache, tr_source_route() and /proc/net/tr_rif in the Token Ring
+    core, which nothing calls yet;
   - NMI based error reporting, which has to be rebuilt on top of
     register_nmi_handler().
 

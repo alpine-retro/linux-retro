@@ -1,0 +1,18 @@
+#
+# Token Ring driver configuration
+#
+
+config IBMTR
+	tristate "IBM Tropic chipset based adapter support"
+	depends on ISA || MCA
+	select TR
+	help
+	  This is support for all IBM Token Ring cards that don't use DMA. If
+	  you have such a beast, say Y and read the Token-Ring mini-HOWTO,
+	  available from <http://www.tldp.org/docs.html#howto>.
+
+	  Warning: this driver will almost definitely fail if more than one
+	  active Token Ring card is present.
+
+	  To compile this driver as a module, choose M here: the module will be
+	  called ibmtr.
