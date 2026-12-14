@@ -30,12 +30,17 @@ What has been restored so far:
     CONFIG_MCA_LEGACY), rewritten on top of seq_file.
 
   - the ibmmca SCSI driver (drivers/scsi/ibmmca.c, CONFIG_SCSI_IBMMCA) for
-    the integrated SCSI subsystem and the SCSI adapters of the PS/2 line.
+    the integrated SCSI subsystem and the SCSI adapters of the PS/2 line;
+  - the MCA Ethernet drivers: NE/2 (drivers/net/ethernet/8390/ne2.c,
+    CONFIG_NE2_MCA), SMC Ultra MCA (smc-mca.c, CONFIG_ULTRAMCA),
+    3c523 EtherLink/MC (drivers/net/ethernet/i825xx/3c523.c, CONFIG_ELMC)
+    and 3c527 EtherLink/MC32 (3c527.c, CONFIG_ELMC_II).
 
 Still to be restored separately:
 
-  - the remaining MCA device drivers (ibmtr, 3c523, ...), which were
-    deleted upstream and have to come back one at a time;
+  - the ibmtr Token Ring driver, which needs the Token Ring core
+    (alloc_trdev(), tr_type_trans(), tr_source_route() and
+    include/linux/trdevice.h) back first;
   - NMI based error reporting, which has to be rebuilt on top of
     register_nmi_handler().
 
