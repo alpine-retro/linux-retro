@@ -60,9 +60,14 @@ static int mca_bus_match(struct device *dev, const struct device_driver *drv)
 	}
 	/* If the integrated id is present, treat it as though it were an
 	 * additional id in the id_table (it can't be because by definition,
-	 * integrated id's overflow a short */
-	if (mca_drv->integrated_id && mca_dev->pos_id ==
-	    mca_drv->integrated_id) {
+	 * integrated id's overflow a short).  Drivers register the slot of
+	 * the integrated function (MCA_INTEGSCSI and friends) and not a POS
+	 * id here, so match on the slot as well: integrated adapters whose
+	 * POS registers read 0xffff have no usable id at all.
+	 */
+	if (mca_drv->integrated_id &&
+	    (mca_dev->pos_id == mca_drv->integrated_id ||
+	     mca_dev->slot == mca_drv->integrated_id)) {
 		mca_dev->index = i;
 		return 1;
 	}
