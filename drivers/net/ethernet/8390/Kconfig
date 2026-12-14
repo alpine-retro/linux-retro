@@ -158,6 +158,18 @@ config NE2K_CBUS_CNET98EL_IO_BASE
 	  factory setting; change it only if your adapter is configured
 	  differently.
 
+config NE2_MCA
+	tristate "NE/2 (ne2000 MCA version) support"
+	depends on MCA_LEGACY
+	select CRC32
+	help
+	  If you have a network (Ethernet) card of this type, say Y and read
+	  the Ethernet-HOWTO, available from
+	  <http://www.tldp.org/docs.html#howto>.
+
+	  To compile this driver as a module, choose M here. The module
+	  will be called ne2.
+
 config NE2K_PCI
 	tristate "PCI NE2000 and clones support (see help)"
 	depends on PCI && HAS_IOPORT
