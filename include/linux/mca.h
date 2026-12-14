@@ -29,6 +29,11 @@ extern int MCA_bus;
  */
 typedef int (*MCA_ProcFn)(char* buf, int slot, void* dev);
 
+/* Should only be called by the NMI interrupt handler, this will do some
+ * fancy stuff to figure out what might have generated a NMI.
+ */
+extern int mca_handle_nmi(void);
+
 enum MCA_AdapterStatus {
 	MCA_ADAPTER_NORMAL = 0,
 	MCA_ADAPTER_NONE = 1,

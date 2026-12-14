@@ -46,6 +46,7 @@
 #include <linux/ioport.h>
 #include <linux/init.h>
 #include <asm/io.h>
+#include <asm/nmi.h>
 
 static unsigned char which_scsi;
 
@@ -161,15 +162,10 @@ static int mca_read_and_store_pos(unsigned char *pos)
 	return found;
 }
 
-static unsigned char mca_pc_read_pos(struct mca_device *mca_dev, int reg)
+static unsigned char mca_pc_read_pos_locked(struct mca_device *mca_dev, int reg)
 {
 	unsigned char byte;
-	unsigned long flags;
 
-	if (reg < 0 || reg >= 8)
-		return 0;
-
-	spin_lock_irqsave(&mca_lock, flags);
 	if (mca_dev->pos_register) {
 		/* Disable adapter setup, enable motherboard setup */
 
@@ -190,6 +186,20 @@ static unsigned char mca_pc_read_pos(struct mca_device *mca_dev, int reg)
 		byte = inb_p(MCA_POS_REG(reg));
 		outb_p(0, MCA_ADAPTER_SETUP_REG);
 	}
+
+	return byte;
+}
+
+static unsigned char mca_pc_read_pos(struct mca_device *mca_dev, int reg)
+{
+	unsigned long flags;
+	unsigned char byte;
+
+	if (reg < 0 || reg >= 8)
+		return 0;
+
+	spin_lock_irqsave(&mca_lock, flags);
+	byte = mca_pc_read_pos_locked(mca_dev, reg);
 	spin_unlock_irqrestore(&mca_lock, flags);
 
 	mca_dev->pos[reg] = byte;
@@ -261,6 +271,8 @@ static int __init mca_setup(char *str)
 	return 0;
 }
 early_param("mca", mca_setup);
+
+static int mca_nmi_handler(unsigned int cmd, struct pt_regs *regs);
 
 static int __init mca_init(void)
 {
@@ -423,6 +435,9 @@ static int __init mca_init(void)
 
 	mca_do_proc_init();
 
+	if (register_nmi_handler(NMI_UNKNOWN, mca_nmi_handler, 0, "mca"))
+		printk(KERN_WARNING "MCA: failed to register the NMI handler\n");
+
 	return 0;
 
  out_unlock_nomem:
@@ -433,3 +448,99 @@ static int __init mca_init(void)
 }
 
 subsys_initcall(mca_init);
+
+/*--------------------------------------------------------------------*/
+
+/*
+ * MCA error reporting.  A board that runs into a hardware error raises an
+ * NMI, which the NMI handler cannot attribute; the adapter that did it has
+ * bit 7 of POS 5 cleared.
+ *
+ * The POS registers are behind mca_lock, which the interrupted code may be
+ * holding, so the lock is only tried here: deadlocking the machine inside
+ * an NMI handler is worse than losing the POS 6/7 details.
+ */
+static int mca_read_pos_nmi(struct mca_device *mca_dev, int reg)
+{
+	unsigned long flags;
+	unsigned char byte;
+
+	if (reg < 0 || reg >= 8)
+		return -1;
+
+	if (!spin_trylock_irqsave(&mca_lock, flags)) {
+		pr_crit("MCA: NMI from %s, POS registers are busy\n",
+			mca_dev->name[0] ? mca_dev->name : "an adapter");
+		return -1;
+	}
+
+	byte = mca_pc_read_pos_locked(mca_dev, reg);
+	spin_unlock_irqrestore(&mca_lock, flags);
+
+	return byte;
+}
+
+static void mca_handle_nmi_device(struct mca_device *mca_dev, int check_flag)
+{
+	int slot = mca_dev->slot;
+
+	if (slot == MCA_INTEGSCSI) {
+		pr_crit("NMI: caused by MCA integrated SCSI adapter (%s)\n",
+			mca_dev->name);
+	} else if (slot == MCA_INTEGVIDEO) {
+		pr_crit("NMI: caused by MCA integrated video adapter (%s)\n",
+			mca_dev->name);
+	} else if (slot == MCA_MOTHERBOARD) {
+		pr_crit("NMI: caused by motherboard (%s)\n", mca_dev->name);
+	} else {
+		pr_crit("NMI: caused by MCA adapter in slot %d (%s)\n",
+			slot + 1, mca_dev->name);
+	}
+
+	/* More info available in POS 6 and 7? */
+
+	if (check_flag) {
+		int pos6, pos7;
+
+		pos6 = mca_read_pos_nmi(mca_dev, 6);
+		pos7 = mca_read_pos_nmi(mca_dev, 7);
+
+		pr_crit("NMI: POS 6 = 0x%x, POS 7 = 0x%x\n", pos6, pos7);
+	}
+}
+
+static int mca_handle_nmi_callback(struct device *dev, void *data)
+{
+	struct mca_device *mca_dev = to_mca_device(dev);
+	int pos5;
+
+	pos5 = mca_read_pos_nmi(mca_dev, 5);
+	if (pos5 < 0)
+		return 0;
+
+	if (!(pos5 & 0x80)) {
+		/*
+		 * Bit 7 of POS 5 is reset when this adapter has a hardware
+		 * error.  Bit 6 tells whether there is error information
+		 * available in POS 6 and 7.
+		 */
+		mca_handle_nmi_device(mca_dev, !(pos5 & 0x40));
+		return 1;
+	}
+	return 0;
+}
+
+int mca_handle_nmi(void)
+{
+	/*
+	 * First try - scan the various adapters and see if a specific
+	 * adapter was responsible for the error.
+	 */
+	return bus_for_each_dev(&mca_bus_type, NULL, NULL,
+				mca_handle_nmi_callback);
+}
+
+static int mca_nmi_handler(unsigned int cmd, struct pt_regs *regs)
+{
+	return mca_handle_nmi() > 0 ? NMI_HANDLED : NMI_DONE;
+}

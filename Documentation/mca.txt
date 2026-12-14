@@ -39,12 +39,17 @@ What has been restored so far:
   - the ibmtr Token Ring driver (drivers/net/tokenring/ibmtr.c,
     CONFIG_IBMTR), on top of the restored Token Ring device helpers.
 
+  - NMI based error reporting: an adapter that hits a hardware error has
+    bit 7 of its POS 5 register cleared, and the NMI handler registered by
+    mca_32.c walks the adapters to find the culprit.  The POS registers are
+    only read if mca_lock can be taken with spin_trylock(), because the
+    interrupted code may be holding it and deadlocking inside an NMI
+    handler would hang the machine.
+
 Still to be restored separately:
 
   - the RIF cache, tr_source_route() and /proc/net/tr_rif in the Token Ring
-    core, which nothing calls yet;
-  - NMI based error reporting, which has to be rebuilt on top of
-    register_nmi_handler().
+    core, which nothing calls yet.
 
 Everything below is the original documentation from 2.6/3.x; apart from the
 bits about the machine detection it still describes the /proc/mca interface
