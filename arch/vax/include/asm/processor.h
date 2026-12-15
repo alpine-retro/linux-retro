@@ -66,10 +66,13 @@ struct pt_regs;
 extern void start_thread(struct pt_regs *, unsigned long, unsigned long);
 
 /* Free all resources held by a thread. */
-static inline void release_thread(struct task_struct *p)
+static inline void arch_release_thread_stack(unsigned long *stack)
 {
 	/* nothing to do on VAX */
 }
+
+#define flush_cache_dup_mm(mm)		do { } while (0)
+#define arch_dup_mmap(oldmm, mm)	do { } while (0)
 
 
 #define copy_segments(tsk, mm)		do { } while (0)
@@ -92,14 +95,7 @@ static inline void arch_exit_thread(void)
  */
 #define thread_saved_pc(tsk)	tsk->thread.pcb.pc
 
-unsigned long get_wchan(struct task_struct *p);
-
-/* temporary - FIXME: */
-
-extern inline unsigned long get_wchan(struct task_struct *p)
-{
-   	return 0xdeadbeef; /* XXX */
-}
+extern unsigned long __get_wchan(struct task_struct *p);
 
 #define KSTK_EIP(tsk)	(0xdeadbeef)
 #define KSTK_ESP(tsk)	(0xdeadbeef)

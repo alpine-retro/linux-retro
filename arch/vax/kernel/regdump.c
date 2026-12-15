@@ -134,8 +134,7 @@ void show_stack(struct task_struct *task, unsigned long *stack)
 	while (((long) stack & (THREAD_SIZE-1)) != 0) {
 		addr = *stack++;
 		if (kernel_text_address (addr)) {
-			printk(" [<%08lx>] ", addr);
-			print_symbol("%s\n", addr);
+			printk(" [<%08lx>] %pS\n", addr, (void *)addr);
 		}
 	}
 

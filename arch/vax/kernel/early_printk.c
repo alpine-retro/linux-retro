@@ -24,7 +24,7 @@ static void early_console_write(struct console *cons, const char *p,
 	}
 }
 
-struct console early_console = {
+static struct console early_console_dev = {
 	.name	= "VAXcons",
 	.write	= early_console_write,
 	.flags	= CON_PRINTBUFFER,
@@ -37,7 +37,7 @@ void __init enable_early_printk(void)
 		return;
 
 	early_console_enabled = 1;
-	register_console(&early_console);
+	register_console(&early_console_dev);
 
 	printk("Early console enabled\n");
 }
@@ -53,7 +53,7 @@ void __init disable_early_printk(void)
 					"is the last text you see, try to "
 					"append \"console=ttyS0\" to the "
 					"kernel command line\n");
-			unregister_console(&early_console);
+			unregister_console(&early_console_dev);
 			early_console_enabled = 0;
 		}
 	}
