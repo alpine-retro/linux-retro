@@ -14,8 +14,9 @@
 
 #include <asm/checksum.h>
 
-unsigned int csum_partial(const unsigned char * buff, int len, unsigned int sum)
+__wsum csum_partial(const void *buff_arg, int len, __wsum sum)
 {
+	const unsigned char *buff = buff_arg;
 	int odd = 0;
 
 	/* First we want to get aligned on a longword boundary,

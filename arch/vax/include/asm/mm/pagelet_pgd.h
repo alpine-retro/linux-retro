@@ -129,8 +129,6 @@ static inline pmd_t *pud_pgtable(pud_t pud)
 	return pud.pmd;
 }
 
-#define pgd_populate(mm, pgd, p4d)	do { } while (0)
-#define pgd_populate_safe(mm, pgd, p4d)	do { } while (0)
 #define p4d_populate(mm, p4d, pud)	do { } while (0)
 #define p4d_populate_safe(mm, p4d, pud)	do { } while (0)
 

@@ -97,15 +97,6 @@ struct task_struct *__switch_to(struct task_struct* prev, struct task_struct* ne
  * point the handler_PC field at this 'exception info'.
  */
 
-struct new_thread_stack {
-	struct pt_regs regs;
-	unsigned long saved_r0;		/* Will be overwritten by regs->r0 */
-	unsigned long *excep_info_size;	/* Must point to excep_info */
-	unsigned long excep_info;	/* Must contain the value 1 */
-	unsigned long saved_pc;		/* Will be overwritten by regs->pc */
-	struct psl_fields saved_psl;
-};
-
 /* Defined in entry.S */
 extern void ret_from_fork(void);
 
@@ -117,7 +108,7 @@ int copy_thread(int unused1, unsigned long clone_flags, unsigned long usp,
 	struct pt_regs *child_regs;
 	void *stack_top;
 
-	stack_top = (unsigned char *)(p->thread_info) + THREAD_SIZE;
+	stack_top = (unsigned char *)task_thread_info(p) + THREAD_SIZE;
 	stack_top -= 4;
 
 	child_stack = (struct new_thread_stack *)(stack_top) - 1;
@@ -272,7 +263,6 @@ void start_thread(struct pt_regs *regs, unsigned long new_pc,
 	printk("PID %d: starting thread pc=0x%08lx new_sp=0x%08lx regs->sp="
 			"0x%08lx\n", current->pid, new_pc, new_sp, regs->sp);
 #endif
-	set_fs(USER_DS);
 	regs->pc = new_pc + 2;
 	regs->sp = new_sp;
 	regs->ap = new_sp;

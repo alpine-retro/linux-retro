@@ -1,64 +1,21 @@
-#ifndef _VAX_UACCESS_H
-#define _VAX_UACCESS_H
+/* SPDX-License-Identifier: GPL-2.0 */
+#ifndef _ASM_VAX_UACCESS_H
+#define _ASM_VAX_UACCESS_H
 
-/* Copyright atp Jan 1999, adapted from power pc port */
+#include <linux/compiler.h>
+#include <linux/kernel.h>
+#include <linux/build_bug.h>
+#include <linux/types.h>
 
-#ifndef __ASSEMBLY__
-#include <linux/sched.h>
-#include <linux/errno.h>
-#include <asm/processor.h>
-
-#define VERIFY_READ	0
-#define VERIFY_WRITE	1
+#include <asm-generic/access_ok.h>
 
 /*
- * The fs value determines whether argument validity checking should be
- * performed or not.  If get_fs() == USER_DS, checking is performed, with
- * get_fs() == KERNEL_DS, checking is bypassed.
- *
- * For historical reasons, these macros are grossly misnamed.
+ * The VAX user address space is made of the two process segments, P0
+ * (0x00000000-0x3fffffff) and P1 (0x40000000-0x7fffffff); the system
+ * segment S0 starts at PAGE_OFFSET, so TASK_SIZE (from asm/mm/task.h) is
+ * the limit below which an address belongs to user space.
  */
-
-#define MAKE_MM_SEG(s)	((mm_segment_t) { (s) })
-
-#define KERNEL_DS	MAKE_MM_SEG(0xFFFFFFFF)
-#define USER_DS		MAKE_MM_SEG(PAGE_OFFSET)
-
-#define get_ds()	(KERNEL_DS)
-#define get_fs()	(current_thread_info()->addr_limit)
-#define set_fs(x)	(current_thread_info()->addr_limit = (x))
-
-#define segment_eq(a,b)	((a).seg == (b).seg)
-
-#define __kernel_ok			(segment_eq(get_fs(), KERNEL_DS))
-#define __user_ok(addr, size)		(((size) <= 0x80000000) && ((addr) <= 0x80000000-(size)))
-#define __access_ok(addr, size)		(__kernel_ok || __user_ok((addr), (size)))
-#define access_ok(type, addr, size)	__access_ok((unsigned long) (addr), (size))
-
-extern inline int __deprecated verify_area(int type, const void * addr, unsigned long size)
-{
-	return access_ok(type,addr,size) ? 0 : -EFAULT;
-}
-
-
-/*
- * The exception table consists of pairs of addresses: the first is the
- * address of an instruction that is allowed to fault, and the second is
- * the address at which the program should continue.  No registers are
- * modified, so it is entirely up to the continuation code to figure out
- * what to do.
- *
- * All the routines below use bits of fixup code that are out of line
- * with the main instruction path.  This means when everything is well,
- * we don't even have to jump over them.  Further, they do not intrude
- * on our cache or tlb entries.
- */
-
-struct exception_table_entry
-{
-	unsigned long insn, fixup;
-};
-
+#define TASK_SIZE_MAX	TASK_SIZE
 
 /*
  * These are the main single-value transfer routines.  They automatically
@@ -94,21 +51,6 @@ struct exception_table_entry
  * something bad happens. These macros can be optimized for the
  * case of just returning from the function xxx_ret is used.
  */
-#define put_user_ret(x, ptr, ret) ({ \
-	if (put_user((x), (ptr))) return ret; })
-
-#define get_user_ret(x, ptr, ret) ({ \
-	if (get_user((x), (ptr))) return ret; })
-
-#define __put_user_ret(x, ptr, ret) ({ \
-	if (__put_user((x), (ptr))) return ret; })
-
-#define __get_user_ret(x, ptr, ret) ({ \
-	if (__get_user((x), (ptr))) return ret; })
-
-
-extern long __put_user_bad(void);
-
 #define __put_user_nocheck(x, ptr, size)		\
 ({							\
 	long __pu_err;					\
@@ -120,7 +62,8 @@ extern long __put_user_bad(void);
 ({									\
 	long __pu_err = -EFAULT;					\
 	__typeof__ (*(ptr)) *__pu_addr = (ptr);				\
-	if (access_ok(VERIFY_WRITE, __pu_addr, (size)))			\
+	might_fault();							\
+	if (access_ok(__pu_addr, (size)))				\
 		__put_user_size((x), __pu_addr, (size), __pu_err);	\
 	__pu_err;							\
 })
@@ -133,7 +76,7 @@ do {										\
 		case 2: __put_user_asm((x), (ptr), (retval), "movw"); break;	\
 		case 4: __put_user_asm((x), (ptr), (retval), "movl"); break;	\
 		case 8: __put_user_asm((x), (ptr), (retval), "movq"); break;	\
-		default: __put_user_bad();					\
+		default: BUILD_BUG();					\
 	}									\
 } while (0)
 
@@ -176,13 +119,12 @@ struct __large_struct { unsigned long buf[100]; };
 ({									\
 	long __gu_err = -EFAULT, __gu_val = 0;				\
 	const __typeof__(*(ptr)) *__gu_addr = (ptr);			\
-	if (access_ok(VERIFY_READ, __gu_addr, (size)))			\
+	might_fault();							\
+	if (access_ok(__gu_addr, (size)))				\
 		__get_user_size(__gu_val, __gu_addr, (size), __gu_err);	\
 	(x) = (__typeof__(*(ptr))) __gu_val;				\
 	__gu_err;							\
 })
-
-extern long __get_user_bad(void);
 
 #define __get_user_size(x, ptr, size, retval)				\
 do {									\
@@ -192,7 +134,7 @@ do {									\
 	  case 2: __get_user_asm((x), (ptr), (retval), "movw"); break;	\
 	  case 4: __get_user_asm((x), (ptr), (retval), "movl"); break;	\
 	  case 8: __get_user_asm((x), (ptr), (retval), "movq"); break;	\
-	  default: (x) = __get_user_bad();				\
+	  default: BUILD_BUG();						\
 	}								\
 } while (0)
 
@@ -216,70 +158,44 @@ do {									\
 
 /* More complex routines */
 
-extern int __copy_tofrom_user(void *to, const void *from, unsigned long size);
+/*
+ * Both directions are handled by the same assembly routine; it returns the
+ * number of bytes that could not be copied.
+ */
+extern unsigned long __copy_tofrom_user(void *to, const void *from,
+					unsigned long size);
 
-extern inline unsigned long
-copy_from_user(void *to, const void *from, unsigned long n)
+#define raw_copy_to_user(to, from, n)	__copy_tofrom_user((to), (from), (n))
+#define raw_copy_from_user(to, from, n)	__copy_tofrom_user((to), (from), (n))
+
+extern unsigned long __clear_user(void __user *addr, unsigned long size);
+
+/* there is no highmem and no separate user address space to switch to */
+#define clear_user	__clear_user
+
+extern long __strncpy_from_user(char *dst, const char __user *src, long count);
+
+static inline long strncpy_from_user(char *dst, const char __user *src,
+				     long count)
 {
-	if (access_ok(VERIFY_READ, from, n))
-		return __copy_tofrom_user(to, from, n);
-	return n;
-}
-
-extern inline unsigned long
-copy_to_user(void *to, const void *from, unsigned long n)
-{
-	if (access_ok(VERIFY_WRITE, to, n))
-		return __copy_tofrom_user(to, from, n);
-	return n;
-}
-
-#define __copy_from_user(to, from, size) \
-	__copy_tofrom_user((to), (from), (size))
-#define __copy_to_user(to, from, size) \
-	__copy_tofrom_user((to), (from), (size))
-
-#define __copy_to_user_inatomic __copy_to_user
-#define __copy_from_user_inatomic __copy_from_user
-
-
-extern unsigned long __clear_user(void *addr, unsigned long size);
-
-extern inline unsigned long
-clear_user(void *addr, unsigned long size)
-{
-	if (access_ok(VERIFY_WRITE, addr, size))
-		return __clear_user(addr, size);
-	return size? -EFAULT: 0;
-}
-
-extern int __strncpy_from_user(char *dst, const char *src, long count);
-
-extern inline long
-strncpy_from_user(char *dst, const char *src, long count)
-{
-	if (access_ok(VERIFY_READ, src, 1))
-		return __strncpy_from_user(dst, src, count);
-	return -EFAULT;
+	might_fault();
+	if (unlikely(!access_ok(src, 1)))
+		return -EFAULT;
+	return __strncpy_from_user(dst, src, count);
 }
 
 /*
- * Return the size of a string (including the ending 0)
- *
- * Return 0 for error
+ * Returns 0 for an error, otherwise the size of the string including the
+ * terminating NUL, clamped to the supplied limit.
  */
-#define strlen_user(s)	strnlen_user(s, ~0UL >> 1)
+extern long __strnlen_user(const char __user *str, long n);
 
-/*
- * Returns: 0 if exception before NUL or reaching the supplied limit (N),
- * a value greater than N if the limit would be exceeded, else strlen.
- */
-extern long __strnlen_user(const char *, long);
-extern inline long strnlen_user(const char *str, long n)
+static inline long strnlen_user(const char __user *str, long n)
 {
-	return access_ok(VERIFY_READ,str,0) ? __strnlen_user(str, n) : 0;
+	might_fault();
+	if (unlikely(!access_ok(str, 0)))
+		return 0;
+	return __strnlen_user(str, n);
 }
 
-#endif  /* __ASSEMBLY__ */
-
-#endif	/* _VAX_UACCESS_H */
+#endif	/* _ASM_VAX_UACCESS_H */

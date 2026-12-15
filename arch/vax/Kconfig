@@ -17,7 +17,6 @@ config VAX
 	select GENERIC_IRQ_SHOW
 	select HAVE_PAGE_SIZE_4KB
 	select IRQ_DOMAIN
-	select MMU_GATHER_NO_RANGE if MMU
 	help
 	  Linux for Digital's VAX family of machines.
 

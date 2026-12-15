@@ -1,7 +1,6 @@
+/* SPDX-License-Identifier: GPL-2.0 */
 #ifndef _VAX_CHECKSUM_H
 #define _VAX_CHECKSUM_H
-
-#include <asm/uaccess.h>
 
 /*
  * computes the checksum of a memory block at buff, length len,
@@ -12,150 +11,57 @@
  *
  * this function may be called with any length and any buffer alignment
  */
-extern unsigned int csum_partial(const unsigned char * buff, int len, unsigned int sum);
-
+extern __wsum csum_partial(const void *buff, int len, __wsum sum);
 
 /*
- * the same as csum_partial, but copies from user space.
- *
- * here even more important to align src and dst on a 32-bit (or even
- * better 64-bit) boundary
+ * Fold a partial checksum without adding pseudo headers
  */
-
-extern inline unsigned int 
-csum_partial_copy_from_user(const char *src, char *dst,
-                            int len, unsigned int sum, int *errp)
+static inline __sum16 csum_fold(__wsum csum)
 {
-	if (copy_from_user(dst, src, len)) {
-		*errp = -EFAULT;
-		memset(dst, 0, len);
-		return sum;
-        }
-        return csum_partial(dst, len, sum);
-}
+	u32 sum = (__force u32)csum;
 
-extern inline unsigned int
-csum_partial_copy_nocheck (const char *src, char *dst, int len, unsigned int sum)
-{
-        memcpy(dst,src,len);
-        return csum_partial(dst, len, sum);
-}
-
-
-/*
- *	This is a version of ip_compute_csum() optimized for IP headers,
- *	which always checksum on 4 octet boundaries.
- */
-
-
-/* These are only used here in this function */
-#define checksum_Asm     __asm __volatile
-#define checksum_ADDL    checksum_Asm("addl2 (%2)+,%0" : "=r" (sum) : "0" (sum), "r" (w))
-#define checksum_ADWC    checksum_Asm("adwc  (%2)+,%0" : "=r" (sum) : "0" (sum), "r" (w))
-#define checksum_ADDC    checksum_Asm("adwc     $0,%0" : "=r" (sum) : "0" (sum))
-
-static inline unsigned short ip_fast_csum(unsigned char * iph, unsigned int ihl)
-{
- volatile register unsigned char *w;
- register int len = 0;
- register unsigned int sum = 0;
- int i;
- len=ihl;
- w=iph;
-
- 
- for (i=0; i<ihl; i++)
- {
-        checksum_ADDL;
-        checksum_ADDC;
- }
-   
- __asm__("addl2 %1, %0\n"
-         "adwc $0xffff, %0\n" : "=r" (sum)
-   			      : "r" (sum<<16), "0" (sum & 0xffff0000));
- return (~sum)>>16;
-	 
-   
-}
-
-#undef checksum_Asm
-#undef checksum_ADDL
-#undef checksum_ADWC
-#undef checksum_ADDC
-
-/*
- * computes the checksum of the TCP/UDP pseudo-header
- * returns a 16-bit checksum, already complemented
- */
-/*
-  extern unsigned short int csum_tcpudp_magic(unsigned long saddr,
-  unsigned long daddr,
-  unsigned short len,
-  unsigned short proto,
-  unsigned int sum);
-  
-  unsigned int csum_tcpudp_nofold(unsigned long saddr, unsigned long daddr,
-  unsigned short len, unsigned short proto,
-  unsigned int sum)
-*/
-	
-/*
- *	Fold a partial checksum without adding pseudo headers
- */
-
-extern inline unsigned short csum_fold(unsigned int sum)
-{
-  	sum = (sum & 0xffff) + (sum >> 16);
 	sum = (sum & 0xffff) + (sum >> 16);
-	return ~sum;
+	sum = (sum & 0xffff) + (sum >> 16);
+	return (__force __sum16)~sum;
 }
 
+/*
+ * This is a version of ip_compute_csum() optimized for IP headers, which
+ * always checksum on 4 octet boundaries.
+ */
+static inline __sum16 ip_fast_csum(const void *iph, unsigned int ihl)
+{
+	return csum_fold(csum_partial(iph, ihl * 4, 0));
+}
 
 /*
  * computes the checksum of the TCP/UDP pseudo-header
  * returns a 16-bit checksum, already complemented
  */
-static inline unsigned long csum_tcpudp_nofold(unsigned long saddr,
-                                               unsigned long daddr,
-                                               unsigned short len,
-                                               unsigned short proto,
-                                               unsigned int sum)
+static inline __wsum csum_tcpudp_nofold(__be32 saddr, __be32 daddr,
+					__u32 len, __u8 proto, __wsum sum)
 {
-	  
-  /*  in X86 this is  addl %1, %0
-                      adcl %2, %0
-                      adcl %3, %0
-             	      adcl $0, %0 */
+	u32 s = (__force u32)sum;
 
-  __asm__("addl2 %1, %0\n"
-          "adwc %2, %0\n"
-          "adwc %3, %0\n"
-	  "adwc $0, %0\n"
-	  : "=r" (sum) : "g" (daddr), "g" (saddr), "g"((ntohs(len)<<16)+proto*256), "0" (sum));
-  return sum;
+	s += (__force u32)saddr;
+	s += (__force u32)daddr;
+	s += len;
+	s += proto;
+	return (__force __wsum)s;
 }
-/*
- * computes the checksum of the TCP/UDP pseudo-header
- * returns a 16-bit checksum, already complemented
- */
-static inline unsigned short int csum_tcpudp_magic(unsigned long saddr,
-						   unsigned long daddr,
-						   unsigned short len,
-						   unsigned short proto,
-						   unsigned int sum)
+
+static inline __sum16 csum_tcpudp_magic(__be32 saddr, __be32 daddr,
+					__u32 len, __u8 proto, __wsum sum)
 {
-	return csum_fold(csum_tcpudp_nofold(saddr,daddr,len,proto,sum));
+	return csum_fold(csum_tcpudp_nofold(saddr, daddr, len, proto, sum));
 }
 
 /*
- * this routine is used for miscellaneous IP-like checksums, mainly
- * in icmp.c
+ * this routine is used for miscellaneous IP-like checksums, mainly in icmp.c
  */
-
-extern inline unsigned short
-ip_compute_csum(unsigned char * buff, int len)
+static inline __sum16 ip_compute_csum(const void *buff, int len)
 {
 	return csum_fold(csum_partial(buff, len, 0));
 }
 
-#endif /* VAX_CHECKSUM_H */
+#endif /* _VAX_CHECKSUM_H */

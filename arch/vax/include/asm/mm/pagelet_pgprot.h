@@ -58,6 +58,9 @@
 
 #define _PAGE_CHG_MASK	(_PFN_MASK | _PAGE_ACCESSED | _PAGE_DIRTY)
 
+/* software bits carried in a swap entry */
+#define _PAGE_SWP_EXCLUSIVE	(1 << 25)
+
 #define PAGE_PROT_MASK	0x78000000
 
 #define PAGE_NONE	__pgprot(_PAGE_VALID | _PAGE_ACCESSED)

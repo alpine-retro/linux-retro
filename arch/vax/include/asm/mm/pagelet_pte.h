@@ -295,6 +295,22 @@ static inline hwpte_t hwpte_mkinvalid(hwpte_t pte)
    use bit 25 as the SWAP-vs-mappedfile selector and bits 23, 21-0 as
    file offset bits. */
 
+/* exclusive swap entries, used by the generic rmap code */
+static inline int pte_swp_exclusive(pte_t pte)
+{
+	return pte_val(pte) & _PAGE_SWP_EXCLUSIVE;
+}
+
+static inline pte_t pte_swp_mkexclusive(pte_t pte)
+{
+	return __pte(pte_val(pte) | _PAGE_SWP_EXCLUSIVE);
+}
+
+static inline pte_t pte_swp_clear_exclusive(pte_t pte)
+{
+	return __pte(pte_val(pte) & ~_PAGE_SWP_EXCLUSIVE);
+}
+
 #define _PAGE_FILE		0x02000000
 #define PTE_FILE_MAX_BITS	23
 
