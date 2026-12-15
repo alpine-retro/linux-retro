@@ -68,9 +68,14 @@ static void fmr_init_pic(void)
 	outb_wait(0x80, FMR_PIC0_DATA);
 	outb_wait(0x07, FMR_PIC1_DATA);
 
-	/* ICW4: 8086 mode, normal EOI, not buffered. */
-	outb_wait(0x0d, FMR_PIC0_DATA);
-	outb_wait(0x09, FMR_PIC1_DATA);
+	/*
+	 * ICW4: 8086 mode, normal EOI, not buffered.  This used to write
+	 * 0x0d/0x09, which also sets special fully nested mode and buffered
+	 * mode - neither is something this port can verify without a real
+	 * IPL ROM, and the emulated 8259 ignores both bits.
+	 */
+	outb_wait(0x01, FMR_PIC0_DATA);
+	outb_wait(0x01, FMR_PIC1_DATA);
 
 	/* OCW1: mask everything but the cascade line. */
 	outb_wait(0xff, FMR_PIC1_DATA);
