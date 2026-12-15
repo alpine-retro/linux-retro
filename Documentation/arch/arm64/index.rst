@@ -23,6 +23,7 @@ ARM64 Architecture
     perf
     pointer-authentication
     ptdump
+    retro/index
     silicon-errata
     sme
     sve
