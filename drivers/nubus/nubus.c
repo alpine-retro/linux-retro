@@ -19,7 +19,23 @@
 #include <linux/slab.h>
 #include <asm/setup.h>
 #include <asm/page.h>
+#ifndef CONFIG_NBPMAC
 #include <asm/hwtest.h>
+#else
+#include <linux/of.h>
+
+unsigned char *nubus_slot_map[16] = {NULL,};
+static void nubus_free(int slot)
+{
+	if (!nubus_slot_map[slot])
+		return;
+	iounmap((void *)nubus_slot_map[slot]);
+	nubus_slot_map[slot] = NULL;
+}
+
+static int nubus_no_probe;
+static int nubus_setup(char *options);
+#endif
 
 /* Constants */
 
@@ -150,7 +166,11 @@ static inline void *nubus_rom_addr(int slot)
 	 *	Returns the first byte after the card. We then walk
 	 *	backwards to get the lane register and the config
 	 */
+#ifndef CONFIG_NBPMAC
 	return (void *)(0xF1000000 + (slot << 24));
+#else
+	return (void *)((unsigned long)nubus_slot_addr(slot) + NUBUS_IO_SIZE);
+#endif
 }
 
 unsigned char *nubus_dirptr(const struct nubus_dirent *nd)
@@ -862,6 +882,9 @@ static void __init nubus_probe_slot(int slot)
 
 		return;
 	}
+#ifdef CONFIG_NBPMAC
+	nubus_free(slot);
+#endif
 }
 
 static void __init nubus_scan_bus(void)
@@ -878,8 +901,19 @@ static int __init nubus_init(void)
 {
 	int err;
 
+#ifndef CONFIG_NBPMAC
 	if (!MACH_IS_MAC)
 		return 0;
+#else
+	struct device_node *device = NULL;
+
+	if (nubus_no_probe)
+		return 0;
+
+	device = of_find_node_by_type(NULL, "nubus");
+	if (device == NULL)
+		return 0;
+#endif
 
 	nubus_proc_init();
 	err = nubus_parent_device_register();
@@ -888,5 +922,20 @@ static int __init nubus_init(void)
 	nubus_scan_bus();
 	return 0;
 }
+
+#ifdef CONFIG_NBPMAC
+__setup("nubus=", nubus_setup);
+
+static int __init nubus_setup(char *options)
+{
+	if (!options || !*options)
+		return 0;
+
+	if (strstr(options, "off"))
+		nubus_no_probe = 1;
+
+	return 0;
+}
+#endif
 
 subsys_initcall(nubus_init);

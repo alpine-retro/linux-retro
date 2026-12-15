@@ -192,6 +192,11 @@ void nubus_proc_add_rsrc(struct proc_dir_entry *procdir,
 
 void __init nubus_proc_init(void)
 {
+#ifdef CONFIG_MAC
+	if (!MACH_IS_MAC)
+		return;
+#endif
+
 	proc_create_single("nubus", 0, NULL, nubus_proc_show);
 	proc_bus_nubus_dir = proc_mkdir("bus/nubus", NULL);
 	if (!proc_bus_nubus_dir)

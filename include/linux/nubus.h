@@ -178,10 +178,29 @@ static inline void *nubus_get_drvdata(struct nubus_board *board)
 	return dev_get_drvdata(&board->dev);
 }
 
+#ifdef CONFIG_NBPMAC
+#define NUBUS_IO_SIZE		(0x1000000) /* 16MB per slot */
+extern unsigned char *nubus_slot_map[16];
+#endif
+
 /* Returns a pointer to the "standard" slot space. */
 static inline void *nubus_slot_addr(int slot)
 {
+#if defined(CONFIG_MAC)
 	return (void *)(0xF0000000 | (slot << 24));
+#elif defined(CONFIG_NBPMAC)
+	unsigned long phys;
+	unsigned char *virt;
+
+	if (nubus_slot_map[slot])
+		return (void *)nubus_slot_map[slot];
+	phys = 0xF0000000UL + (slot << 24);
+	virt = (unsigned char *)ioremap(phys, NUBUS_IO_SIZE);
+	nubus_slot_map[slot] = virt;
+	return (void *)virt;
+#else
+	return (void *)(0xF0000000 | (slot << 24));
+#endif
 }
 
 #endif /* LINUX_NUBUS_H */
