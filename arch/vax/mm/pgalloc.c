@@ -1,5 +1,5 @@
 /*
- * pgalloc.c  Routines from include/asm-vax/mm/pgalloc.h
+ * pgalloc.c  Routines from arch/vax/include/asm/mm/pgalloc.h
  *            Allocation of page table entries and so forth.
  *
  *            This is the main part of the VAX specific memory layer.

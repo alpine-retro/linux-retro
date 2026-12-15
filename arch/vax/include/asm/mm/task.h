@@ -13,7 +13,7 @@
  *           at boot the amount of Virtual Address space that each task has 
  *           available, and the maximum number of tasks that can be run. 
  *           Keep these values as small as you can, or you will waste lots
- *           of memory on useless pagetables. Documentation/vax/memory.txt. 
+ *           of memory on useless pagetables. Documentation/arch/vax/memory.txt. 
  * 
  * Mar 2002. Update to 2.4.3 memory management. Thought of a better way 
  *           of workig back to the pgd. Removed PGD_SPECIAL botch.

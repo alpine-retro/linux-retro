@@ -16,7 +16,7 @@ vax-dec-linux-gcc: Internal compiler error: program as got fatal signal 9
   The number of processes and the amount of memory is limited by a set
   of #defines in the file.
   
-  include/asm-vax/mm/task.h 
+  arch/vax/include/asm/mm/task.h 
   
   This allows us to size the number of tasks and the amount of virtual
   address space each one is allowed.

@@ -27,7 +27,7 @@
  *	o  cleaning up the stack and dismissing the interrupt or
  *	   exception
  *
- * See Documentation/vax/interrupts.txt for the gory details
+ * See Documentation/arch/vax/interrupts.txt for the gory details
  */
 //.globl irqvec_handler
 //irqvec_handler:

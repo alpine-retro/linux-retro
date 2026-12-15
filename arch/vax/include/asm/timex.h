@@ -1,5 +1,5 @@
 /*
- * linux/include/asm-vax/timex.h
+ * linux/arch/vax/include/asm/timex.h
  *
  * vax architecture timex specifications
  * FIXME: this is wrong.

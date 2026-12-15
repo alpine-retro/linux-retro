@@ -18,7 +18,7 @@ task-memory.txt in this directory.
    PAGE_SIZE.    A page is 4096 bytes long.
    PAGELET_SIZE. A pagelet is 512 bytes long.
    
-   See include/asm-vax/mm/pagelet*.h
+   See arch/vax/include/asm/mm/pagelet*.h
    
    The Hardware page size on a VAX is 512 bytes. Hardware pages 
    are called pagelets. 
@@ -92,7 +92,7 @@ task-memory.txt in this directory.
 
   An area must be set aside in system space to hold process page tables. 
   This is the TASKPTE area. This is sized at kernel compile time (currently)
-  using the variabled defined in include/asm-vax/mm/task.h The task pte area
+  using the variabled defined in arch/vax/include/asm/mm/task.h The task pte area
   is composed of TASK_MAXUPRC "slots". Each slot is laid out like this
   
     name	size		     description
@@ -257,7 +257,7 @@ task-memory.txt in this directory.
     S1 0xc0000000 - 0xffffffff  "Unreachable/Reserved"
      
   Each one of these has a pgd entry in a page table. Each pgd_t is
-  a structure defined in include/asm-vax/mm/pagelet.h, which includes 
+  a structure defined in arch/vax/include/asm/mm/pagelet.h, which includes 
   the base and length registers for that segment. 
   
   Each page is 4096 bytes in size. Each pte is 32 bytes in size.

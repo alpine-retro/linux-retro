@@ -11,7 +11,7 @@ To play with this port you need the following:
 4. A VAX with an ethernet card or SCSI interface
 
 Help on obtaining and building user-land binaries can be found in
-Documentation/vax/userland.txt.
+Documentation/arch/vax/userland.txt.
 
 Unfortunately, there are a few large downloads involved to get
 up and running...

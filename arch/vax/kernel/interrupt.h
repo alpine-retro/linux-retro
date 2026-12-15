@@ -5,7 +5,7 @@
  * This file contains private definitions for the interrupt and
  * exception handling code in interrupt.c. I don't expect that
  * anyone else should need these definitions. If so, then we'll
- * have to move them to include/asm-vax instead.
+ * have to move them to arch/vax/include/asm instead.
  */
 
 #include <linux/interrupt.h>
@@ -41,7 +41,7 @@ struct stray_handler {
    It is also used to vector exceptions, for which the excep_handler
    field is used.
 
-   See Documentation/vax/interrupts.txt for more info on how this
+   See Documentation/arch/vax/interrupts.txt for more info on how this
    all works. */
 
 struct irqvector {

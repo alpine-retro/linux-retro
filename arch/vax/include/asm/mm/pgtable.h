@@ -23,7 +23,7 @@
 #include <asm/mm/task.h>
 
 /*
- * See Documentation/vax/memory.txt
+ * See Documentation/arch/vax/memory.txt
  * for up to date memory layout
  */
 

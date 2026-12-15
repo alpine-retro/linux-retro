@@ -7,7 +7,7 @@ to run on your VAX and how to build your own.
 
 Before worrying about all this, make sure you've got the cross-compiler
 and kernel built, and your VAX boots the kernel as far as mounting
-the root filesystem.  See Documentation/vax/README for more details on
+the root filesystem.  See Documentation/arch/vax/README for more details on
 these steps.
 
 For your first userland adventures, you should start with Andy's

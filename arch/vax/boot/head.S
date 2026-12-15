@@ -187,7 +187,7 @@ no_pre_vm_init:
 	# PAGE_OFFSET here is 0x80000000 - the start of system space.
 	#
 	# swapper_pg_dir is actually a pgd_t. The spt is the third entry.
-	# see include/asm-vax/mm/pagelet.h for details of the pgd_t structure.
+	# see arch/vax/include/asm/mm/pagelet.h for details of the pgd_t structure.
 	# If you change the SPT, change the offsets in asm/pgtable.h.
 	#
 	# First find a suitable start position for the SPT. This must be
