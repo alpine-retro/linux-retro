@@ -43,6 +43,9 @@
 #define __raw_writew(b, addr)	(*(volatile unsigned short *) __io_virt(addr) = (b))
 #define __raw_writel(b, addr)	(*(volatile unsigned int *) __io_virt(addr) = (b))
 
+/* Anything we do not define ourselves (ioremap_uc, ioport_map, ...). */
+#include <asm-generic/io.h>
+
 #define memset_io(a,b,c)        memset(__io_virt(a),(b),(c))
 #define memcpy_fromio(a,b,c)    memcpy((a),__io_virt(b),(c))
 #define memcpy_toio(a,b,c)      memcpy(__io_virt(a),(b),(c))

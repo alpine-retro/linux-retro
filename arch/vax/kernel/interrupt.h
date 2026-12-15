@@ -10,10 +10,6 @@
 
 #include <linux/interrupt.h>
 
-/* This is the max number of exception and interrupt handlers we can
-   handle.  You can increase this as far as NR_IRQS if you need to. */
-#define NR_IRQVECTORS 64
-
 /* Initially, we use one of these to catch each vector in the SCB.
    When an exception or interrupt handler is registered, a struct
    irqvector is used instead */
@@ -35,11 +31,9 @@ struct stray_handler {
 
 
 /* The irqvector structure is the VAX-specific equivalent of the
-   Linux irqaction structure.  In fact, it has so much in common
-   that it contains an irqaction...
-
-   It is also used to vector exceptions, for which the excep_handler
-   field is used.
+   Linux irqaction structure.  Interrupts are handled by the generic IRQ
+   layer now, so all that is left here is the trampoline the SCB jumps to
+   and, for exceptions, the handler itself.
 
    See Documentation/arch/vax/interrupts.txt for more info on how this
    all works. */
@@ -51,10 +45,7 @@ struct irqvector {
 	unsigned long excep_info_size;   /* This MUST follow dest_addr, irqvec_handler
                                             depends on it. */
 	unsigned short vec_num;          /* Offset into SCB (in longwords, not bytes) */
-	struct irqaction action;         /* Linux's normal interrupt vector structure */
-	void (*excep_handler)(struct pt_regs *, void *);
-	unsigned char *orig_scb_vector;  /* Original stray handler from SCB, restored when
-                                            vector is un-hooked */
+	void (*excep_handler)(struct pt_regs *, void *);  /* NULL for interrupts */
 } __attribute__ ((__packed__));
 
 

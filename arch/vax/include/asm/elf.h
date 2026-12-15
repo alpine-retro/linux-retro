@@ -114,6 +114,9 @@ typedef elf_fpreg_t elf_fpregset_t[2];
  *        if there is any point in testing for subsetting etc..*/ 
 #define ELF_HWCAP	(0)
 
+/* No platform specific library directory yet. */
+#define ELF_PLATFORM	NULL
+
 /* This yields a string that ld.so will use to load implementation
    specific libraries for optimization.  This is more specific in
    intent than poking at uname or /proc/cpuinfo.
