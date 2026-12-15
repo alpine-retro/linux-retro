@@ -29,6 +29,12 @@ struct stray_handler {
    in this region can be autoprobed.  */
 #define FIRST_ADAPTER_VECTOR 64
 
+/* Below the adapter vectors sit the CPU's own interrupt vectors: the
+   software interrupts, the interval clock (0x30) and, on most machines,
+   the console UART (0x3e/0x3f).  They are interrupts too, they just do
+   not belong to a bus, so the generic IRQ core has to know about them. */
+#define FIRST_INTERRUPT_VECTOR 0x20
+
 
 /* The irqvector structure is the VAX-specific equivalent of the
    Linux irqaction structure.  Interrupts are handled by the generic IRQ

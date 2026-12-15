@@ -547,7 +547,7 @@ void __init init_IRQ(void)
 {
 	unsigned int i;
 
-	for (i = FIRST_ADAPTER_VECTOR; i < NR_IRQS; i++) {
+	for (i = FIRST_INTERRUPT_VECTOR; i < NR_IRQS; i++) {
 		struct irqvector *vec = &scb_vectors[i];
 
 		vec->inst_jsb = 0x16;		/* JSB */
