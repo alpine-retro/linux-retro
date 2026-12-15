@@ -66,5 +66,7 @@ static __always_inline int test_and_change_bit(unsigned int nr, volatile unsigne
 
 #include <asm-generic/bitops/le.h>
 #include <asm-generic/bitops/ext2-atomic.h>
+#include <asm-generic/bitops/lock.h>
+#include <asm-generic/bitops/instrumented-lock.h>
 
 #endif /* _ASM_VAX_BITOPS_H */

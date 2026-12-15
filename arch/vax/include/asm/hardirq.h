@@ -1,30 +1,15 @@
+/* SPDX-License-Identifier: GPL-2.0 */
 #ifndef _ASM_VAX_HARDIRQ_H
 #define _ASM_VAX_HARDIRQ_H
 
-/* FIXME: copied from arm port (or any except i386/alpha ) */
-/* stubs for irq scb code */
+#include <asm-generic/hardirq.h>
 
-#include <linux/threads.h>
-#include <linux/irq.h>
-
-/* assembly code in softirq.h is sensitive to the offsets of these fields */
-typedef struct {
-	unsigned int __softirq_pending;
-	unsigned int __local_irq_count;
-	unsigned int __local_bh_count;
-	unsigned int __syscall_count;
-	struct task_struct * __ksoftirqd_task; /* waitqueue is too large */
-} ____cacheline_aligned irq_cpustat_t;
-
-#include <linux/irq_cpustat.h>	/* Standard mappings for irq_cpustat_t above */
-
-/* Enough space to represent out 384 IRQs. */
-#define HARDIRQ_BITS	10 /* was: 15 -- jbglaw@lug-owl.de, 20050731 */
+/* Enough space to represent our 384 IRQs. */
+#define HARDIRQ_BITS	10
 
 /*
- * The hardirq mask has to be large enough to have space
- * for potentially all IRQ sources in the system nesting
- * on a single CPU:
+ * The hardirq mask has to be large enough to have space for potentially all
+ * IRQ sources in the system nesting on a single CPU.
  */
 #if (1 << HARDIRQ_BITS) < NR_IRQS
 # error "HARDIRQ_BITS is too low!"

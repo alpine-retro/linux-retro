@@ -61,13 +61,9 @@ void pmd_clear(pmd_t *pmd);
    struct page * for that page */
 #define pmd_page(p) virt_to_page((p).pte_page)
 
-static inline pmd_t *pmd_offset(pud_t *dir, unsigned long address)
-{
-	/*
-	 * The pud level is folded into the pgd, so the pointer still points at
-	 * a pgd_t; its pmd field is the base of the process page table block.
-	 */
-	return ((pgd_t *)dir)->pmd + pmd_index(address);
-}
+/* pmd_offset() comes from the generic header, via pud_pgtable() */
+
+/* the pmd holds the address of the first page table entry block */
+#define pmd_page_vaddr(pmd)	((unsigned long)(pmd).pte_page)
 
 

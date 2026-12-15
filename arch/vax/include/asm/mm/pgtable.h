@@ -176,7 +176,6 @@ extern unsigned long max_pfn;
 /*
  * No page table caches to initialise or prune
  */
-#define pgtable_cache_init()	do { } while (0)
 #define check_pgt_cache()	do { } while (0)
 
 #define io_remap_page_range(vma, vaddr, paddr, size, prot)	\

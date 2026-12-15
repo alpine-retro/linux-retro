@@ -96,6 +96,12 @@ struct pgd_descriptor {
 
 typedef struct pgd_descriptor pgd_t;
 
+/* a page table is a slice of the system page table, not a page of its own */
+typedef pte_t *pgtable_t;
+
+/* the PFN lives at bit 3 of a page table entry */
+#define PFN_PTE_SHIFT	3
+
 #define pgd_val(x)	((unsigned long)(x).br)
 #define __pgd(x)	((pgd_t) { .br = (x) })
 #define pmd_val(x)	((unsigned long)(x).pte_page)

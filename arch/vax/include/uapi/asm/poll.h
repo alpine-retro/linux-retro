@@ -1,25 +1,7 @@
-#ifndef __VAX_POLL_H
-#define __VAX_POLL_H
+/* SPDX-License-Identifier: GPL-2.0 WITH Linux-syscall-note */
+#ifndef _ASM_VAX_POLL_H
+#define _ASM_VAX_POLL_H
 
-/* from alpha */
+#include <asm-generic/poll.h>
 
-#define POLLIN		1
-#define POLLPRI		2
-#define POLLOUT		4
-#define POLLERR		8
-#define POLLHUP		16
-#define POLLNVAL	32
-#define POLLRDNORM	64
-#define POLLRDBAND	128
-#define POLLWRNORM	256
-#define POLLWRBAND	512
-#define POLLMSG		1024
-#define POLLREMOVE	2048
-
-struct pollfd {
-	int fd;
-	short events;
-	short revents;
-};
-
-#endif /* __VAX_POLL_H */
+#endif /* _ASM_VAX_POLL_H */

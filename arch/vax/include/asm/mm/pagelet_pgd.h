@@ -109,6 +109,26 @@ typedef pgd_t pud_t;
 #define p4d_offset(pgd, address)	((p4d_t *)(pgd))
 #define pud_offset(p4d, address)	((pud_t *)(p4d))
 
+#define p4d_none(pgd)		pgd_none(pgd)
+#define p4d_bad(pgd)		pgd_bad(pgd)
+#define p4d_present(pgd)	pgd_present(pgd)
+#define p4d_clear(pgdp)		pgd_clear(pgdp)
+
+#define pud_none(pgd)		pgd_none(pgd)
+#define pud_bad(pgd)		pgd_bad(pgd)
+#define pud_present(pgd)	pgd_present(pgd)
+#define pud_clear(pgdp)		pgd_clear(pgdp)
+
+static inline pmd_t *pgd_pgtable(pgd_t pgd)
+{
+	return pgd.pmd;
+}
+
+static inline pmd_t *pud_pgtable(pud_t pud)
+{
+	return pud.pmd;
+}
+
 #define pgd_populate(mm, pgd, p4d)	do { } while (0)
 #define pgd_populate_safe(mm, pgd, p4d)	do { } while (0)
 #define p4d_populate(mm, p4d, pud)	do { } while (0)

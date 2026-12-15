@@ -390,15 +390,10 @@ void pmd_clear(pmd_t *pmd)
 	pmd->pte_page = NULL;
 }
 
-/* Find an entry in the third-level page table. */
-pte_t * pte_offset(pmd_t *pmd, unsigned long address)
+/*
+ * Page table pages are carved out of the system page table, so there is no
+ * page table cache to initialise.
+ */
+void __init pgtable_cache_init(void)
 {
-	pte_t *pte;
-	pte = pmd->pte_page + ((address>>PAGE_SHIFT) & (PTRS_PER_PTE-1));
-#ifdef VAX_MM_PGALLOC_DEBUG
-	printk(KERN_DEBUG "VAXMM:pte_offset: pmd %p, address %8lx, "
-			"pte_pte %p\n", pmd, address, pte);
-#endif
-	return pte;
 }
-

@@ -42,29 +42,25 @@ static inline void enter_lazy_tlb(struct mm_struct *mm,
  */
 
 static inline void switch_mm(struct mm_struct *prev, struct mm_struct *next,
-                             struct task_struct *tsk)
+			     struct task_struct *tsk)
 {
-  int cpu = smp_processor_id();
-  if (prev!=next) {
-    clear_bit(cpu, &prev->cpu_vm_mask);	
+	if (prev == next)
+		return;
 
-    tsk->thread.pcb.p0br = (next->pgd[0]).br;
-    tsk->thread.pcb.p0lr = (next->pgd[0]).lr * 8 /*| 0x04000000*/;
-    tsk->thread.pcb.p1br = (next->pgd[1]).br;
-    tsk->thread.pcb.p1lr = (next->pgd[1]).lr * 8;
+	tsk->thread.pcb.p0br = (next->pgd[0]).br;
+	tsk->thread.pcb.p0lr = (next->pgd[0]).lr * 8 /*| 0x04000000*/;
+	tsk->thread.pcb.p1br = (next->pgd[1]).br;
+	tsk->thread.pcb.p1lr = (next->pgd[1]).lr * 8;
 
-    set_vaxmm_regs(next->pgd);
-     
-    flush_tlb_all();
-  }
-  set_bit(cpu, &next->cpu_vm_mask);
+	set_vaxmm_regs(next->pgd);
 
+	flush_tlb_all();
 }
 
-extern inline void activate_mm(struct mm_struct *prev,
-                               struct mm_struct *next)
+static inline void activate_mm(struct mm_struct *prev,
+			       struct mm_struct *next)
 {
-        switch_mm(prev, next, current);
+	switch_mm(prev, next, current);
 }
 
 #define deactivate_mm(tsk,mm)  do { } while (0)

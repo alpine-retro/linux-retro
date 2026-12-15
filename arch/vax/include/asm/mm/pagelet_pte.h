@@ -194,7 +194,7 @@ static inline pte_t pte_wrprotect(pte_t pte)
    return pte; 
 }
 
-static inline pte_t pte_mkwrite(pte_t pte)      
+static inline pte_t pte_mkwrite_novma(pte_t pte)      
 { 
    (pte).pte &=  ~(_PAGE_RO);
    if ( !((pte).pte & _PAGE_UW) ) { 
@@ -255,17 +255,12 @@ static inline int pte_young(pte_t pte)
 static inline int pte_none(pte_t pte)           { return (!pte_val(pte)); } 
 static inline int pte_present(pte_t pte)        { return (pte_val(pte) & _PAGE_VALID); }
 
-extern pte_t * pte_offset(pmd_t * dir, unsigned long address);
+/* pte_offset_kernel() comes from the generic header, via pmd_page_vaddr() */
 
-/* These variants on pte_offset are for i386 where pages of PTEs might
-   be in highmem and thus have to be re-mapped < 4GB before accessing.
-   The pte_unmap() functions undo whatever has to be done by the _map()
-   functions */
-#define pte_offset_kernel(dir, address)		pte_offset(dir, address)
-#define pte_offset_map(dir, address)		pte_offset(dir, address)
-#define pte_offset_map_nested(dir, address)	pte_offset(dir, address)
-#define pte_unmap(pte)				/* nothing to undo */
-#define pte_unmap_nested(pte)			/* nothing to undo */
+/*
+ * There is no highmem, so the generic pte_offset_map() and pte_unmap() do
+ * the right thing.
+ */
 
 
 
