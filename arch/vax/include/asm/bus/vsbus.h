@@ -59,7 +59,7 @@ void vsbus_unregister_driver(struct vsbus_driver *);
 unsigned int vsbus_irqindex_to_irq(unsigned int);
 
 int vsbus_request_irq(unsigned int vsbus_irqindex,
-        irqreturn_t (*handler)(int, void *, struct pt_regs *),
+        irqreturn_t (*handler)(int, void *),
         unsigned long irqflags, const char *devname, void *dev_id);
 void vsbus_free_irq(unsigned int vsbus_irqindex);
 

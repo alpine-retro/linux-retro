@@ -100,23 +100,23 @@ unsigned int vsbus_irqindex_to_irq(unsigned int irqindex)
 }
 
 struct vsbus_irqinfo {
-        irqreturn_t	(*handler)(int, void *, struct pt_regs *);
+        irqreturn_t	(*handler)(int, void *);
 	unsigned int	irqindex;
 	void *		dev_id;
 };
 
 static struct vsbus_irqinfo irqinfo[VSBUS_NR_IRQS];
 
-static irqreturn_t vsbus_irq_handler(int irq, void *data, struct pt_regs *regs)
+static irqreturn_t vsbus_irq_handler(int irq, void *data)
 {
 	struct vsbus_irqinfo *info = (struct vsbus_irqinfo *)data;
 
 	vsbus_clear_int(info->irqindex);
-	return info->handler(irq, info->dev_id, regs);
+	return info->handler(irq, info->dev_id);
 }
 
 int vsbus_request_irq(unsigned int vsbus_irqindex,
-        irqreturn_t (*handler)(int, void *, struct pt_regs *),
+        irqreturn_t (*handler)(int, void *),
         unsigned long irqflags, const char *devname, void *dev_id)
 {
 	struct vsbus_irqinfo *info;
@@ -197,8 +197,7 @@ void vsbus_add_fixed_device(struct device *parent, char *name,
 	vsbus_dev->dev.bus = &vsbus_bus_type;
 	vsbus_dev->dev.parent = parent;
 
-	snprintf(vsbus_dev->dev.bus_id, sizeof(vsbus_dev->dev.bus_id),
-		"%s", name);
+	dev_set_name(&vsbus_dev->dev, "%s", name);
 
 	vsbus_register_device(vsbus_dev);
 }
@@ -241,16 +240,16 @@ void vsbus_unregister_driver(struct vsbus_driver *drv)
    the VSBUS is very limited, we can get away with a very simple
    name-based match. */
 
-int vsbus_bus_match(struct device *dev, struct device_driver *drv)
+int vsbus_bus_match(struct device *dev, const struct device_driver *drv)
 {
 	struct vsbus_device *vsbus_dev = VSBUS_DEV(dev);
-	struct vsbus_driver *vsbus_drv = VSBUS_DRV(drv);
+	struct vsbus_driver *vsbus_drv = VSBUS_DRV((struct device_driver *)drv);
 
 #if VSBUS_DEBUG
-	printk("vsbus_match: called dev %s, drv %s\n", dev->bus_id, drv->name);
+	printk("vsbus_match: called dev %s, drv %s\n", dev_name(dev), drv->name);
 #endif
 
-	if (!strncmp(dev->bus_id, drv->name, strlen(drv->name)) &&
+	if (!strncmp(dev_name(dev), drv->name, strlen(drv->name)) &&
 		(vsbus_drv->probe(vsbus_dev) == 0)) {
 
 		/* Found a driver that is willing to handle this device */

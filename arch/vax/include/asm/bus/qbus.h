@@ -42,7 +42,7 @@ struct qbus_ops {
 	int 			(*vector_to_irq)(struct device *busdev, unsigned int vector);
 
 	int 			(*request_irq)(struct device *busdev, unsigned int vector,
-				        irqreturn_t (*handler)(int, void *, struct pt_regs *),
+				        irqreturn_t (*handler)(int, void *),
 				        unsigned long irqflags, const char * devname, void *dev_id);
 	unsigned int 		(*reserve_vector)(struct device *busdev, unsigned int vector);
 	unsigned int 		(*alloc_vector)(struct device *busdev);
@@ -61,8 +61,8 @@ int qbus_vector_to_irq(struct device *busdev, unsigned int vector);
 
 /* Wrapper around request_irq() */
 
-int qbus_request_irq(struct device *busdev, unsigned int qbus_vector, 
-	irqreturn_t (*handler)(int, void *, struct pt_regs *),
+int qbus_request_irq(struct device *busdev, unsigned int qbus_vector,
+	irqreturn_t (*handler)(int, void *),
 	unsigned long irqflags, 
 	const char * devname,
 	void *dev_id);

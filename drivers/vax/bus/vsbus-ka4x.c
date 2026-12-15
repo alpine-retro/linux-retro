@@ -11,11 +11,12 @@
  */
 
 #include <linux/init.h>
+#include <linux/platform_device.h>
 
 #include <asm/io.h>
 #include <asm/bus/vsbus.h>
 
-static int __init vsbus_ka4x_probe(struct device *busdev)
+static int __init vsbus_ka4x_probe(struct platform_device *pdev)
 {
 	unsigned int __iomem *vectors;
 	int retval;
@@ -38,15 +39,16 @@ static int __init vsbus_ka4x_probe(struct device *busdev)
 	return retval;
 }
 
-static struct device_driver vsbus_ka4x_driver = {
-	.name	= "ka4x-vsbus",
-	.bus	= &platform_bus_type,
+static struct platform_driver vsbus_ka4x_driver = {
 	.probe	= vsbus_ka4x_probe,
+	.driver	= {
+		.name	= "ka4x-vsbus",
+	},
 };
 
 int __init vsbus_ka4x_init(void)
 {
-	return driver_register(&vsbus_ka4x_driver);
+	return platform_driver_register(&vsbus_ka4x_driver);
 }
 
 

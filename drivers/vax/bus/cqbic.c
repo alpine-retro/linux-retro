@@ -18,6 +18,7 @@
 #include <linux/slab.h>
 #include <linux/interrupt.h>
 #include <linux/device.h>
+#include <linux/platform_device.h>
 
 #include <asm/bus/qbus.h>
 #include <asm/ioprobe.h>
@@ -30,7 +31,7 @@
 #define CQBIC_IOSPACE_BASE 0x20000000
 #define CQBIC_IOSPACE_SIZE 0x00002000
 
-static struct device_driver cqbic_driver;
+static struct platform_driver cqbic_driver;
 
 struct cqbic_private {
 	struct qbus_ops	*	bus_ops;
@@ -171,7 +172,7 @@ static int cqbic_vector_to_irq(struct device *busdev, unsigned int vector)
 }
 
 static int cqbic_request_irq(struct device *busdev, unsigned int vector,
-        irqreturn_t (*handler)(int, void *, struct pt_regs *),
+        irqreturn_t (*handler)(int, void *),
         unsigned long irqflags,
         const char * devname,
         void *dev_id)
@@ -244,8 +245,8 @@ static void __init cqbic_device_detected(struct device *parent, unsigned int csr
 	qbus_dev->dev.bus = &qbus_bus_type;
 	qbus_dev->dev.parent = parent;
 
-	snprintf(qbus_dev->dev.bus_id, sizeof(qbus_dev->dev.bus_id),
-		"%s-%o", parent->bus_id, QBUS_OCTAL_CSR(csr_offset));
+	dev_set_name(&qbus_dev->dev, "%s-%o", dev_name(parent),
+		     QBUS_OCTAL_CSR(csr_offset));
 
 	qbus_register_device(qbus_dev);
 }
@@ -262,8 +263,9 @@ static struct qbus_ops cqbic_bus_ops = {
 	.ioremap	= cqbic_ioremap,
 };
 
-static int __init cqbic_probe(struct device *busdev)
+static int __init cqbic_probe(struct platform_device *pdev)
 {
+	struct device *busdev = &pdev->dev;
 	int i;
 	void __iomem *cqbic_iospace;
 	struct cqbic_private *cqbic;
@@ -315,15 +317,16 @@ static int __init cqbic_probe(struct device *busdev)
 	return 0;
 }
 
-static struct device_driver cqbic_driver = {
-	.name   = "cqbic",
-	.bus	= &platform_bus_type,
+static struct platform_driver cqbic_driver = {
 	.probe	= cqbic_probe,
+	.driver	= {
+		.name	= "cqbic",
+	},
 };
 
 int __init cqbic_init(void)
 {
-	return driver_register(&cqbic_driver);
+	return platform_driver_register(&cqbic_driver);
 }
 
 subsys_initcall(cqbic_init);

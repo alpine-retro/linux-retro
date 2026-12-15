@@ -47,7 +47,7 @@ int qbus_vector_to_irq(struct device *busdev, unsigned int vector)
 }
 
 int qbus_request_irq(struct device *busdev, unsigned int vector,
-	irqreturn_t (*handler)(int, void *, struct pt_regs *),
+	irqreturn_t (*handler)(int, void *),
 	unsigned long irqflags,
 	const char * devname,
 	void *dev_id)
@@ -84,21 +84,23 @@ void *qbus_ioremap(struct device *busdev, unsigned int bus_addr, unsigned int si
 
 /* These functions support the QBUS device type for the driver model */
 
-static ssize_t qbus_show_csr(struct device *dev, char *buf)
+static ssize_t qbus_show_csr(struct device *dev,
+			     struct device_attribute *attr, char *buf)
 {
 	struct qbus_device *qbus_dev = QBUS_DEV(dev);
 	return sprintf(buf, "0x%04x\n", qbus_dev->csr);
 }
 
-static DEVICE_ATTR(csr, S_IRUGO, qbus_show_csr, NULL);
+static DEVICE_ATTR(csr, 0444, qbus_show_csr, NULL);
 
-static ssize_t qbus_show_csr_octal(struct device *dev, char *buf)
+static ssize_t qbus_show_csr_octal(struct device *dev,
+				   struct device_attribute *attr, char *buf)
 {
 	struct qbus_device *qbus_dev = QBUS_DEV(dev);
 	return sprintf(buf, "%o\n", QBUS_OCTAL_CSR(qbus_dev->csr));
 }
 
-static DEVICE_ATTR(csr_octal, S_IRUGO, qbus_show_csr_octal, NULL);
+static DEVICE_ATTR(csr_octal, 0444, qbus_show_csr_octal, NULL);
 
 
 /* These functions support the QBUS bus type for the driver model */
@@ -132,10 +134,16 @@ void qbus_unregister_driver(struct qbus_driver *drv)
 /* This gets called for each device when a new driver is
    registered */
 
-int qbus_bus_match(struct device *dev, struct device_driver *drv)
+/*
+ * The QBUS has no ids to match on: a driver recognises its device by probing
+ * for the registers it knows about, so the probe has to happen here.  There
+ * are at most a handful of devices and no hotplug, which is what makes this
+ * acceptable.
+ */
+int qbus_bus_match(struct device *dev, const struct device_driver *drv)
 {
 	struct qbus_device *qbus_dev = QBUS_DEV(dev);
-	struct qbus_driver *qbus_drv = QBUS_DRV(drv);
+	struct qbus_driver *qbus_drv = QBUS_DRV((struct device_driver *)drv);
 
 #if QBUS_DEBUG
 	printk("qbus_match: called dev %p, CSR %o, drv %p\n", dev, QBUS_OCTAL_CSR(qbus_dev->csr), drv);
