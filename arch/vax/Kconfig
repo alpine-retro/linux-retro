@@ -137,3 +137,5 @@ config DEBUG_VAX_CHECK_CHMx_ARGS_ABORT
 	  Abort the system call instead of only warning about it.
 
 endmenu
+
+source "kernel/Kconfig.hz"
