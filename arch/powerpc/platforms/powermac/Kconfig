@@ -15,6 +15,7 @@ config PPC_PMAC
 config NBPMAC
 	bool "NuBus PowerMac support"
 	depends on PPC_PMAC && PPC32
+	select HARDIRQS_SW_RESEND
 	help
 	  Enable support for Apple NuBus Power Macintoshes, PowerBooks and
 	  Performas using the nubus-pmac platform code.

@@ -18,6 +18,10 @@
  *    a sleep or a freq. switch
  *
  */
+#ifdef CONFIG_NBPMAC
+#define CONFIG_ADB_PMU_NBPMAC_ALT
+#undef DEBUG_PMU
+#endif
 #include <linux/stdarg.h>
 #include <linux/mutex.h>
 #include <linux/types.h>
@@ -81,7 +85,11 @@ static DEFINE_MUTEX(pmu_info_proc_mutex);
 
 /* VIA registers - spaced 0x200 bytes apart */
 #define RS		0x200		/* skip between registers */
+#ifdef CONFIG_ADB_PMU_NBPMAC_ALT
+static u16 B;				/* B-side data */
+#else
 #define B		0		/* B-side data */
+#endif
 #define A		RS		/* A-side data */
 #define DIRB		(2*RS)		/* B-side direction (1=output) */
 #define DIRA		(3*RS)		/* A-side direction (1=output) */
@@ -99,7 +107,10 @@ static DEFINE_MUTEX(pmu_info_proc_mutex);
 #define ANH		(15*RS)		/* A-side data, no handshake */
 
 /* Bits in B data register: both active low */
-#ifdef CONFIG_PPC_PMAC
+#ifdef CONFIG_ADB_PMU_NBPMAC_ALT
+static u8 TACK = 0x08;		/* Transfer acknowledge (input) */
+static u8 TREQ = 0x10;		/* Transfer request (output) */
+#elif defined(CONFIG_PPC_PMAC)
 #define TACK		0x08		/* Transfer acknowledge (input) */
 #define TREQ		0x10		/* Transfer request (output) */
 #else
@@ -135,6 +146,11 @@ static volatile enum int_data_state {
 	int_data_ready,
 	int_data_flush
 } int_data_state[2] = { int_data_empty, int_data_empty };
+
+#ifdef CONFIG_ADB_PMU_NBPMAC_ALT
+static struct adb_request adb_int_ack_req[2];
+static int adb_int_ack_req_index = 2;
+#endif
 
 static struct adb_request *current_req;
 static struct adb_request *last_req;
@@ -202,6 +218,9 @@ static int pmu_adb_reset_bus(void);
 static int init_pmu(void);
 static void pmu_start(void);
 static irqreturn_t via_pmu_interrupt(int irq, void *arg);
+#ifdef CONFIG_ADB_PMU_NBPMAC_ALT
+static irqreturn_t pmu_sr_intr(int irq, void *dummy);
+#endif
 static irqreturn_t gpio1_interrupt(int irq, void *arg);
 #ifdef CONFIG_PROC_FS
 static int pmu_info_proc_show(struct seq_file *m, void *v);
@@ -280,7 +299,8 @@ static char *pbook_type[] = {
 	"PowerBook 2400/3400/3500(G3)",
 	"PowerBook G3 Series",
 	"1999 PowerBook G3",
-	"Core99"
+	"Core99",
+	"PowerBook 1400/2300/5300"
 };
 
 int __init find_via_pmu(void)
@@ -342,17 +362,46 @@ int __init find_via_pmu(void)
 			printk(KERN_ERR "via-pmu: Can't find GPIO reg !\n");
 			goto fail;
 		}
+	} else if (of_machine_is_compatible("M2")) {
+		pmu_kind = PMU_NUBUS_BASED;
+
+		pmu_intr_mask =	PMU_INT_PCEJECT |
+				PMU_INT_SNDBRT |
+				PMU_INT_ADB |
+				PMU_INT_TICK;
+
+		printk(KERN_DEBUG "find_via_pmu(): detected nubus-based PMU\n");
 	} else
 		pmu_kind = PMU_UNKNOWN;
 
+#ifdef CONFIG_ADB_PMU_NBPMAC_ALT
+	if (pmu_kind == PMU_NUBUS_BASED) {
+		via1 = via2 = ioremap(taddr, 0x4000);
+		B = 0x2000;
+		TACK = 0x02;
+		TREQ = 0x04;
+	} else {
+		via1 = via2 = ioremap(taddr, 0x2000);
+		B = 0;
+		TACK = 0x08;
+		TREQ = 0x10;
+	}
+#else
 	via1 = via2 = ioremap(taddr, 0x2000);
+#endif
 	if (via1 == NULL) {
 		printk(KERN_ERR "via-pmu: Can't map address !\n");
 		goto fail_via_remap;
 	}
-	
+
+#ifdef CONFIG_ADB_PMU_NBPMAC_ALT
+	if (pmu_kind != PMU_NUBUS_BASED) {
+#endif
 	out_8(&via1[IER], IER_CLR | 0x7f);	/* disable all intrs */
 	out_8(&via1[IFR], 0x7f);			/* clear IFR */
+#ifdef CONFIG_ADB_PMU_NBPMAC_ALT
+	}
+#endif
 
 	pmu_state = idle;
 
@@ -410,6 +459,10 @@ static int pmu_init(void)
 }
 #endif /* CONFIG_ADB */
 
+#ifdef CONFIG_ADB_PMU_NBPMAC_ALT
+static unsigned int id_via_pmu_intr = 0, id_pmu_sr_intr = 1;
+#endif
+
 /*
  * We can't wait until pmu_init gets called, that happens too late.
  * It happens after IDE and SCSI initialization, which can take a few
@@ -420,6 +473,9 @@ static int pmu_init(void)
 static int __init via_pmu_start(void)
 {
 	unsigned int __maybe_unused irq;
+#ifdef CONFIG_ADB_PMU_NBPMAC_ALT
+	unsigned int sr_irq = 0;
+#endif
 
 	if (pmu_state == uninitialized)
 		return -ENODEV;
@@ -427,11 +483,39 @@ static int __init via_pmu_start(void)
 	batt_req.complete = 1;
 
 #ifdef CONFIG_PPC_PMAC
+#ifdef CONFIG_ADB_PMU_NBPMAC_ALT
+	if (pmu_kind == PMU_NUBUS_BASED)
+		irq = irq_of_parse_and_map(vias, 2);
+	else
+#endif
 	irq = irq_of_parse_and_map(vias, 0);
 	if (!irq) {
 		printk(KERN_ERR "via-pmu: can't map interrupt\n");
 		return -ENODEV;
 	}
+#ifdef CONFIG_ADB_PMU_NBPMAC_ALT
+	if (pmu_kind == PMU_NUBUS_BASED)
+		sr_irq = irq_of_parse_and_map(vias, 1);
+	else
+		sr_irq = irq;
+	if (!sr_irq) {
+		printk(KERN_ERR "via-pmu: can't map SR interrupt\n");
+		return -ENODEV;
+	}
+	if (request_irq(sr_irq, pmu_sr_intr,
+			IRQF_SHARED | IRQF_NO_SUSPEND,
+			"VIA-PMU SR", &id_pmu_sr_intr)) {
+		printk(KERN_ERR "via-pmu: can't request irq %d\n", sr_irq);
+		return -ENODEV;
+	}
+	if (request_irq(irq, via_pmu_interrupt,
+			IRQF_SHARED | IRQF_NO_SUSPEND,
+			"VIA-PMU", &id_via_pmu_intr)) {
+		printk(KERN_ERR "via-pmu: can't request irq %d\n", irq);
+		free_irq(sr_irq, &id_pmu_sr_intr);
+		return -ENODEV;
+	}
+#else
 	/* We set IRQF_NO_SUSPEND because we don't want the interrupt
 	 * to be disabled between the 2 passes of driver suspend, we
 	 * control our own disabling for that one
@@ -441,6 +525,7 @@ static int __init via_pmu_start(void)
 		printk(KERN_ERR "via-pmu: can't request irq %d\n", irq);
 		return -ENODEV;
 	}
+#endif
 
 	if (pmu_kind == PMU_KEYLARGO_BASED) {
 		gpio_node = of_find_node_by_name(NULL, "extint-gpio1");
@@ -462,6 +547,9 @@ static int __init via_pmu_start(void)
 	}
 
 	/* Enable interrupts */
+#ifdef CONFIG_ADB_PMU_NBPMAC_ALT
+	if (pmu_kind != PMU_NUBUS_BASED)
+#endif
 	out_8(&via1[IER], IER_SET | SR_INT | CB1_INT);
 #else
 	if (request_irq(IRQ_MAC_ADB_SR, via_pmu_interrupt, IRQF_NO_SUSPEND,
@@ -574,6 +662,9 @@ init_pmu(void)
 
 	/* Negate TREQ. Set TACK to input and TREQ to output. */
 	out_8(&via2[B], in_8(&via2[B]) | TREQ);
+#ifdef CONFIG_ADB_PMU_NBPMAC_ALT
+	if (pmu_kind != PMU_NUBUS_BASED)
+#endif
 	out_8(&via2[DIRB], (in_8(&via2[DIRB]) | TREQ) & ~TACK);
 
 	pmu_request(&req, NULL, 2, PMU_SET_INTR_MASK, pmu_intr_mask);
@@ -587,9 +678,17 @@ init_pmu(void)
 		pmu_poll();
 	}
 
+#ifdef CONFIG_ADB_PMU_NBPMAC_ALT
+	while (pmu_state != idle) {
+		pmu_poll();
+		udelay(10);
+	}
+#endif
+
 	/* ack all pending interrupts */
 	timeout = 100000;
 	interrupt_data[0][0] = 1;
+#ifndef CONFIG_ADB_PMU_NBPMAC_ALT
 	while (interrupt_data[0][0] || pmu_state != idle) {
 		if (--timeout < 0) {
 			printk(KERN_ERR "init_pmu: timed out acking intrs\n");
@@ -600,6 +699,22 @@ init_pmu(void)
 		via_pmu_interrupt(0, NULL);
 		udelay(10);
 	}
+#else
+	while (interrupt_data[0][0] || pmu_state != idle) {
+		if (--timeout < 0) {
+			printk(KERN_ERR "init_pmu: timed out acking intrs\n");
+			return 0;
+		}
+		if (pmu_state == idle) {
+			adb_int_pending = 1;
+			via_pmu_interrupt(0, NULL);
+		}
+		pmu_poll();
+		udelay(10);
+		if (pmu_state == idle)
+			break;
+	}
+#endif
 
 	/* Tell PMU we are ready.  */
 	if (pmu_kind == PMU_KEYLARGO_BASED) {
@@ -1089,6 +1204,11 @@ static int pmu_adb_reset_bus(void)
 	/* anyone got a better idea?? */
 	__pmu_adb_autopoll(0);
 
+#ifdef CONFIG_ADB_PMU_NBPMAC_ALT
+	pmu_suspend();
+	out_8(&via1[IER], SR_INT | IER_CLR);
+#endif
+
 	req.nbytes = 4;
 	req.done = NULL;
 	req.data[0] = PMU_ADB_CMD;
@@ -1102,7 +1222,15 @@ static int pmu_adb_reset_bus(void)
 		printk(KERN_ERR "pmu_adb_reset_bus: pmu_queue_request failed\n");
 		return -EIO;
 	}
+#ifdef CONFIG_ADB_PMU_NBPMAC_ALT
+	while (!req.complete)
+		pmu_poll();
+
+	out_8(&via1[IER], SR_INT | IER_SET);
+	pmu_resume();
+#else
 	pmu_wait_complete(&req);
+#endif
 
 	if (save_autopoll != 0)
 		__pmu_adb_autopoll(save_autopoll);
@@ -1138,21 +1266,10 @@ pmu_request(struct adb_request *req, void (*done)(struct adb_request *),
 	return pmu_queue_request(req);
 }
 
-int
-pmu_queue_request(struct adb_request *req)
+static int __pmu_queue_request_locked(struct adb_request *req)
 {
-	unsigned long flags;
-	int nsend;
+	int nsend = pmu_data_len[req->data[0]][0];
 
-	if (pmu_state == uninitialized) {
-		req->complete = 1;
-		return -ENXIO;
-	}
-	if (req->nbytes <= 0) {
-		req->complete = 1;
-		return 0;
-	}
-	nsend = pmu_data_len[req->data[0]][0];
 	if (nsend >= 0 && req->nbytes != nsend + 1) {
 		req->complete = 1;
 		return -EINVAL;
@@ -1162,7 +1279,6 @@ pmu_queue_request(struct adb_request *req)
 	req->sent = 0;
 	req->complete = 0;
 
-	spin_lock_irqsave(&pmu_lock, flags);
 	if (current_req) {
 		last_req->next = req;
 		last_req = req;
@@ -1172,11 +1288,32 @@ pmu_queue_request(struct adb_request *req)
 		if (pmu_state == idle)
 			pmu_start();
 	}
-	spin_unlock_irqrestore(&pmu_lock, flags);
-
 	return 0;
 }
 
+int
+pmu_queue_request(struct adb_request *req)
+{
+	unsigned long flags;
+	int ret;
+
+	if (pmu_state == uninitialized) {
+		req->complete = 1;
+		return -ENXIO;
+	}
+	if (req->nbytes <= 0) {
+		req->complete = 1;
+		return 0;
+	}
+
+	spin_lock_irqsave(&pmu_lock, flags);
+	ret = __pmu_queue_request_locked(req);
+	spin_unlock_irqrestore(&pmu_lock, flags);
+
+	return ret;
+}
+
+#ifndef CONFIG_ADB_PMU_NBPMAC_ALT
 static inline void
 wait_for_ack(void)
 {
@@ -1192,6 +1329,26 @@ wait_for_ack(void)
 		udelay(10);
 	}
 }
+#else
+static inline int
+wait_for_ack(char mode, unsigned long msecs)
+{
+	int timeout = msecs * 10;
+	unsigned char byte;
+
+	do {
+		byte = in_8(&via2[B]) & TACK;
+		if (mode == 0 ? !byte : byte)
+			return 0;
+		udelay(10);
+	} while (--timeout >= 0);
+
+	printk(KERN_ERR "PMU timeout, pmu_state: %d, mode: %d, IFR: 0x%02X, "
+		"IER: 0x%02X\n", pmu_state, mode, in_8(&via1[IFR]),
+		in_8(&via1[IER]));
+	return 1;
+}
+#endif /* !CONFIG_ADB_PMU_NBPMAC_ALT */
 
 /* New PMU seems to be very sensitive to those timings, so we make sure
  * PCI is flushed immediately */
@@ -1201,9 +1358,12 @@ send_byte(int x)
 	out_8(&via1[ACR], in_8(&via1[ACR]) | SR_OUT | SR_EXT);
 	out_8(&via1[SR], x);
 	out_8(&via2[B], in_8(&via2[B]) & ~TREQ);	/* assert TREQ */
+#ifndef CONFIG_ADB_PMU_NBPMAC_ALT
 	(void)in_8(&via2[B]);
+#endif
 }
 
+#ifndef CONFIG_ADB_PMU_NBPMAC_ALT
 static inline void
 recv_byte(void)
 {
@@ -1212,6 +1372,18 @@ recv_byte(void)
 	out_8(&via2[B], in_8(&via2[B]) & ~TREQ);
 	(void)in_8(&via2[B]);
 }
+#else
+static inline char
+recv_byte(void)
+{
+	char byte;
+
+	byte = in_8(&via1[SR]);
+	out_8(&via2[B], in_8(&via2[B]) | TREQ);
+
+	return byte;
+}
+#endif /* !CONFIG_ADB_PMU_NBPMAC_ALT */
 
 static inline void
 pmu_done(struct adb_request *req)
@@ -1235,7 +1407,11 @@ pmu_start(void)
 	/* get the packet to send */
 	req = current_req;
 	if (!req || pmu_state != idle
-	    || (/*req->reply_expected && */req_awaiting_reply))
+	    || (/*req->reply_expected && */req_awaiting_reply
+#ifdef CONFIG_ADB_PMU_NBPMAC_ALT
+		&& (req->data[0] != PMU_INT_ACK)
+#endif
+	    ))
 		return;
 
 	pmu_state = sending;
@@ -1245,7 +1421,11 @@ pmu_start(void)
 	/* Sounds safer to make sure ACK is high before writing. This helped
 	 * kill a problem with ADB and some iBooks
 	 */
+#ifdef CONFIG_ADB_PMU_NBPMAC_ALT
+	wait_for_ack(1, 32);
+#else
 	wait_for_ack();
+#endif
 	/* set the shift register to shift out and send a byte */
 	send_byte(req->data[0]);
 }
@@ -1257,6 +1437,9 @@ pmu_poll(void)
 		return;
 	if (disable_poll)
 		return;
+#ifdef CONFIG_ADB_PMU_NBPMAC_ALT
+	pmu_sr_intr(0, NULL);
+#endif
 	via_pmu_interrupt(0, NULL);
 }
 
@@ -1270,6 +1453,9 @@ pmu_poll_adb(void)
 	/* Kicks ADB read when PMU is suspended */
 	adb_int_pending = 1;
 	do {
+#ifdef CONFIG_ADB_PMU_NBPMAC_ALT
+		pmu_sr_intr(0, NULL);
+#endif
 		via_pmu_interrupt(0, NULL);
 	} while (pmu_suspended && (adb_int_pending || pmu_state != idle
 		|| req_awaiting_reply));
@@ -1281,7 +1467,14 @@ pmu_wait_complete(struct adb_request *req)
 	if (pmu_state == uninitialized)
 		return;
 	while((pmu_state != idle && pmu_state != locked) || !req->complete)
+#ifdef CONFIG_ADB_PMU_NBPMAC_ALT
+	{
+		pmu_sr_intr(0, NULL);
 		via_pmu_interrupt(0, NULL);
+	}
+#else
+		via_pmu_interrupt(0, NULL);
+#endif
 }
 
 /* This function loops until the PMU is idle and prevents it from
@@ -1296,6 +1489,10 @@ pmu_suspend(void)
 
 	if (pmu_state == uninitialized)
 		return;
+#ifdef CONFIG_ADB_PMU_NBPMAC_ALT
+	if (!pmu_fully_inited)
+		return;
+#endif
 	
 	spin_lock_irqsave(&pmu_lock, flags);
 	pmu_suspended++;
@@ -1463,6 +1660,7 @@ next:
 	goto next;
 }
 
+#ifndef CONFIG_ADB_PMU_NBPMAC_ALT
 static struct adb_request*
 pmu_sr_intr(void)
 {
@@ -1567,7 +1765,158 @@ pmu_sr_intr(void)
 	}
 	return NULL;
 }
+#else
+static irqreturn_t
+pmu_sr_intr(int irq, void *dummy)
+{
+	struct adb_request *req;
+	struct adb_request *done_req = NULL;
+	unsigned char intr_data[32];
+	int intr_len = -1;
+	unsigned long flags;
+	int bite = 0;
 
+	spin_lock_irqsave(&pmu_lock, flags);
+
+	if (!(in_8(&via1[IFR]) & SR_INT)) {
+		spin_unlock_irqrestore(&pmu_lock, flags);
+		return IRQ_NONE;
+	}
+	if ((pmu_kind != PMU_NUBUS_BASED) || (!irq))
+		out_8(&via1[IFR], SR_INT);
+
+	if (wait_for_ack(0, 320) == 1) {
+		spin_unlock_irqrestore(&pmu_lock, flags);
+		return IRQ_NONE;
+	}
+
+	switch (pmu_state) {
+	case sending:
+		out_8(&via2[B], in_8(&via2[B]) | TREQ);
+		if (wait_for_ack(1, 32) == 1)
+			break;
+		req = current_req;
+		if (data_len < 0) {
+			data_len = req->nbytes - 1;
+			send_byte(data_len);
+			break;
+		}
+		if (data_index <= data_len) {
+			send_byte(req->data[data_index++]);
+			break;
+		}
+		req->sent = 1;
+		data_len = pmu_data_len[req->data[0]][1];
+		if (data_len == 0) {
+			pmu_state = idle;
+			current_req = req->next;
+			if (req->reply_expected)
+				req_awaiting_reply = req;
+			else
+				done_req = req;
+		} else {
+			if (req->data[0] == PMU_INT_ACK) {
+				pmu_state = reading_intr;
+				data_index = 0;
+				reply_ptr = interrupt_data[adb_int_ack_req_index];
+			} else {
+				pmu_state = reading;
+				data_index = 0;
+				reply_ptr = req->reply + req->reply_len;
+			}
+			out_8(&via1[ACR], (in_8(&via1[ACR]) & ~SR_OUT) | SR_EXT);
+			(void)recv_byte();
+			out_8(&via2[B], in_8(&via2[B]) & ~TREQ);
+		}
+		break;
+
+	case intack:
+		out_8(&via2[B], in_8(&via2[B]) | TREQ);
+		if (wait_for_ack(1, 32) == 1)
+			break;
+		data_index = 0;
+		data_len = -1;
+		pmu_state = reading_intr;
+		reply_ptr = interrupt_data[int_data_last];
+		out_8(&via1[ACR], (in_8(&via1[ACR]) & ~SR_OUT) | SR_EXT);
+		(void)recv_byte();
+		out_8(&via2[B], in_8(&via2[B]) & ~TREQ);
+		if (gpio_irq >= 0 && !gpio_irq_enabled) {
+			enable_irq(gpio_irq);
+			gpio_irq_enabled = 1;
+		}
+		break;
+
+	case reading:
+	case reading_intr:
+		bite = recv_byte();
+		if (data_len == -1) {
+			data_len = bite;
+			if (bite > 32)
+				printk(KERN_ERR "PMU: bad reply len %d\n", bite);
+		} else if (data_index < 32) {
+			reply_ptr[data_index++] = bite;
+		}
+		if (data_index < data_len) {
+			if (wait_for_ack(1, 32) == 1)
+				break;
+			out_8(&via2[B], in_8(&via2[B]) & ~TREQ);
+			break;
+		}
+
+		if (pmu_state == reading_intr) {
+			pmu_state = idle;
+			interrupt_data_len[adb_int_ack_req_index] = data_len;
+			req = current_req;
+			if (req) {
+				current_req = req->next;
+				req->reply_len += data_index;
+				pmu_done(req);
+				req = NULL;
+			}
+			intr_len = data_len;
+			if (intr_len > 32)
+				intr_len = 32;
+			if (intr_len < 0)
+				intr_len = 0;
+			memcpy(intr_data,
+			       interrupt_data[adb_int_ack_req_index], intr_len);
+		} else {
+			req = current_req;
+			current_req = req->next;
+			req->reply_len += data_index;
+			if (req->data[0] == PMU_SLEEP ||
+			    req->data[0] == PMU_CPU_SPEED)
+				pmu_state = locked;
+			else
+				pmu_state = idle;
+			done_req = req;
+		}
+		break;
+
+	default:
+		printk(KERN_ERR "via_pmu_interrupt: unknown state %d?\n",
+		       pmu_state);
+	}
+
+	spin_unlock_irqrestore(&pmu_lock, flags);
+
+	if (done_req)
+		pmu_done(done_req);
+
+	if (intr_len >= 0)
+		pmu_handle_data(intr_data, intr_len);
+
+	spin_lock_irqsave(&pmu_lock, flags);
+	if (pmu_state == idle && current_req)
+		pmu_start();
+	spin_unlock_irqrestore(&pmu_lock, flags);
+
+	return IRQ_HANDLED;
+}
+#endif /* !CONFIG_ADB_PMU_NBPMAC_ALT */
+
+#ifndef CONFIG_ADB_PMU_NBPMAC_ALT
 static irqreturn_t
 via_pmu_interrupt(int irq, void *arg)
 {
@@ -1675,6 +2024,50 @@ no_free_slot:
 
 	return IRQ_RETVAL(handled);
 }
+#else
+static irqreturn_t
+via_pmu_interrupt(int irq, void *arg)
+{
+	unsigned long flags;
+	int handled = 0;
+
+	spin_lock_irqsave(&pmu_lock, flags);
+
+	if (in_8(&via1[IFR]) & CB1_INT) {
+		handled = 1;
+		adb_int_pending = 1;
+		pmu_irq_stats[0]++;
+
+		if ((pmu_kind != PMU_NUBUS_BASED) || (!irq))
+			out_8(&via1[IFR], CB1_INT);
+	}
+
+	if (adb_int_pending) {
+		if (adb_int_ack_req_index == 2)
+			adb_int_ack_req_index = 0;
+		else if (adb_int_ack_req[0].complete)
+			adb_int_ack_req_index = 0;
+		else
+			adb_int_ack_req_index = 1;
+
+		adb_int_ack_req[adb_int_ack_req_index].nbytes = 1;
+		adb_int_ack_req[adb_int_ack_req_index].done = NULL;
+		adb_int_ack_req[adb_int_ack_req_index].data[0] = PMU_INT_ACK;
+		adb_int_ack_req[adb_int_ack_req_index].reply_len = -1;
+		adb_int_ack_req[adb_int_ack_req_index].reply_expected = 0;
+		adb_int_pending = 0;
+		if (__pmu_queue_request_locked(
+				&adb_int_ack_req[adb_int_ack_req_index]))
+			printk(KERN_ERR "via_pmu_interrupt: could not enqueue PMU_INT_ACK\n");
+	} else if ((pmu_state == idle) && current_req) {
+		pmu_start();
+	}
+
+	spin_unlock_irqrestore(&pmu_lock, flags);
+
+	return IRQ_RETVAL(handled);
+}
+#endif /* !CONFIG_ADB_PMU_NBPMAC_ALT */
 
 void
 pmu_unlock(void)
@@ -1768,6 +2161,9 @@ pmu_restart(void)
 	local_irq_disable();
 
 	drop_interrupts = 1;
+#ifdef CONFIG_ADB_PMU_NBPMAC_ALT
+	pmu_fully_inited = 0;
+#endif
 	
 	if (pmu_kind != PMU_KEYLARGO_BASED) {
 		pmu_request(&req, NULL, 2, PMU_SET_INTR_MASK, PMU_INT_ADB |
@@ -1793,6 +2189,9 @@ pmu_shutdown(void)
 	local_irq_disable();
 
 	drop_interrupts = 1;
+#ifdef CONFIG_ADB_PMU_NBPMAC_ALT
+	pmu_fully_inited = 0;
+#endif
 
 	if (pmu_kind != PMU_KEYLARGO_BASED) {
 		pmu_request(&req, NULL, 2, PMU_SET_INTR_MASK, PMU_INT_ADB |

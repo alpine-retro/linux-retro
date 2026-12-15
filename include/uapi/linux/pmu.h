@@ -95,6 +95,7 @@ enum {
 	PMU_HEATHROW_BASED,	/* PowerBook G3 series */
 	PMU_PADDINGTON_BASED,	/* 1999 PowerBook G3 */
 	PMU_KEYLARGO_BASED,	/* Core99 motherboard (PMU99) */
+	PMU_NUBUS_BASED,	/* NuBus PowerBooks */
 	PMU_68K_V1,		/* Unused/deprecated */
 	PMU_68K_V2,		/* Unused/deprecated */
 };

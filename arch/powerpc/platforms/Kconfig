@@ -61,6 +61,13 @@ config PPC_OF_BOOT_TRAMPOLINE
 
 	  In case of doubt, say Y
 
+config MKLINUX_BOOTER
+	bool "MkLinux boot loader support"
+	depends on PPC_PMAC && PPC32
+	help
+	  Support booting NuBus PowerMacs via the Apple MkLinux Booter and
+	  BootX, using the embedded MachKernel bootwrapper.
+
 config PPC_DT_CPU_FTRS
 	bool "Device-tree based CPU feature discovery & setup"
 	depends on PPC_BOOK3S_64

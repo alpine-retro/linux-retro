@@ -1,0 +1,10 @@
+#!/bin/sh
+
+if [ -e "$1" ]; then
+	END=`awk '$3 == "_end" { print $1; exit }' "$1"`
+else
+	END=
+fi
+
+echo "0x${END:-0}"
+

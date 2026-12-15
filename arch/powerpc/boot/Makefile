@@ -60,6 +60,12 @@ $(obj)/treeboot-iss4xx.o: BOOTTARGETFLAGS += -mcpu=405
 $(obj)/treeboot-currituck.o: BOOTTARGETFLAGS += -mcpu=405
 $(obj)/treeboot-akebono.o: BOOTTARGETFLAGS += -mcpu=405
 
+ifdef CONFIG_MKLINUX_BOOTER
+$(obj)/appleboot-dummy.o: BOOTAFLAGS += -DRAMDISK_SIZE=0
+$(obj)/appleboot-dummy_initrd.o: BOOTAFLAGS += -DRAMDISK_SIZE=$(shell sh $(srctree)/$(src)/appleboot-size $(obj)/ramdisk.image.gz)
+$(obj)/appleboot-misc.o: BOOTCFLAGS += -DKERNEL_END=$(shell sh $(srctree)/$(src)/appleboot-last $(objtree)/System.map)
+endif
+
 ifdef CONFIG_CPU_BIG_ENDIAN
 BOOTTARGETFLAGS	+= -mbig-endian
 else
@@ -131,8 +137,12 @@ libfdt       := fdt.c fdt_ro.c fdt_wip.c fdt_sw.c fdt_rw.c fdt_strerror.c
 libfdtheader := fdt.h libfdt.h libfdt_internal.h
 
 $(addprefix $(obj)/,$(libfdt) libfdt-wrapper.o simpleboot.o epapr.o opal.o \
-	treeboot-akebono.o treeboot-currituck.o treeboot-iss4xx.o): \
+	treeboot-akebono.o treeboot-currituck.o treeboot-iss4xx.o \
+	appleboot-misc.o): \
 	$(addprefix $(obj)/,$(libfdtheader))
+
+$(obj)/appleboot-misc.o: \
+	$(addprefix $(obj)/,$(zliblinuxheader-y) $(zlibheader-y) $(zlib-y))
 
 src-wlib-y := string.S crt0.S stdio.c decompress.c main.c \
 		$(libfdt) libfdt-wrapper.c \
@@ -178,6 +188,9 @@ src-plat-$(CONFIG_PPC_IBM_CELL_BLADE) += pseries-head.S
 src-plat-$(CONFIG_MVME7100) += motload-head.S mvme7100.c
 
 src-plat-$(CONFIG_PPC_MICROWATT) += fixed-head.S microwatt.c
+src-plat-$(CONFIG_MKLINUX_BOOTER) += appleboot-dummy.S \
+				appleboot-dummy_initrd.S appleboot-head.S \
+				appleboot-mem_pieces.c appleboot-misc.c
 
 src-wlib := $(sort $(src-wlib-y))
 src-plat := $(sort $(src-plat-y))
@@ -213,12 +226,14 @@ $(addprefix $(obj)/,$(libfdt) $(libfdtheader)): $(obj)/%: $(srctree)/scripts/dtc
 $(obj)/empty.c:
 	$(Q)touch $@
 
-$(obj)/zImage.coff.lds $(obj)/zImage.ps3.lds : $(obj)/%: $(src)/%.S
+$(obj)/zImage.coff.lds $(obj)/zImage.ps3.lds $(obj)/MachKernel.lds : $(obj)/%: $(src)/%.S
 	$(Q)cp $< $@
 
 clean-files := $(zlib-) $(zlibheader-) $(zliblinuxheader-) \
 		$(zlib-decomp-) $(libfdt) $(libfdtheader) \
-		empty.c zImage.coff.lds zImage.ps3.lds zImage.lds
+		empty.c zImage.coff.lds zImage.ps3.lds zImage.lds \
+		MachKernel* appleboot-initrd.o miboot.image \
+		miboot.image.initrd NuBusDTBs
 
 quiet_cmd_bootcc = BOOTCC  $@
       cmd_bootcc = $(BOOTCC) -Wp,-MD,$(depfile) $(BOOTCPPFLAGS) $(BOOTCFLAGS) -c -o $@ $<
@@ -242,16 +257,27 @@ $(obj)/wrapper.a: $(obj-wlib) FORCE
 	$(call if_changed,bootar)
 
 hostprogs	:= addnote hack-coff mktree
+ifeq ($(CONFIG_MKLINUX_BOOTER),y)
+hostprogs += appleboot-piggyback
+endif
 
 targets		+= $(patsubst $(obj)/%,%,$(obj-boot) wrapper.a) zImage.lds
+targets		+= MachKernel.lds
+ifdef CONFIG_MKLINUX_BOOTER
+targets += dts/NuBusPowerMac.dtb dts/NuBusPerforma.dtb dts/NuBusPowerBook.dtb
+endif
 extra-y		:= $(obj)/wrapper.a $(obj-plat) $(obj)/empty.o \
-		   $(obj)/zImage.lds $(obj)/zImage.coff.lds $(obj)/zImage.ps3.lds
+		   $(obj)/zImage.lds $(obj)/MachKernel.lds \
+		   $(obj)/zImage.coff.lds $(obj)/zImage.ps3.lds
 
 dtstree		:= $(src)/dts
 
 wrapper		:= $(src)/wrapper
 wrapperbits	:= $(extra-y) $(addprefix $(obj)/,addnote hack-coff mktree) \
 			$(wrapper) FORCE
+ifeq ($(CONFIG_MKLINUX_BOOTER),y)
+wrapperbits += $(obj)/appleboot-piggyback
+endif
 
 #############
 # Bits for building various flavours of zImage
@@ -361,6 +387,9 @@ image-$(CONFIG_PPC_MICROWATT)		+= dtbImage.microwatt
 # as well as the ELF images.
 ifdef CONFIG_PPC32
 image-$(CONFIG_PPC_PMAC)	+= zImage.coff zImage.miboot
+ifeq ($(CONFIG_MKLINUX_BOOTER),y)
+image-$(CONFIG_PPC_PMAC)	+= MachKernel
+endif
 endif
 
 # Allow extra targets to be added to the defconfig
@@ -436,6 +465,72 @@ $(obj)/treeImage.%: vmlinux $(obj)/dts/%.dtb $(wrapperbits) FORCE
 # Needed for the above targets to work with dts/fsl/ files
 $(obj)/dts/%.dtb: $(obj)/dts/fsl/%.dtb
 	@cp $< $@
+
+ifeq ($(CONFIG_MKLINUX_BOOTER),y)
+# The MachKernel wrapper reads appleboot-initrd, which is created by the
+# appleboot-dummy or appleboot-initrd prerequisite.
+.NOTPARALLEL:
+
+$(obj)/dts/NuBusPowerMac.dtb $(obj)/dts/NuBusPerforma.dtb \
+$(obj)/dts/NuBusPowerBook.dtb: $(obj)/dts/%.dtb: $(dtstree)/%.dts FORCE
+	$(Q)mkdir -p $(dir $@)
+	$(call if_changed_dep,dtc)
+
+$(obj)/MachKernel: $(obj)/appleboot-dummy $(obj)/MachKernel.strip.gz \
+		$(obj)/miboot.image
+
+OBJCOPYFLAGS_miboot.image := -O aixcoff-rs6000 -R .stab -R .stabstr -R .comment \
+	--add-section=image=$(obj)/MachKernel.strip.gz
+$(obj)/miboot.image: $(obj)/empty.o FORCE
+	$(call if_changed,objcopy)
+
+OBJCOPYFLAGS_MachKernel.strip := -S -O binary
+$(obj)/MachKernel.strip: $(obj)/MachKernel.elf FORCE
+	$(call if_changed,objcopy)
+
+$(obj)/MachKernel.strip.gz: $(obj)/MachKernel.strip FORCE
+	$(call if_changed,gzip)
+
+$(obj)/MachKernel.elf: vmlinux $(wrapperbits) \
+			$(obj)/dts/NuBusPowerMac.dtb \
+			$(obj)/dts/NuBusPerforma.dtb \
+			$(obj)/dts/NuBusPowerBook.dtb \
+			$(obj)/NuBusDTBs FORCE
+	$(call if_changed,wrap,MachKernel)
+
+targets += appleboot-dummy
+LDFLAGS_appleboot-dummy := -Ttext 0x0 -e start
+$(obj)/appleboot-dummy: $(obj)/appleboot-dummy.o FORCE
+	$(call if_changed,ld)
+	$(Q)cp $(obj)/appleboot-dummy $(obj)/appleboot-initrd
+	$(Q)rm -f $(obj)/appleboot-dummy_initrd.o
+
+OBJCOPYFLAGS_NuBusDTBs := --add-section=.NuBusPowerMac=$(obj)/dts/NuBusPowerMac.dtb \
+			--add-section=.NuBusPerforma=$(obj)/dts/NuBusPerforma.dtb \
+			--add-section=.NuBusPowerBook=$(obj)/dts/NuBusPowerBook.dtb
+$(obj)/NuBusDTBs: $(obj)/empty.o $(obj)/dts/NuBusPowerMac.dtb \
+			$(obj)/dts/NuBusPerforma.dtb $(obj)/dts/NuBusPowerBook.dtb FORCE
+	$(call if_changed,objcopy)
+
+$(obj)/MachKernel.initrd: $(obj)/appleboot-initrd $(obj)/MachKernel.strip.gz \
+			$(obj)/ramdisk.image.gz $(obj)/miboot.image.initrd
+
+OBJCOPYFLAGS_miboot.image.initrd := -O aixcoff-rs6000 -R .stab -R .stabstr \
+	-R .comment --add-section=initrd=$(obj)/ramdisk.image.gz
+$(obj)/miboot.image.initrd: $(obj)/miboot.image FORCE
+	$(call if_changed,objcopy)
+
+targets += appleboot-initrd
+LDFLAGS_appleboot-initrd := -Ttext 0x0 -e start
+$(obj)/appleboot-initrd: $(obj)/appleboot-dummy_initrd.o $(obj)/appleboot-initrd.o FORCE
+	$(call if_changed,ld)
+	$(Q)rm -f $(obj)/appleboot-dummy.o
+
+$(obj)/appleboot-initrd.o: $(obj)/ramdisk.image.gz $(obj)/appleboot-piggyback
+	$(obj)/appleboot-piggyback initrd < $(obj)/ramdisk.image.gz | $(CROSS_COMPILE)as -o $@
+
+targets += MachKernel.initrd
+endif
 
 # If there isn't a platform selected then just strip the vmlinux.
 ifeq (,$(image-y))

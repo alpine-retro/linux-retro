@@ -1062,6 +1062,15 @@ config PATA_BUDDHA
 
 	  If unsure, say N.
 
+config PATA_NBPMAC
+	tristate "NuBus PowerMac PATA support"
+	depends on NBPMAC
+	help
+	  This option enables support for the on-board ATA interface
+	  on NuBus PowerMac machines (M2 PowerBook and Performa).
+
+	  If unsure, say N.
+
 config PATA_ISAPNP
 	tristate "ISA Plug and Play PATA support"
 	depends on ISAPNP

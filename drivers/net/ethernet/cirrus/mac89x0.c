@@ -89,10 +89,17 @@ static const char version[] =
 #include <linux/delay.h>
 #include <linux/bitops.h>
 #include <linux/gfp.h>
+#ifdef CONFIG_NBPMAC
+#include <linux/irqdomain.h>
+#include <linux/spinlock.h>
+#include <linux/timer.h>
+#endif
 
 #include <asm/io.h>
+#ifndef CONFIG_NBPMAC
 #include <asm/hwtest.h>
 #include <asm/macints.h>
+#endif
 
 #include "cs89x0.h"
 
@@ -109,6 +116,13 @@ struct net_local {
 	int rx_mode;
 	int curr_rx_cfg;
         int send_underrun;      /* keep track of how many underruns in a row we get */
+#ifdef CONFIG_NBPMAC
+	spinlock_t lock;
+	struct timer_list poll_timer;
+	struct net_device *poll_dev;
+	bool polling;
+	bool poll_active;
+#endif
 };
 
 /* Index to functions, as function prototypes. */
@@ -120,6 +134,9 @@ static void net_rx(struct net_device *dev);
 static int net_close(struct net_device *dev);
 static struct net_device_stats *net_get_stats(struct net_device *dev);
 static int set_mac_address(struct net_device *dev, void *addr);
+#ifdef CONFIG_NBPMAC
+static void mac89x0_poll(struct timer_list *t);
+#endif
 
 /* For reading/writing registers ISA-style */
 static inline int
@@ -140,13 +157,21 @@ writereg_io(struct net_device *dev, int portno, int value)
 static inline int
 readreg(struct net_device *dev, int portno)
 {
+#ifdef CONFIG_NBPMAC
+	return readreg_io(dev, portno);
+#else
 	return swab16(nubus_readw(dev->mem_start + portno));
+#endif
 }
 
 static inline void
 writereg(struct net_device *dev, int portno, int value)
 {
+#ifdef CONFIG_NBPMAC
+	writereg_io(dev, portno, value);
+#else
 	nubus_writew(swab16(value), dev->mem_start + portno);
+#endif
 }
 
 static const struct net_device_ops mac89x0_netdev_ops = {
@@ -159,15 +184,78 @@ static const struct net_device_ops mac89x0_netdev_ops = {
 	.ndo_validate_addr	= eth_validate_addr,
 };
 
+static int mac89x0_init_chip(struct net_device *dev, unsigned long ioaddr,
+			     unsigned long mem_start, const u8 *mac)
+{
+	struct net_local *lp = netdev_priv(dev);
+	unsigned rev_type;
+
+	lp->msg_enable = netif_msg_init(debug, 0);
+
+	dev->base_addr = ioaddr;
+	dev->mem_start = mem_start;
+	dev->mem_end = dev->mem_start + 0x1000;
+
+#ifdef CONFIG_NBPMAC
+	spin_lock_init(&lp->lock);
+#endif
+
+	/* Turn on shared memory */
+	writereg_io(dev, PP_BusCTL, MEMORY_ON);
+
+	/* get the chip type */
+	rev_type = readreg(dev, PRODUCT_ID_ADD);
+	lp->chip_type = rev_type &~ REVISON_BITS;
+	lp->chip_revision = ((rev_type & REVISON_BITS) >> 8) + 'A';
+
+	/* Check the chip type and revision in order to set the correct send command
+	CS8920 revision C and CS8900 revision F can use the faster send. */
+	lp->send_cmd = TX_AFTER_381;
+	if (lp->chip_type == CS8900 && lp->chip_revision >= 'F')
+		lp->send_cmd = TX_NOW;
+	if (lp->chip_type != CS8900 && lp->chip_revision >= 'C')
+		lp->send_cmd = TX_NOW;
+
+	netif_dbg(lp, drv, dev, "%s", version);
+
+	pr_info("cs89%c0%s rev %c found at %#8lx\n",
+		lp->chip_type == CS8900 ? '0' : '2',
+		lp->chip_type == CS8920M ? "M" : "",
+		lp->chip_revision, dev->base_addr);
+
+#ifdef CONFIG_NBPMAC
+	eth_hw_addr_set(dev, mac);
+#else
+	/* Try to read the MAC address */
+	if ((readreg(dev, PP_SelfST) & (EEPROM_PRESENT | EEPROM_OK)) == 0) {
+		pr_info("No EEPROM, giving up now.\n");
+		return -ENODEV;
+	} else {
+		u8 addr[ETH_ALEN];
+		int i;
+
+		for (i = 0; i < ETH_ALEN; i += 2) {
+			/* Big-endian (why??!) */
+			unsigned short s = readreg(dev, PP_IA + i);
+			addr[i] = s >> 8;
+			addr[i+1] = s & 0xff;
+		}
+		eth_hw_addr_set(dev, addr);
+	}
+#endif
+
+	dev->netdev_ops = &mac89x0_netdev_ops;
+	return 0;
+}
+
+#ifndef CONFIG_NBPMAC
 /* Probe for the CS8900 card in slot E.  We won't bother looking
    anywhere else until we have a really good reason to do so. */
 static int mac89x0_device_probe(struct platform_device *pdev)
 {
 	struct net_device *dev;
-	struct net_local *lp;
-	int i, slot;
-	unsigned rev_type = 0;
-	unsigned long ioaddr;
+	int slot;
+	unsigned long ioaddr, mem_start;
 	unsigned short sig;
 	int err = -ENODEV;
 	struct nubus_rsrc *fres;
@@ -203,63 +291,16 @@ static int mac89x0_device_probe(struct platform_device *pdev)
 
 	SET_NETDEV_DEV(dev, &pdev->dev);
 
-	/* Initialize the net_device structure. */
-	lp = netdev_priv(dev);
-
-	lp->msg_enable = netif_msg_init(debug, 0);
-
-	/* Fill in the 'dev' fields. */
-	dev->base_addr = ioaddr;
-	dev->mem_start = (unsigned long)
-		nubus_slot_addr(slot) | (((slot&0xf) << 20) + MMIOBASE);
-	dev->mem_end = dev->mem_start + 0x1000;
-
-	/* Turn on shared memory */
-	writereg_io(dev, PP_BusCTL, MEMORY_ON);
-
-	/* get the chip type */
-	rev_type = readreg(dev, PRODUCT_ID_ADD);
-	lp->chip_type = rev_type &~ REVISON_BITS;
-	lp->chip_revision = ((rev_type & REVISON_BITS) >> 8) + 'A';
-
-	/* Check the chip type and revision in order to set the correct send command
-	CS8920 revision C and CS8900 revision F can use the faster send. */
-	lp->send_cmd = TX_AFTER_381;
-	if (lp->chip_type == CS8900 && lp->chip_revision >= 'F')
-		lp->send_cmd = TX_NOW;
-	if (lp->chip_type != CS8900 && lp->chip_revision >= 'C')
-		lp->send_cmd = TX_NOW;
-
-	netif_dbg(lp, drv, dev, "%s", version);
-
-	pr_info("cs89%c0%s rev %c found at %#8lx\n",
-		lp->chip_type == CS8900 ? '0' : '2',
-		lp->chip_type == CS8920M ? "M" : "",
-		lp->chip_revision, dev->base_addr);
-
-	/* Try to read the MAC address */
-	if ((readreg(dev, PP_SelfST) & (EEPROM_PRESENT | EEPROM_OK)) == 0) {
-		pr_info("No EEPROM, giving up now.\n");
+	mem_start = (unsigned long)nubus_slot_addr(slot) |
+		(((slot & 0xf) << 20) + MMIOBASE);
+	err = mac89x0_init_chip(dev, ioaddr, mem_start, NULL);
+	if (err)
 		goto out1;
-        } else {
-		u8 addr[ETH_ALEN];
-
-                for (i = 0; i < ETH_ALEN; i += 2) {
-			/* Big-endian (why??!) */
-			unsigned short s = readreg(dev, PP_IA + i);
-			addr[i] = s >> 8;
-			addr[i+1] = s & 0xff;
-                }
-		eth_hw_addr_set(dev, addr);
-        }
 
 	dev->irq = SLOT2IRQ(slot);
 
 	/* print the IRQ and ethernet address. */
-
 	pr_info("MAC %pM, IRQ %d\n", dev->dev_addr, dev->irq);
-
-	dev->netdev_ops		= &mac89x0_netdev_ops;
 
 	err = register_netdev(dev);
 	if (err)
@@ -273,6 +314,105 @@ out:
 	free_netdev(dev);
 	return err;
 }
+#else
+static int mac89x0_nubus_probe(struct nubus_board *board)
+{
+	struct nubus_rsrc *fres;
+	struct nubus_dir dir;
+	struct nubus_dirent ent;
+	struct net_device *dev;
+	struct net_local *lp;
+	u8 mac[ETH_ALEN];
+	unsigned long ioaddr = 0, mem_start;
+	unsigned int virq;
+	int hwirq;
+	int err = -ENODEV;
+	bool found = false;
+
+	for_each_board_func_rsrc(board, fres) {
+		if (fres->category != NUBUS_CAT_NETWORK ||
+		    fres->type != NUBUS_TYPE_ETHERNET)
+			continue;
+
+		ioaddr = board->slot_addr + 0x600000;
+
+		if (!hwreg_present((void __iomem *)(ioaddr + 4)) ||
+		    !hwreg_present((void __iomem *)(ioaddr + DATA_PORT)))
+			continue;
+
+		nubus_writew(0, ioaddr + ADD_PORT);
+		if (nubus_readw(ioaddr + DATA_PORT) !=
+		    swab16(CHIP_EISA_ID_SIG))
+			continue;
+
+		if (nubus_get_func_dir(fres, &dir) == -1)
+			continue;
+		if (nubus_find_rsrc(&dir, NUBUS_RESID_MAC_ADDRESS, &ent) == -1)
+			continue;
+
+		nubus_get_rsrc_mem(mac, &ent, ETH_ALEN);
+		found = true;
+		break;
+	}
+	if (!found)
+		return -ENODEV;
+
+	dev = alloc_etherdev(sizeof(*lp));
+	if (!dev)
+		return -ENOMEM;
+
+	SET_NETDEV_DEV(dev, &board->dev);
+	lp = netdev_priv(dev);
+	mem_start = (ioaddr & 0xffff0000UL) + MMIOBASE;
+
+	err = mac89x0_init_chip(dev, ioaddr, mem_start, mac);
+	if (err)
+		goto out;
+
+	hwirq = SLOT2IRQ(board->slot);
+	if (hwirq >= 0 && irq_get_default_host()) {
+		virq = irq_create_mapping(NULL, hwirq);
+		if (virq) {
+			dev->irq = virq;
+		} else {
+			lp->polling = true;
+			dev->irq = 0;
+		}
+	} else {
+		lp->polling = true;
+		dev->irq = 0;
+	}
+
+	if (lp->polling) {
+		lp->poll_dev = dev;
+		timer_setup(&lp->poll_timer, mac89x0_poll, 0);
+		pr_info("MAC %pM, polling\n", dev->dev_addr);
+	} else {
+		pr_info("MAC %pM, IRQ %d\n", dev->dev_addr, dev->irq);
+	}
+
+	err = register_netdev(dev);
+	if (err)
+		goto out1;
+
+	nubus_set_drvdata(board, dev);
+	return 0;
+out1:
+	nubus_writew(0, dev->base_addr + ADD_PORT);
+out:
+	free_netdev(dev);
+	return err;
+}
+
+static void mac89x0_nubus_remove(struct nubus_board *board)
+{
+	struct net_device *dev = nubus_get_drvdata(board);
+
+	unregister_netdev(dev);
+	nubus_writew(0, dev->base_addr + ADD_PORT);
+	free_netdev(dev);
+}
+#endif
 
 /* Open/initialize the board.  This is called (in the current kernel)
    sometime after booting when the 'ifconfig' program is run.
@@ -290,6 +430,9 @@ net_open(struct net_device *dev)
 	/* Disable the interrupt for now */
 	writereg(dev, PP_BusCTL, readreg(dev, PP_BusCTL) & ~ENABLE_IRQ);
 
+#ifdef CONFIG_NBPMAC
+	if (!lp->polling)
+#endif
 	/* Grab the interrupt */
 	if (request_irq(dev->irq, net_interrupt, 0, "cs89x0", dev))
 		return -EAGAIN;
@@ -324,6 +467,12 @@ net_open(struct net_device *dev)
 	/* now that we've got our act together, enable everything */
 	writereg(dev, PP_BusCTL, readreg(dev, PP_BusCTL) | ENABLE_IRQ);
 	netif_start_queue(dev);
+#ifdef CONFIG_NBPMAC
+	if (lp->polling) {
+		WRITE_ONCE(lp->poll_active, true);
+		mod_timer(&lp->poll_timer, jiffies + 1);
+	}
+#endif
 	return 0;
 }
 
@@ -340,7 +489,11 @@ net_send_packet(struct sk_buff *skb, struct net_device *dev)
 	/* keep the upload from being interrupted, since we
 	   ask the chip to start transmitting before the
 	   whole packet has been completely uploaded. */
+#ifdef CONFIG_NBPMAC
+	spin_lock_irqsave(&lp->lock, flags);
+#else
 	local_irq_save(flags);
+#endif
 	netif_stop_queue(dev);
 
 	/* initiate a transmit sequence */
@@ -351,30 +504,33 @@ net_send_packet(struct sk_buff *skb, struct net_device *dev)
 	if ((readreg(dev, PP_BusST) & READY_FOR_TX_NOW) == 0) {
 		/* Gasp!  It hasn't.  But that shouldn't happen since
 		   we're waiting for TxOk, so return 1 and requeue this packet. */
+#ifdef CONFIG_NBPMAC
+		spin_unlock_irqrestore(&lp->lock, flags);
+#else
 		local_irq_restore(flags);
+#endif
 		return NETDEV_TX_BUSY;
 	}
 
 	/* Write the contents of the packet */
+#ifdef CONFIG_NBPMAC
+	outsw(dev->base_addr + TX_FRAME_PORT, skb->data, (skb->len + 1) / 2);
+	spin_unlock_irqrestore(&lp->lock, flags);
+#else
 	skb_copy_from_linear_data(skb, (void *)(dev->mem_start + PP_TxFrame),
 				  skb->len+1);
-
 	local_irq_restore(flags);
+#endif
+
 	dev_kfree_skb (skb);
 
 	return NETDEV_TX_OK;
 }
 
-/* The typical workload of the driver:
-   Handle the network interface interrupts. */
-static irqreturn_t net_interrupt(int irq, void *dev_id)
+static void mac89x0_process_events(struct net_device *dev)
 {
-	struct net_device *dev = dev_id;
-	struct net_local *lp;
-	int ioaddr, status;
-
-	ioaddr = dev->base_addr;
-	lp = netdev_priv(dev);
+	struct net_local *lp = netdev_priv(dev);
+	int status;
 
 	/* we MUST read all the events out of the ISQ, otherwise we'll never
            get interrupted again.  As a consequence, we can't have any limit
@@ -428,6 +584,27 @@ static irqreturn_t net_interrupt(int irq, void *dev_id)
 			break;
 		}
 	}
+}
+
+#ifdef CONFIG_NBPMAC
+static void mac89x0_poll(struct timer_list *t)
+{
+	struct net_local *lp = from_timer(lp, t, poll_timer);
+
+	if (!READ_ONCE(lp->poll_active))
+		return;
+
+	mac89x0_process_events(lp->poll_dev);
+	if (READ_ONCE(lp->poll_active))
+		mod_timer(&lp->poll_timer, jiffies + 1);
+}
+#endif
+
+/* The typical workload of the driver:
+   Handle the network interface interrupts. */
+static irqreturn_t net_interrupt(int irq, void *dev_id)
+{
+	mac89x0_process_events(dev_id);
 	return IRQ_HANDLED;
 }
 
@@ -457,6 +634,7 @@ net_rx(struct net_device *dev)
 
 	length = readreg(dev, PP_RxLength);
 	/* Malloc up new buffer. */
+#ifndef CONFIG_NBPMAC
 	skb = alloc_skb(length, GFP_ATOMIC);
 	if (skb == NULL) {
 		dev->stats.rx_dropped++;
@@ -466,6 +644,16 @@ net_rx(struct net_device *dev)
 
 	skb_copy_to_linear_data(skb, (void *)(dev->mem_start + PP_RxFrame),
 				length);
+#else
+	skb = netdev_alloc_skb(dev, length + 4);
+	if (skb == NULL) {
+		dev->stats.rx_dropped++;
+		return;
+	}
+	skb_reserve(skb, 2);	/* longword align L3 header */
+	insw(dev->base_addr + RX_FRAME_PORT, skb_put(skb, length),
+	     (length + 1) / 2);
+#endif
 
 	netif_dbg(lp, rx_status, dev, "received %d byte packet of type %x\n",
 		  length, skb->data[ETH_ALEN + ETH_ALEN] << 8 |
@@ -481,6 +669,14 @@ net_rx(struct net_device *dev)
 static int
 net_close(struct net_device *dev)
 {
+#ifdef CONFIG_NBPMAC
+	struct net_local *lp = netdev_priv(dev);
+
+	if (lp->polling) {
+		WRITE_ONCE(lp->poll_active, false);
+		del_timer_sync(&lp->poll_timer);
+	}
+#endif
 
 	writereg(dev, PP_RxCFG, 0);
 	writereg(dev, PP_TxCFG, 0);
@@ -489,7 +685,10 @@ net_close(struct net_device *dev)
 
 	netif_stop_queue(dev);
 
-	free_irq(dev->irq, dev);
+#ifdef CONFIG_NBPMAC
+	if (!lp->polling)
+#endif
+		free_irq(dev->irq, dev);
 
 	/* Update the statistics here. */
 
@@ -557,6 +756,7 @@ static int set_mac_address(struct net_device *dev, void *addr)
 MODULE_DESCRIPTION("Macintosh CS89x0-based Ethernet driver");
 MODULE_LICENSE("GPL");
 
+#ifndef CONFIG_NBPMAC
 static void mac89x0_device_remove(struct platform_device *pdev)
 {
 	struct net_device *dev = platform_get_drvdata(pdev);
@@ -575,3 +775,25 @@ static struct platform_driver mac89x0_platform_driver = {
 };
 
 module_platform_driver(mac89x0_platform_driver);
+#else
+static struct nubus_driver mac89x0_nubus_driver = {
+	.probe = mac89x0_nubus_probe,
+	.remove = mac89x0_nubus_remove,
+	.driver = {
+		.name = "mac89x0",
+		.owner = THIS_MODULE,
+	},
+};
+
+static int __init mac89x0_init(void)
+{
+	return nubus_driver_register(&mac89x0_nubus_driver);
+}
+module_init(mac89x0_init);
+
+static void __exit mac89x0_exit(void)
+{
+	nubus_driver_unregister(&mac89x0_nubus_driver);
+}
+module_exit(mac89x0_exit);
+#endif
