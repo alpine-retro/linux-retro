@@ -1,14 +1,19 @@
 /*
- * dz.h: Serial port driver for DECStations and VAXstations equiped 
+ * dz.h: Serial port driver for DECStations and VAXstations equipped
  *       with the DZ chipset.
  *
- * Copyright (C) 1998 Olivier A. D. Lebaillif 
- *             
+ * Copyright (C) 1998 Olivier A. D. Lebaillif
+ *
  * Email: olivier.lebaillif@ifrsys.com
  *
  */
 #ifndef DZ_SERIAL_H
 #define DZ_SERIAL_H
+
+#include <linux/serial.h>
+#include <linux/spinlock.h>
+#include <linux/tty_port.h>
+#include <linux/workqueue.h>
 
 #ifdef CONFIG_SERIO
 #include <linux/serio.h>
@@ -26,7 +31,7 @@
 #define DZ_MAINT       0x0008                 /* Loop Back Mode */
 
 /*
- * Definitions for the Received buffer. 
+ * Definitions for the Received buffer.
  */
 #define DZ_RBUF_MASK   0x00FF                 /* Data Mask in the Receive Buffer */
 #define DZ_LINE_MASK   0x0300                 /* Line Mask in the Receive Buffer */
@@ -75,7 +80,7 @@
 #define DZ_CS7           0x0010               /* 7 bits per byte */
 #define DZ_CS8           0x0018               /* 8 bits per byte */
 
-#define DZ_CSTOPB        0x0020               /* 2 stop bits instead of one */ 
+#define DZ_CSTOPB        0x0020               /* 2 stop bits instead of one */
 
 #define DZ_PARENB        0x0040               /* Parity enable */
 #define DZ_PARODD        0x0080               /* Odd parity instead of even */
@@ -88,7 +93,7 @@
 #define DZ_B150          0x0400
 #define DZ_B300          0x0500
 #define DZ_B600          0x0600
-#define DZ_B1200         0x0700 
+#define DZ_B1200         0x0700
 #define DZ_B1800         0x0800
 #define DZ_B2000         0x0900
 #define DZ_B2400         0x0A00
@@ -99,6 +104,7 @@
 
 #define DZ_CREAD         0x1000               /* Enable receiver */
 #define DZ_RXENAB        0x1000               /* enable receive char */
+
 /*
  * Addresses for the DZ registers
  */
@@ -118,137 +124,54 @@
 #define DZ_TDR       0x18            /* Transmit Data Register */
 #endif
 
-#ifdef CONFIG_VAX
-#define DZ_NB_PORT 4
-#else
-#define DZ_NB_PORT 4
-#endif
-
-#define DZ_XMIT_SIZE   4096                 /* buffer size */
-#define WAKEUP_CHARS   DZ_XMIT_SIZE/4
-
-#define DZ_EVENT_WRITE_WAKEUP   0
-
-#ifndef MIN
-#define MIN(a,b)        ((a) < (b) ? (a) : (b))
-
-#define DZ_INITIALIZED       0x80000000 /* Serial port was initialized */
-#define DZ_CALLOUT_ACTIVE    0x40000000 /* Call out device is active */
-#define DZ_NORMAL_ACTIVE     0x20000000 /* Normal device is active */
-#define DZ_BOOT_AUTOCONF     0x10000000 /* Autoconfigure port on bootup */
-#define DZ_CLOSING           0x08000000 /* Serial port is closing */
-#define DZ_CTS_FLOW          0x04000000 /* Do CTS flow control */
-#define DZ_CHECK_CD          0x02000000 /* i.e., CLOCAL */
-
-#define DZ_CLOSING_WAIT_INF  0
-#define DZ_CLOSING_WAIT_NONE 65535
-
-#define DZ_SPLIT_TERMIOS   0x0008 /* Separate termios for dialin/callout */
-#define DZ_SESSION_LOCKOUT 0x0100 /* Lock out cua opens based on session */
-#define DZ_PGRP_LOCKOUT    0x0200 /* Lock out cua opens based on pgrp */
-
-struct dz_serial {
-  unsigned                port;                /* base address for the port */
-  int                     type;
-  int                     flags; 
-  int                     baud_base;
-  int                     blocked_open;
-  unsigned short          close_delay;
-  unsigned short          closing_wait;
-  unsigned short          line;                /* port/line number */
-  unsigned short          cflags;              /* line configuration flag */
-  unsigned short          x_char;              /* xon/xoff character */
-  unsigned short          read_status_mask;    /* mask for read condition */
-  unsigned short          ignore_status_mask;  /* mask for ignore condition */
-  unsigned long           event;               /* mask used in BH */
-  unsigned char           *xmit_buf;           /* Transmit buffer */
-  int                     xmit_head;           /* Position of the head */
-  int                     xmit_tail;           /* Position of the tail */
-  int                     xmit_cnt;            /* Count of the chars in the buffer */
-  int                     count;               /* indicates how many times it has been opened */
-  int                     magic;
-
-  struct async_icount     icount;              /* keep track of things ... */
-  struct tty_struct       *tty;                /* tty associated */
-  struct work_struct      tqueue;              /* Queue for BH */
-  struct work_struct      tqueue_hangup;
-  wait_queue_head_t       open_wait;
-  wait_queue_head_t       close_wait;
-
-  unsigned char           is_console;          /* flag indicating a serial console */
-  unsigned char           is_initialized;
-#ifdef CONFIG_SERIO
-  struct serio		serio;
-  int			serio_opened;
-#endif /* CONFIG_SERIO */
-};
-
-static struct dz_serial multi[DZ_NB_PORT];    /* Four serial lines in the DZ chip */
-static struct dz_serial *dz_console;
+#define DZ_NB_PORT     4             /* Four serial lines in the DZ chip */
 
 /*
- * tmp_buf is used as a temporary buffer by serial_write.  We need to
- * lock it in case the copy_from_user blocks while swapping in a page,
- * and some other program tries to do a serial write at the same time.
- * Since the lock will only come under contention when the system is
- * swapping and available memory is low, it makes sense to share one
- * buffer across all the serial ports, since it significantly saves
- * memory if large numbers of serial ports are open.
+ * The transmit ring lives in a single page obtained from the tty port
+ * helpers, so its size is the page size.
  */
-static unsigned char *tmp_buf;
-static DECLARE_MUTEX(tmp_buf_sem);
+#define DZ_XMIT_SIZE   PAGE_SIZE
+#define WAKEUP_CHARS   (DZ_XMIT_SIZE / 4)
 
-static char *dz_name = "DECstation DZ serial driver version ";
-static char *dz_version = "1.02";
+/*
+ * Per line counters.  struct async_icount went away with the rest of
+ * linux/serialP.h; keep just the fields this driver maintains.
+ */
+struct dz_icount {
+	u32	rx;
+	u32	tx;
+	u32	frame;
+	u32	parity;
+	u32	overrun;
+};
 
-static inline unsigned short dz_in (struct dz_serial *, unsigned);
-static inline void dz_out (struct dz_serial *, unsigned, unsigned short);
-
-static inline void dz_sched_event (struct dz_serial *, int);
-static inline void receive_chars (struct dz_serial *);
-static inline void transmit_chars (struct dz_serial *);
-static inline void check_modem_status (struct dz_serial *);
-
-static void dz_stop (struct tty_struct *);
-static void dz_start (struct tty_struct *);
-#ifdef CONFIG_VAX
-static irqreturn_t dz_interrupt_rx (int, void *, struct pt_regs *);
-static irqreturn_t dz_interrupt_tx (int, void *, struct pt_regs *);
-#else
-static void dz_interrupt (int, void *, struct pt_regs *);
-#endif
-static void do_softint (void *);
-static void do_serial_hangup (void *);
-static void change_speed (struct dz_serial *);
-static void dz_flush_chars (struct tty_struct *);
-static void dz_console_print (struct console *, const char *, unsigned int);
-static void dz_flush_buffer (struct tty_struct *);
-static void dz_throttle (struct tty_struct *);
-static void dz_unthrottle (struct tty_struct *);
-static void dz_send_xchar (struct tty_struct *, char);
-static void shutdown (struct dz_serial *);
-static void send_break (struct dz_serial *, int);
-static void dz_set_termios (struct tty_struct *, struct termios *);
-static void dz_close (struct tty_struct *, struct file *);
-static void dz_hangup (struct tty_struct *);
-static void show_serial_version (void);
-
-static int dz_write (struct tty_struct *, const unsigned char *, int);
-static int dz_write_room (struct tty_struct *);
-static int dz_chars_in_buffer (struct tty_struct *);
-static int startup (struct dz_serial *);
-static int get_serial_info (struct dz_serial *, struct serial_struct *);
-static int set_serial_info (struct dz_serial *, struct serial_struct *);
-static int get_lsr_info (struct dz_serial *, unsigned int *);
-static int dz_ioctl (struct tty_struct *, struct file *, unsigned int, unsigned long);
-static int block_til_ready (struct tty_struct *, struct file *, struct dz_serial *);
-static int dz_open (struct tty_struct *, struct file *);
-
-#ifdef MODULE
-int init_module (void)
-void cleanup_module (void)
-#endif
-
-#endif
+/*
+ * Per line software state.  The registers themselves are shared by all
+ * four lines, so only the base address is per chip.
+ */
+struct dz_serial {
+	unsigned long		base;		/* base address of the chip */
+	int			type;
+	int			flags;
+	int			baud_base;
+	unsigned short		line;		/* port/line number */
+	unsigned short		cflags;		/* line configuration flag */
+	unsigned short		read_status_mask;	/* mask for read condition */
+	unsigned short		ignore_status_mask;	/* mask for ignore condition */
+	unsigned int		x_char;		/* xon/xoff character */
+	int			xmit_head;	/* Position of the head */
+	int			xmit_tail;	/* Position of the tail */
+	int			xmit_cnt;	/* Count of the chars in the buffer */
+	struct dz_icount	icount;		/* keep track of things ... */
+	struct tty_port		port;		/* generic tty port state */
+	spinlock_t		lock;		/* protects the transmit ring */
+	struct work_struct	tqueue;		/* softint for the write wakeup */
+	unsigned char		is_console;	/* a serial console */
+	unsigned char		is_initialized;
+#ifdef CONFIG_SERIO
+	struct serio		serio;
+	int			serio_opened;
+#endif /* CONFIG_SERIO */
+};
 
 #endif /* DZ_SERIAL_H */

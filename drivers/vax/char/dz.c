@@ -1,5 +1,5 @@
 /*
- * dz.c: Serial port driver for DECStations & VAXstations equiped
+ * dz.c: Serial port driver for DECStations & VAXstations equipped
  *       with the DZ chipset.
  *
  * Copyright (C) 1998 Olivier A. D. Lebaillif
@@ -20,73 +20,43 @@
  * [07-SEP-99] Bugfixes
  */
 
-/* #define DEBUG_DZ 1 */
-
 #include <linux/module.h>
 
+#include <linux/capability.h>
+#include <linux/console.h>
 #include <linux/device.h>
-#include <linux/kernel.h>
-#include <linux/sched.h>
 #include <linux/init.h>
-#include <linux/slab.h>
-#include <linux/mm.h>
-#include <linux/major.h>
-#include <linux/delay.h>
-#include <linux/param.h>
-#include <linux/workqueue.h>
 #include <linux/interrupt.h>
+#include <linux/kernel.h>
+#include <linux/major.h>
 #include <linux/serial.h>
-#include <linux/serialP.h>
-
-#ifdef CONFIG_SERIO
-#include <linux/serio.h>
-#endif /* CONFIG_SERIO */
+#include <linux/slab.h>
+#include <linux/tty.h>
+#include <linux/tty_driver.h>
+#include <linux/tty_flip.h>
+#include <linux/uaccess.h>
+#include <linux/workqueue.h>
 
 #include <asm/bus/vsbus.h>
-
-/* for definition of struct console */
-#ifdef CONFIG_SERIAL_CONSOLE
-#define CONSOLE_LINE (3)
-#endif /* ifdef CONFIG_SERIAL_CONSOLE */
-#if defined(CONFIG_SERIAL_CONSOLE) || defined(DEBUG_DZ)
-#include <linux/console.h>
-#endif /* if defined(CONFIG_SERIAL_CONSOLE) || defined(DEBUG_DZ) */
-
-#include <linux/tty.h>
-#include <linux/tty_flip.h>
-
-#include <asm/uaccess.h>
-#include <asm/irq.h>
-
-#include <asm/mv.h>
 #include <asm/dz11.h>
+#include <asm/irq.h>
+#include <asm/mv.h>
 
-#ifdef DEBUG_DZ
-#include <linux/ptrace.h>
-#include <linux/fs.h>
-extern int (*prom_printf) (char *,...);
-#endif
 #include "dz.h"
 
-#define DZ_INTR_DEBUG 1
+#ifdef CONFIG_SERIAL_CONSOLE
+#define CONSOLE_LINE	3
+#endif
 
-static struct dz_serial *lines[4];
-static unsigned char tmp_buffer[256];
+static struct dz_serial multi[DZ_NB_PORT];
+static struct dz_serial *lines[DZ_NB_PORT];
 
-#ifdef DEBUG_DZ
-/*
- * debugging code to send out chars via prom
- */
-static void debug_console( const char *s,int count)
-{
-	unsigned i;
+static void change_speed(struct dz_serial *info, struct tty_struct *tty);
 
-	for (i = 0; i < count; i++) {
-		if (*s == 10)
-			prom_printf("%c", 13);
-		prom_printf("%c", *s++);
-	}
-}
+#ifdef CONFIG_SERIAL_CONSOLE
+static struct dz_serial *dz_console;
+
+static void dz_console_put_char(unsigned char ch);
 #endif
 
 /*
@@ -98,78 +68,67 @@ static void debug_console( const char *s,int count)
  * ------------------------------------------------------------
  */
 
-static inline unsigned short dz_in (struct dz_serial *info, unsigned offset)
+static inline unsigned short dz_in(struct dz_serial *info, unsigned offset)
 {
-	volatile u16 *addr = (volatile u16 *)(info->port + offset);
+	volatile u16 *addr = (volatile u16 *)(info->base + offset);
 
 	return *addr;
 }
 
-static inline void dz_out (struct dz_serial *info, unsigned offset,
-                           unsigned short value)
+static inline void dz_out(struct dz_serial *info, unsigned offset,
+			  unsigned short value)
 {
-	volatile u16 *addr = (volatile u16 *)(info->port + offset);
+	volatile u16 *addr = (volatile u16 *)(info->base + offset);
 	*addr = value;
 }
 
 /*
  * ------------------------------------------------------------
- * rs_stop () and rs_start ()
+ * dz_stop () and dz_start ()
  *
  * These routines are called before setting or resetting
- * tty->stopped. They enable or disable transmitter interrupts,
- * as necessary.
+ * tty->flow.stopped. They enable or disable transmitter
+ * interrupts, as necessary.
  * ------------------------------------------------------------
  */
 
-static void dz_stop (struct tty_struct *tty)
+static void dz_stop(struct dz_serial *info)
 {
-	struct dz_serial *info;
 	unsigned short mask, tmp;
 
-	if (!tty)
-		return;
-
-	info = (struct dz_serial *)tty->driver_data;
-
 	mask = 1 << info->line;
-	tmp = dz_in (info, DZ_TCR);       /* read the TX flag */
-
-	tmp &= ~mask;                   /* clear the TX flag */
-	dz_out (info, DZ_TCR, tmp);
+	tmp = dz_in(info, DZ_TCR);	/* read the TX flag */
+	tmp &= ~mask;			/* clear the TX flag */
+	dz_out(info, DZ_TCR, tmp);
 }
 
-static void dz_start (struct tty_struct *tty)
+static void dz_start(struct dz_serial *info)
 {
-	struct dz_serial *info = (struct dz_serial *)tty->driver_data;
 	unsigned short mask, tmp;
 
 	mask = 1 << info->line;
-	tmp = dz_in (info, DZ_TCR);      /* read the TX flag */
-
-	tmp |= mask;                   /* set the TX flag */
-	dz_out (info, DZ_TCR, tmp);
+	tmp = dz_in(info, DZ_TCR);	/* read the TX flag */
+	tmp |= mask;			/* set the TX flag */
+	dz_out(info, DZ_TCR, tmp);
 }
 
 /*
- * ------------------------------------------------------------
- * Here starts the interrupt handling routines.  All of the
- * following subroutines are declared as inline and are folded
- * into dz_interrupt.  They were separated out for readability's
- * sake.
- *
- * Note: rs_interrupt() is a "fast" interrupt, which means that it
- * runs with interrupts turned off.  People who may want to modify
- * rs_interrupt() should try to keep the interrupt handler as fast as
- * possible.  After you are done making modifications, it is not a bad
- * idea to do:
- *
- * gcc -S -DKERNEL -Wall -Wstrict-prototypes -O6 -fomit-frame-pointer dz.c
- *
- * and look at the resulting assemble code in serial.s.
- *
- * ------------------------------------------------------------
+ * The tty layer's ->stop and ->start hooks take the tty; the hardware
+ * only needs the per line state.
  */
+static void dz_stop_tty(struct tty_struct *tty)
+{
+	struct dz_serial *info = tty->driver_data;
+
+	dz_stop(info);
+}
+
+static void dz_start_tty(struct tty_struct *tty)
+{
+	struct dz_serial *info = tty->driver_data;
+
+	dz_start(info);
+}
 
 /*
  * ------------------------------------------------------------
@@ -179,397 +138,291 @@ static void dz_start (struct tty_struct *tty)
  * processing in the software interrupt portion of the driver.
  * ------------------------------------------------------------
  */
-static inline void dz_sched_event (struct dz_serial *info, int event)
+static void dz_sched_event(struct dz_serial *info)
 {
-	info->event |= 1 << event;
 	schedule_work(&info->tqueue);
 }
 
 /*
  * ------------------------------------------------------------
- * receive_char ()
+ * receive_chars ()
  *
  * This routine deals with inputs from any lines.
  * ------------------------------------------------------------
  */
-static inline void receive_chars (struct dz_serial *info_in)
+static void receive_chars(struct dz_serial *info_in)
 {
 	struct dz_serial *info;
-	struct tty_struct *tty = 0;
-	struct async_icount *icount;
-	int ignore = 0;
-	unsigned short status, tmp;
-	unsigned char ch;
+	unsigned short status, mask;
+	unsigned char ch, flag;
+	unsigned int dirty = 0;
+	int budget = 256;
+	int i;
 
 	/*
-	 * This code is going to be a problem...  the call to tty_flip_buffer
-	 * is going to need to be rethought...
+	 * The receive buffer is shared by the four lines, so a single
+	 * interrupt can deliver characters for any of them.  Drain the
+	 * chip, then push the buffers of the lines that got something.
 	 */
-	do {
-		status = dz_in (info_in, DZ_RBUF);
-		info = lines[LINE(status)];
+	while (budget--) {
+		status = dz_in(info_in, DZ_RBUF);
 
 		/* punt so we don't get duplicate characters */
 		if (!(status & DZ_DVAL))
-			goto ignore_char;
-
-		ch = UCHAR(status);			/* grab the char */
-
-#if 0
-		if (info->is_console) {
-			if (ch == 0)
-				return;			/* it's a break ... */
-		}
-#endif
-
-		tty = info->tty;	/* now tty points to the proper dev */
-		icount = &info->icount;
-
-		if (!tty)
 			break;
-		if (tty->flip.count >= TTY_FLIPBUF_SIZE) break;
 
-		*tty->flip.char_buf_ptr = ch;
-		*tty->flip.flag_buf_ptr = 0;
-		icount->rx++;
+		info = lines[LINE(status)];
+		ch = UCHAR(status);		/* grab the char */
+		flag = TTY_NORMAL;
+		info->icount.rx++;
 
 		/* keep track of the statistics */
 		if (status & (DZ_OERR | DZ_FERR | DZ_PERR)) {
 			if (status & DZ_PERR)		/* parity error */
-				icount->parity++;
+				info->icount.parity++;
 			else if (status & DZ_FERR)	/* frame error */
-				icount->frame++;
+				info->icount.frame++;
 			if (status & DZ_OERR)		/* overrun error */
-				icount->overrun++;
+				info->icount.overrun++;
 
 			/*
 			 * Check to see if we should ignore the character and
 			 * mask off conditions that should be ignored
 			 */
-
-			if (status & info->ignore_status_mask) {
-				if (++ignore > 100)
-					break;
-				goto ignore_char;
-			}
+			if (status & info->ignore_status_mask)
+				continue;
 
 			/* mask off the error conditions we want to ignore */
-			tmp = status & info->read_status_mask;
+			mask = status & info->read_status_mask;
 
-			if (tmp & DZ_PERR) {
-				*tty->flip.flag_buf_ptr = TTY_PARITY;
-#ifdef DEBUG_DZ
-				debug_console("PERR\n",5);
-#endif /* DEBUG_DZ */
-			} else if (tmp & DZ_FERR) {
-				*tty->flip.flag_buf_ptr = TTY_FRAME;
-#ifdef DEBUG_DZ
-				debug_console("FERR\n",5);
-#endif /* DEBUG_DZ */
-			} if (tmp & DZ_OERR) {
-#ifdef DEBUG_DZ
-				debug_console("OERR\n",5);
-#endif /* DEBUG_DZ */
-				if (tty->flip.count < TTY_FLIPBUF_SIZE) {
-					tty->flip.count++;
-					tty->flip.flag_buf_ptr++;
-					tty->flip.char_buf_ptr++;
-					*tty->flip.flag_buf_ptr = TTY_OVERRUN;
-				}
-			}
+			if (mask & DZ_PERR)
+				flag = TTY_PARITY;
+			else if (mask & DZ_FERR)
+				flag = TTY_FRAME;
+
+			if (mask & DZ_OERR)
+				tty_insert_flip_char(&info->port, 0,
+						     TTY_OVERRUN);
 		}
-	tty->flip.flag_buf_ptr++;
-	tty->flip.char_buf_ptr++;
-	tty->flip.count++;
-ignore_char:
-	;
-	} while (status & DZ_DVAL);
 
-	if (tty)
-		tty_flip_buffer_push(tty);
+		dirty |= 1 << info->line;
+		tty_insert_flip_char(&info->port, ch, flag);
+	}
+
+	for (i = 0; i < DZ_NB_PORT; i++)
+		if (dirty & (1 << i))
+			tty_flip_buffer_push(&multi[i].port);
 }
 
 /*
  * ------------------------------------------------------------
- * transmit_char ()
+ * transmit_chars ()
  *
  * This routine deals with outputs to any lines.
  * ------------------------------------------------------------
  */
-static inline void transmit_chars (struct dz_serial *info)
+static void transmit_chars(struct dz_serial *info)
 {
-	unsigned char tmp;
+	struct tty_struct *tty;
+	unsigned short ch;
+	unsigned long flags;
 
-	if (info->x_char) {           /* XON/XOFF chars */
+	spin_lock_irqsave(&info->lock, flags);
+
+	if (info->x_char) {		/* XON/XOFF chars */
 		dz_out(info, DZ_TDR, info->x_char);
 		info->icount.tx++;
 		info->x_char = 0;
+		spin_unlock_irqrestore(&info->lock, flags);
 		return;
 	}
 
+	/* the flow flags are the only thing we need the tty for */
+	tty = info->port.tty;
+
 	/* if nothing to do or stopped or hardware stopped */
-	if ((info->xmit_cnt <= 0) || info->tty->stopped ||
-	    info->tty->hw_stopped) {
-		dz_stop(info->tty);
+	if (info->xmit_cnt <= 0 || !info->port.xmit_buf ||
+	    (tty && (tty->flow.stopped || tty->hw_stopped))) {
+		dz_stop(info);
+		spin_unlock_irqrestore(&info->lock, flags);
 		return;
 	}
 
 	/*
-	 * If something to do ... (rember the dz has no output fifo so we go
-	 * one char at a time :-<
+	 * If something to do ... (remember the dz has no output fifo so we
+	 * go one char at a time :-<
 	 */
-	tmp = (unsigned short) info->xmit_buf[info->xmit_tail++];
-	dz_out(info, DZ_TDR, tmp);
-	info->xmit_tail = info->xmit_tail & (DZ_XMIT_SIZE - 1);
+	ch = info->port.xmit_buf[info->xmit_tail++];
+	dz_out(info, DZ_TDR, ch);
+	info->xmit_tail &= DZ_XMIT_SIZE - 1;
 	info->icount.tx++;
 
 	if (--info->xmit_cnt < WAKEUP_CHARS)
-	dz_sched_event(info, DZ_EVENT_WRITE_WAKEUP);
+		dz_sched_event(info);
 
-	/* Are we done */
+	/* Are we done ? */
 	if (info->xmit_cnt <= 0)
-		dz_stop(info->tty);
+		dz_stop(info);
+
+	spin_unlock_irqrestore(&info->lock, flags);
 }
 
 /*
  * ------------------------------------------------------------
- * check_modem_status ()
+ * dz_interrupt_rx () and dz_interrupt_tx ()
  *
- * Only valid for the MODEM line duh !
+ * These are the main interrupt routines for the DZ chip.  VAX
+ * has separate RX and TX interrupts, each of which is shared
+ * between the four lines of the chip.
  * ------------------------------------------------------------
  */
-static inline void check_modem_status (struct dz_serial *info)
-{
-	unsigned short status;
-
-	/* if not ne modem line just return */
-	if (info->line != DZ_MODEM)
-		return;
-
-	status = dz_in(info, DZ_MSR);
-
-	/* it's easy, since DSR2 is the only bit in the register */
-	if (status)
-		info->icount.dsr++;
-}
-
-/*
- * ------------------------------------------------------------
- * dz_interrupt ()
- *
- * this is the main interrupt routine for the DZ chip.
- * It deals with the multiple ports.
- * ------------------------------------------------------------
- */
-/* VAX has separate RX/TX interrupts */
-
-static irqreturn_t dz_interrupt_rx (int irq, void *dev, struct pt_regs *regs)
+static irqreturn_t dz_interrupt_rx(int irq, void *dev)
 {
 	struct dz_serial *info;
 	unsigned short status;
 
-	status = dz_in ((struct dz_serial *)dev, DZ_CSR); /* get the reason why we just got an irq */
-	info = lines[LINE(status)];     /* re-arrange info the proper port */
+	/* get the reason why we just got an irq */
+	status = dz_in((struct dz_serial *)dev, DZ_CSR);
+	info = lines[LINE(status)];	/* re-arrange info the proper port */
 
 	if (status & DZ_RDONE)
-		receive_chars (info);          /* the receive function */
+		receive_chars(info);	/* the receive function */
 
 	return IRQ_HANDLED;
 }
 
-static irqreturn_t dz_interrupt_tx (int irq, void *dev, struct pt_regs *regs)
+static irqreturn_t dz_interrupt_tx(int irq, void *dev)
 {
 	struct dz_serial *info;
 	unsigned short status;
 
-	status = dz_in ((struct dz_serial *)dev, DZ_CSR); /* get the reason why we just got an irq */
-	info = lines[LINE(status)];     /* re-arrange info the proper port */
+	/* get the reason why we just got an irq */
+	status = dz_in((struct dz_serial *)dev, DZ_CSR);
+	info = lines[LINE(status)];	/* re-arrange info the proper port */
 
 	if (status & DZ_TRDY)
-		transmit_chars (info);
+		transmit_chars(info);
 
 	return IRQ_HANDLED;
 }
 
 /*
- * -------------------------------------------------------------------
- * Here ends the DZ interrupt routines.
- * -------------------------------------------------------------------
- */
-
-static void do_softint (void *private_data)
-{
-	struct dz_serial *info = (struct dz_serial *) private_data;
-	struct tty_struct *tty = info->tty;
-
-	if (!tty)
-		return;
-
-	if (test_and_clear_bit(DZ_EVENT_WRITE_WAKEUP, &info->event)) {
-		if ((tty->flags & (1 << TTY_DO_WRITE_WAKEUP)) &&
-		    tty->ldisc.write_wakeup)
-			(tty->ldisc.write_wakeup) (tty);
-		wake_up_interruptible (&tty->write_wait);
-	}
-}
-
-/*
- * -------------------------------------------------------------------
- * This routine is called from the scheduler tqueue when the interrupt
- * routine has signalled that a hangup has occurred.  The path of
- * hangup processing is:
+ * ------------------------------------------------------------
+ * do_softint ()
  *
- *      serial interrupt routine -> (scheduler tqueue) ->
- *      do_serial_hangup() -> tty->hangup() -> rs_hangup()
- * -------------------------------------------------------------------
+ * Called from the workqueue when the interrupt handler has
+ * signalled that room has become available in the transmit
+ * ring.  The line discipline cannot be called from interrupt
+ * context, hence the detour.
+ * ------------------------------------------------------------
  */
-static void do_serial_hangup (void *private_data)
+static void do_softint(struct work_struct *work)
 {
-	struct dz_serial *info = (struct dz_serial *) private_data;
-	struct tty_struct *tty = info->tty;
+	struct dz_serial *info = container_of(work, struct dz_serial, tqueue);
 
-	if (!tty)
-		return;
-
-	tty_hangup(tty);
+	tty_port_tty_wakeup(&info->port);
 }
 
 /*
- * -------------------------------------------------------------------
+ * ------------------------------------------------------------
  * startup ()
  *
  * various initialization tasks
- * -------------------------------------------------------------------
+ * ------------------------------------------------------------
  */
-static int startup (struct dz_serial *info)
+static int startup(struct dz_serial *info, struct tty_struct *tty)
 {
-	unsigned long page, flags;
 	unsigned short tmp;
 
 	if (info->is_initialized)
 		return 0;
 
-	save_and_cli(flags);
-
-	if (!info->port) {
-		if (info->tty) set_bit (TTY_IO_ERROR, &info->tty->flags);
-		restore_flags (flags);
+	if (!info->base) {
+		set_bit(TTY_IO_ERROR, &tty->flags);
 		return -ENODEV;
 	}
 
-	if (!info->xmit_buf) {
-		page = get_zeroed_page(GFP_KERNEL);
-		if (!page) {
-			restore_flags (flags);
+	if (tty_port_alloc_xmit_buf(&info->port))
 		return -ENOMEM;
-		}
-		info->xmit_buf = (unsigned char *)page;
-	}
 
-	if (info->tty)
-		clear_bit (TTY_IO_ERROR, &info->tty->flags);
+	clear_bit(TTY_IO_ERROR, &tty->flags);
 
 	/* enable the interrupt and the scanning */
-	tmp = dz_in (info, DZ_CSR);
+	tmp = dz_in(info, DZ_CSR);
 	tmp |= (DZ_RIE | DZ_TIE | DZ_MSE);
-	dz_out (info, DZ_CSR, tmp);
+	dz_out(info, DZ_CSR, tmp);
 
 	info->xmit_cnt = info->xmit_head = info->xmit_tail = 0;
 
-	change_speed (info);			/* set up the speed */
-
-	/*
-	 * Clear the line transmitter buffer I can't figure out why I need to
-	 * do this - but its necessary - in order for the console portion and
-	 * the interrupt portion to live happily side by side.
-	 */
+	change_speed(info, tty);	/* set up the speed */
 
 	info->is_initialized = 1;
-
-	restore_flags (flags);
 
 	return 0;
 }
 
 /*
- * -------------------------------------------------------------------
+ * ------------------------------------------------------------
  * shutdown ()
  *
- * This routine will shutdown a serial port; interrupts are disabled, and
- * DTR is dropped if the hangup on close termio flag is on.
- * -------------------------------------------------------------------
+ * This routine will shutdown a serial port; interrupts are
+ * disabled, and DTR is dropped if the hangup on close termio
+ * flag is on.
+ * ------------------------------------------------------------
  */
-static void shutdown (struct dz_serial *info)
+static void shutdown(struct dz_serial *info)
 {
-	unsigned long flags;
-	unsigned short tmp;
-
 	if (!info->is_initialized)
 		return;
 
-	save_and_cli(flags);
-
-	dz_stop (info->tty);
+	dz_stop(info);
 
 	info->cflags &= ~DZ_CREAD;	/* turn off receive enable flag */
 	dz_out(info, DZ_LPR, info->cflags);
 
-	if (info->xmit_buf) {               /* free Tx buffer */
-		free_page((unsigned long)info->xmit_buf);
-		info->xmit_buf = 0;
-	}
+	tty_port_free_xmit_buf(&info->port);	/* free Tx buffer */
 
-	if (!info->tty || (info->tty->termios->c_cflag & HUPCL)) {
-		tmp = dz_in(info, DZ_TCR);
-		if (tmp & DZ_MODEM_DTR) {
-			tmp &= ~DZ_MODEM_DTR;
-			dz_out(info, DZ_TCR, tmp);
-		}
-	}
-
-	if (info->tty)
-		set_bit (TTY_IO_ERROR, &info->tty->flags);
+	if (info->port.tty)
+		set_bit(TTY_IO_ERROR, &info->port.tty->flags);
 
 	info->is_initialized = 0;
-
-	restore_flags (flags);
 }
 
 /*
- * -------------------------------------------------------------------
+ * ------------------------------------------------------------
  * change_speed ()
  *
  * set the baud rate.
- * -------------------------------------------------------------------
+ * ------------------------------------------------------------
  */
-static void change_speed (struct dz_serial *info)
+static void change_speed(struct dz_serial *info, struct tty_struct *tty)
 {
 	unsigned long flags;
-	unsigned cflag;
-	int baud;
+	unsigned int cflag;
+	speed_t baud;
 
-	if (!info->tty || !info->tty->termios)
+	if (!tty)
 		return;
 
-	save_and_cli(flags);
+	cflag = tty->termios.c_cflag;
+
+	spin_lock_irqsave(&info->lock, flags);
 
 	info->cflags = info->line;
 
-	cflag = info->tty->termios->c_cflag;
-
 	switch (cflag & CSIZE) {
-		case CS5:
-			info->cflags |= DZ_CS5;
-			break;
-		case CS6:
-			info->cflags |= DZ_CS6;
-			break;
-		case CS7:
-			info->cflags |= DZ_CS7;
-			break;
-		case CS8:
-		default:
-			info->cflags |= DZ_CS8;
+	case CS5:
+		info->cflags |= DZ_CS5;
+		break;
+	case CS6:
+		info->cflags |= DZ_CS6;
+		break;
+	case CS7:
+		info->cflags |= DZ_CS7;
+		break;
+	case CS8:
+	default:
+		info->cflags |= DZ_CS8;
 	}
 
 	if (cflag & CSTOPB)
@@ -579,7 +432,7 @@ static void change_speed (struct dz_serial *info)
 	if (cflag & PARODD)
 		info->cflags |= DZ_PARODD;
 
-	baud = tty_get_baud_rate(info->tty);
+	baud = tty_get_baud_rate(tty);
 	switch (baud) {
 	case 50:
 		info->cflags |= DZ_B50;
@@ -633,166 +486,161 @@ static void change_speed (struct dz_serial *info)
 
 	/* setup accept flag */
 	info->read_status_mask = DZ_OERR;
-	if (I_INPCK(info->tty))
+	if (I_INPCK(tty))
 		info->read_status_mask |= (DZ_FERR | DZ_PERR);
 
 	/* characters to ignore */
 	info->ignore_status_mask = 0;
-	if (I_IGNPAR(info->tty))
+	if (I_IGNPAR(tty))
 		info->ignore_status_mask |= (DZ_FERR | DZ_PERR);
 
-	restore_flags(flags);
+	spin_unlock_irqrestore(&info->lock, flags);
 }
 
 /*
- * -------------------------------------------------------------------
- * dz_flush_char ()
+ * ------------------------------------------------------------
+ * dz_flush_chars ()
  *
  * Flush the buffer.
- * -------------------------------------------------------------------
+ * ------------------------------------------------------------
  */
-static void dz_flush_chars (struct tty_struct *tty)
+static void dz_flush_chars(struct tty_struct *tty)
 {
-	struct dz_serial *info = (struct dz_serial *)tty->driver_data;
-	unsigned long flags;
+	struct dz_serial *info = tty->driver_data;
 
-	if (info->xmit_cnt <= 0 || tty->stopped || tty->hw_stopped ||
-	    !info->xmit_buf)
+	if (info->xmit_cnt <= 0 || tty->flow.stopped || tty->hw_stopped ||
+	    !info->port.xmit_buf)
 		return;
 
-	save_and_cli(flags);
-	dz_start (info->tty);
-	restore_flags(flags);
+	dz_start(info);
 }
 
-
 /*
- * -------------------------------------------------------------------
+ * ------------------------------------------------------------
  * dz_write ()
  *
  * main output routine.
- * -------------------------------------------------------------------
+ * ------------------------------------------------------------
  */
-static int dz_write (struct tty_struct *tty,
-                     const unsigned char *buf, int count)
+static ssize_t dz_write(struct tty_struct *tty, const u8 *buf, size_t count)
 {
-	struct dz_serial *info;
+	struct dz_serial *info = tty->driver_data;
 	unsigned long flags;
-	int c, ret = 0;
+	size_t chunk, space, total = 0;
 
-	if (!tty)
-		return ret;
-	info = (struct dz_serial *) tty->driver_data;
+	if (!info || !info->port.xmit_buf)
+		return 0;
 
-	if (!info->xmit_buf)
-		return ret;
-	if (!tmp_buf)
-		tmp_buf = tmp_buffer;
+	while (count) {
+		spin_lock_irqsave(&info->lock, flags);
 
-	while (1) {
-		save_and_cli(flags);
+		space = DZ_XMIT_SIZE - info->xmit_cnt - 1;
+		chunk = count < space ? count : space;
+		space = DZ_XMIT_SIZE - info->xmit_head;
+		if (chunk > space)
+			chunk = space;
 
-		c = MIN(count, MIN(DZ_XMIT_SIZE - info->xmit_cnt - 1,
-		                   DZ_XMIT_SIZE - info->xmit_head));
-		if (c <= 0) {
-			restore_flags (flags);
+		if (chunk) {
+			memcpy(info->port.xmit_buf + info->xmit_head, buf, chunk);
+			info->xmit_head = (info->xmit_head + chunk) &
+					  (DZ_XMIT_SIZE - 1);
+			info->xmit_cnt += chunk;
+		}
+
+		spin_unlock_irqrestore(&info->lock, flags);
+
+		if (!chunk)
 			break;
-		}
-		memcpy(info->xmit_buf + info->xmit_head, buf, c);
-		info->xmit_head = ((info->xmit_head + c) & (DZ_XMIT_SIZE-1));
-		info->xmit_cnt += c;
-		restore_flags(flags);
 
-		buf += c;
-		count -= c;
-		ret += c;
+		buf += chunk;
+		count -= chunk;
+		total += chunk;
 	}
 
-	if (info->xmit_cnt) {
-		if (!tty->stopped) {
-			if (!tty->hw_stopped) {
-				dz_start (info->tty);
-			}
-		}
-	}
+	if (info->xmit_cnt && !tty->flow.stopped && !tty->hw_stopped)
+		dz_start(info);
 
-	return ret;
+	return total;
 }
 
 /*
- * -------------------------------------------------------------------
+ * ------------------------------------------------------------
  * dz_write_room ()
  *
  * compute the amount of space available for writing.
- * -------------------------------------------------------------------
+ * ------------------------------------------------------------
  */
-static int dz_write_room (struct tty_struct *tty)
+static unsigned int dz_write_room(struct tty_struct *tty)
 {
-	struct dz_serial *info = (struct dz_serial *)tty->driver_data;
-	int ret;
+	struct dz_serial *info = tty->driver_data;
+	unsigned int ret;
+
+	if (!info->port.xmit_buf)
+		return 0;
 
 	ret = DZ_XMIT_SIZE - info->xmit_cnt - 1;
-	if (ret < 0)
+	if ((int)ret < 0)
 		ret = 0;
 
 	return ret;
 }
 
 /*
- * -------------------------------------------------------------------
+ * ------------------------------------------------------------
  * dz_chars_in_buffer ()
  *
  * compute the amount of char left to be transmitted
- * -------------------------------------------------------------------
+ * ------------------------------------------------------------
  */
-static int dz_chars_in_buffer (struct tty_struct *tty)
+static unsigned int dz_chars_in_buffer(struct tty_struct *tty)
 {
-	struct dz_serial *info = (struct dz_serial *)tty->driver_data;
+	struct dz_serial *info = tty->driver_data;
+
+	if (!info->port.xmit_buf)
+		return 0;
 
 	return info->xmit_cnt;
 }
 
 /*
- * -------------------------------------------------------------------
+ * ------------------------------------------------------------
  * dz_flush_buffer ()
  *
  * Empty the output buffer
- * -------------------------------------------------------------------
+ * ------------------------------------------------------------
  */
-static void dz_flush_buffer (struct tty_struct *tty)
+static void dz_flush_buffer(struct tty_struct *tty)
 {
-	struct dz_serial *info = (struct dz_serial *)tty->driver_data;
+	struct dz_serial *info = tty->driver_data;
+	unsigned long flags;
 
-	cli();
+	spin_lock_irqsave(&info->lock, flags);
 	info->xmit_cnt = info->xmit_head = info->xmit_tail = 0;
-	sti();
+	spin_unlock_irqrestore(&info->lock, flags);
 
-	wake_up_interruptible (&tty->write_wait);
-
-	if ((tty->flags & (1 << TTY_DO_WRITE_WAKEUP)) &&
-	     tty->ldisc.write_wakeup)
-		tty->ldisc.write_wakeup(tty);
+	tty_wakeup(tty);
 }
 
 /*
  * ------------------------------------------------------------
  * dz_throttle () and dz_unthrottle ()
  *
- * This routine is called by the upper-layer tty layer to signal that
- * incoming characters should be throttled (or not).
+ * This routine is called by the upper-layer tty layer to
+ * signal that incoming characters should be throttled (or
+ * not).
  * ------------------------------------------------------------
  */
-static void dz_throttle (struct tty_struct *tty)
+static void dz_throttle(struct tty_struct *tty)
 {
-	struct dz_serial *info = (struct dz_serial *)tty->driver_data;
+	struct dz_serial *info = tty->driver_data;
 
 	if (I_IXOFF(tty))
 		info->x_char = STOP_CHAR(tty);
 }
 
-static void dz_unthrottle (struct tty_struct *tty)
+static void dz_unthrottle(struct tty_struct *tty)
 {
-	struct dz_serial *info = (struct dz_serial *)tty->driver_data;
+	struct dz_serial *info = tty->driver_data;
 
 	if (I_IXOFF(tty)) {
 		if (info->x_char)
@@ -802,498 +650,317 @@ static void dz_unthrottle (struct tty_struct *tty)
 	}
 }
 
-static void dz_send_xchar (struct tty_struct *tty, char ch)
+static void dz_send_xchar(struct tty_struct *tty, u8 ch)
 {
-	struct dz_serial *info = (struct dz_serial *)tty->driver_data;
+	struct dz_serial *info = tty->driver_data;
 
 	info->x_char = ch;
 
 	if (ch)
-		dz_start(info->tty);
+		dz_start(info);
 }
 
 /*
  * ------------------------------------------------------------
- * rs_ioctl () and friends
+ * dz_get_serial (), dz_set_serial () and dz_get_icount ()
  * ------------------------------------------------------------
  */
-static int get_serial_info(struct dz_serial *info,
-                           struct serial_struct *retinfo)
+static int dz_get_serial(struct tty_struct *tty, struct serial_struct *retinfo)
 {
-	struct serial_struct tmp;
+	struct dz_serial *info = tty->driver_data;
+	struct tty_port *port = &info->port;
 
-	if (!retinfo)
-		return -EFAULT;
+	memset(retinfo, 0, sizeof(*retinfo));
 
-	memset (&tmp, 0, sizeof(tmp));
-
-	tmp.type = info->type;
-	tmp.line = info->line;
-	tmp.port = info->port;
-	tmp.irq = 0;
-	tmp.flags = info->flags;
-	tmp.baud_base = info->baud_base;
-	tmp.close_delay = info->close_delay;
-	tmp.closing_wait = info->closing_wait;
-
-	return copy_to_user(retinfo, &tmp, sizeof(*retinfo)) ? -EFAULT : 0;
-}
-
-static int set_serial_info (struct dz_serial *info,
-                            struct serial_struct *new_info)
-{
-	struct serial_struct new_serial;
-	struct dz_serial old_info;
-	int retval = 0;
-
-	if (!new_info)
-		return -EFAULT;
-
-	if (copy_from_user(&new_serial, new_info, sizeof(new_serial)))
-		return -EFAULT;
-
-	old_info = *info;
-
-	if (!capable(CAP_SYS_ADMIN))
-		return -EPERM;
-
-	if (info->count > 1)
-		return -EBUSY;
-
-	/*
-	 * OK, past this point, all the error checking has been done.
-	 * At this point, we start making changes.....
-	 */
-
-	info->baud_base = new_serial.baud_base;
-	info->type = new_serial.type;
-	info->close_delay = new_serial.close_delay;
-	info->closing_wait = new_serial.closing_wait;
-
-	retval = startup(info);
-
-	return retval;
-}
-
-/*
- * get_lsr_info - get line status register info
- *
- * Purpose: Let user call ioctl() to get info when the UART physically
- *          is emptied.  On bus types like RS485, the transmitter must
- *          release the bus after transmitting. This must be done when
- *          the transmit shift register is empty, not be done when the
- *          transmit holding register is empty.  This functionality
- *          allows an RS485 driver to be written in user space.
- */
-static int get_lsr_info (struct dz_serial *info, unsigned int *value)
-{
-	unsigned short status = dz_in (info, DZ_LPR);
-
-	return put_user (status, value);
-}
-
-/*
- * This routine sends a break character out the serial port.
- */
-static void send_break (struct dz_serial *info, int duration)
-{
-	unsigned long flags;
-	unsigned short tmp, mask;
-
-	if (!info->port)
-		return;
-
-	mask = 1 << info->line;
-	tmp = dz_in (info, DZ_TCR);
-	tmp |= mask;
-
-	current->state = TASK_INTERRUPTIBLE;
-
-	save_and_cli(flags);
-	dz_out(info, DZ_TCR, tmp);
-	schedule_timeout(duration);
-	tmp &= ~mask;
-	dz_out(info, DZ_TCR, tmp);
-	restore_flags(flags);
-}
-
-static int dz_ioctl(struct tty_struct *tty, struct file *file,
-                    unsigned int cmd, unsigned long arg)
-{
-	struct dz_serial * info = (struct dz_serial *)tty->driver_data;
-	int retval;
-
-	if (cmd != TIOCGSERIAL && cmd != TIOCSSERIAL &&
-	    cmd != TIOCSERCONFIG && cmd != TIOCSERGWILD  &&
-	    cmd != TIOCSERSWILD && cmd != TIOCSERGSTRUCT) {
-		if (tty->flags & (1 << TTY_IO_ERROR))
-			return -EIO;
-	}
-
-	switch (cmd) {
-	case TCSBRK:		/* SVID version: non-zero arg --> no break */
-		retval = tty_check_change(tty);
-		if (retval)
-			return retval;
-		tty_wait_until_sent(tty, 0);
-		if (!arg)
-			send_break(info, HZ/4); /* 1/4 second */
-		return 0;
-
-	case TCSBRKP:		/* support for POSIX tcsendbreak() */
-		retval = tty_check_change(tty);
-		if (retval)
-			return retval;
-		tty_wait_until_sent(tty, 0);
-		send_break(info, arg ? arg*(HZ/10) : HZ/4);
-		return 0;
-
-	case TIOCGSOFTCAR:
-		return put_user(C_CLOCAL(tty) ? 1 : 0, (unsigned long *)arg);
-
-	case TIOCSSOFTCAR:
-		if (get_user (arg, (unsigned long *)arg))
-			return -EFAULT;
-
-		tty->termios->c_cflag = (tty->termios->c_cflag & ~CLOCAL) |
-		                        (arg ? CLOCAL : 0);
-		return 0;
-
-	case TIOCGSERIAL:
-		return get_serial_info(info, (struct serial_struct *)arg);
-
-	case TIOCSSERIAL:
-		return set_serial_info(info, (struct serial_struct *) arg);
-
-	case TIOCSERGETLSR:		/* Get line status register */
-		return get_lsr_info (info, (unsigned int *)arg);
-
-	case TIOCSERGSTRUCT:
-		return copy_to_user((struct dz_serial *)arg, info,
-		                    sizeof(struct dz_serial)) ? -EFAULT : 0;
-
-	default:
-		return -ENOIOCTLCMD;
-	}
+	retinfo->type = info->type;
+	retinfo->line = info->line;
+	retinfo->port = info->base;
+	retinfo->irq = 0;
+	retinfo->flags = (__force int)info->flags;
+	retinfo->baud_base = info->baud_base;
+	retinfo->close_delay = jiffies_to_msecs(port->close_delay) / 10;
+	retinfo->closing_wait = port->closing_wait == ASYNC_CLOSING_WAIT_NONE ?
+				ASYNC_CLOSING_WAIT_NONE :
+				jiffies_to_msecs(port->closing_wait) / 10;
 
 	return 0;
 }
 
-static void dz_set_termios (struct tty_struct *tty,
-			    struct termios *old_termios)
+static int dz_set_serial(struct tty_struct *tty, struct serial_struct *new_info)
 {
-	struct dz_serial *info = (struct dz_serial *)tty->driver_data;
+	struct dz_serial *info = tty->driver_data;
+	struct tty_port *port = &info->port;
 
-	if (tty->termios->c_cflag == old_termios->c_cflag)
+	if (!capable(CAP_SYS_ADMIN))
+		return -EPERM;
+
+	if (tty->count > 1)
+		return -EBUSY;
+
+	info->baud_base = new_info->baud_base;
+	info->type = new_info->type;
+	port->close_delay = msecs_to_jiffies(new_info->close_delay * 10);
+	port->closing_wait = new_info->closing_wait == ASYNC_CLOSING_WAIT_NONE ?
+			     ASYNC_CLOSING_WAIT_NONE :
+			     msecs_to_jiffies(new_info->closing_wait * 10);
+
+	change_speed(info, tty);
+
+	return 0;
+}
+
+static int dz_get_icount(struct tty_struct *tty,
+			 struct serial_icounter_struct *icount)
+{
+	struct dz_serial *info = tty->driver_data;
+	unsigned long flags;
+
+	spin_lock_irqsave(&info->lock, flags);
+	icount->rx	= info->icount.rx;
+	icount->tx	= info->icount.tx;
+	icount->frame	= info->icount.frame;
+	icount->parity	= info->icount.parity;
+	icount->overrun	= info->icount.overrun;
+	spin_unlock_irqrestore(&info->lock, flags);
+
+	return 0;
+}
+
+/*
+ * ------------------------------------------------------------
+ * dz_set_termios ()
+ * ------------------------------------------------------------
+ */
+static void dz_set_termios(struct tty_struct *tty, const struct ktermios *old)
+{
+	struct dz_serial *info = tty->driver_data;
+
+	if (old && tty->termios.c_cflag == old->c_cflag)
 		return;
 
-	change_speed (info);
+	change_speed(info, tty);
 
-	if ((old_termios->c_cflag & CRTSCTS) &&
-	    !(tty->termios->c_cflag & CRTSCTS)) {
-		tty->hw_stopped = 0;
-		dz_start(tty);
+	if (old && (old->c_cflag & CRTSCTS) &&
+	    !(tty->termios.c_cflag & CRTSCTS)) {
+		tty->hw_stopped = false;
+		dz_start(info);
 	}
 }
 
 /*
  * ------------------------------------------------------------
- * dz_close()
+ * dz_break_ctl ()
  *
- * This routine is called when the serial port gets closed.  First, we
- * wait for the last remaining data to be sent.  Then, we turn off
- * the transmit enable and receive enable flags.
+ * Send a break on the line.  The DZ asserts a break for as long
+ * as the break bit matching the line is set in the transmit data
+ * register; writing the register again without it ends the break.
+ * ------------------------------------------------------------
+ */
+static int dz_break_ctl(struct tty_struct *tty, int state)
+{
+	struct dz_serial *info = tty->driver_data;
+	unsigned short brk = DZ_BRK0 << info->line;
+	unsigned long flags;
+
+	spin_lock_irqsave(&info->lock, flags);
+	dz_out(info, DZ_TDR, state ? brk : 0);
+	spin_unlock_irqrestore(&info->lock, flags);
+
+	return 0;
+}
+
+/*
+ * ------------------------------------------------------------
+ * dz_close ()
+ *
+ * This routine is called when the serial port gets closed.  The
+ * generic tty port helper waits for the last remaining data to
+ * be sent and then calls our shutdown hook, which turns off the
+ * transmit enable and receive enable flags.
  * ------------------------------------------------------------
  */
 static void dz_close(struct tty_struct *tty, struct file *filp)
 {
-	struct dz_serial * info = (struct dz_serial *)tty->driver_data;
-	unsigned long flags;
+	struct dz_serial *info = tty->driver_data;
 
-	if (!info)
-		return;
-
-	save_and_cli(flags);
-
-	if (tty_hung_up_p(filp)) {
-		restore_flags(flags);
-		return;
-	}
-
-	if ((tty->count == 1) && (info->count != 1)) {
-		/*
-		 * Uh, oh.  tty->count is 1, which means that the tty structure
-		 * will be freed.  Info->count should always be one in these
-		 * conditions.  If it's greater than one, we've got real
-		 * problems, since it means the serial port won't be shutdown.
-		 */
-		printk("dz_close: bad serial port count; tty->count is 1, "
-		       "info->count is %d\n", info->count);
-		info->count = 1;
-	}
-
-	if (--info->count < 0) {
-		printk("ds_close: bad serial port count for ttyS%02d: %d\n",
-		       info->line, info->count);
-		info->count = 0;
-	}
-
-	if (info->count) {
-		restore_flags(flags);
-		return;
-	}
-	info->flags |= DZ_CLOSING;
-	/*
-	 * Now we wait for the transmit buffer to clear; and we notify the line
-	 * discipline to only process XON/XOFF characters.
-	 */
-	tty->closing = 1;
-
-	if (info->closing_wait != DZ_CLOSING_WAIT_NONE)
-		tty_wait_until_sent(tty, info->closing_wait);
-
-	/*
-	 * At this point we stop accepting input.  To do this, we disable the
-	 * receive line status interrupts.
-	 */
-	shutdown(info);
-
-	if (tty->driver->flush_buffer)
-		tty->driver->flush_buffer (tty);
-	if (tty->ldisc.flush_buffer)
-		tty->ldisc.flush_buffer (tty);
-	tty->closing = 0;
-	info->event = 0;
-	info->tty = 0;
-
-	tty_ldisc_flush(tty);
-
-	if (info->blocked_open) {
-		if (info->close_delay) {
-			current->state = TASK_INTERRUPTIBLE;
-			schedule_timeout(info->close_delay);
-		}
-		wake_up_interruptible(&info->open_wait);
-	}
-
-	info->flags &= ~(DZ_NORMAL_ACTIVE | DZ_CLOSING);
-	wake_up_interruptible(&info->close_wait);
-
-	restore_flags(flags);
+	tty_port_close(&info->port, tty, filp);
 }
 
 /*
  * dz_hangup () --- called by tty_hangup() when a hangup is signaled.
  */
-static void dz_hangup (struct tty_struct *tty)
+static void dz_hangup(struct tty_struct *tty)
 {
-	struct dz_serial *info = (struct dz_serial *) tty->driver_data;
+	struct dz_serial *info = tty->driver_data;
 
 	dz_flush_buffer(tty);
-	shutdown(info);
-	info->event = 0;
-	info->count = 0;
-	info->flags &= ~DZ_NORMAL_ACTIVE;
-	info->tty = 0;
-	wake_up_interruptible(&info->open_wait);
+	tty_port_hangup(&info->port);
 }
 
 /*
  * ------------------------------------------------------------
- * rs_open() and friends
+ * dz_open () and friends
  * ------------------------------------------------------------
  */
-static int block_til_ready(struct tty_struct *tty, struct file *filp,
-                           struct dz_serial *info)
+static int dz_open(struct tty_struct *tty, struct file *filp)
 {
-	DECLARE_WAITQUEUE(wait, current);
-	int retval;
-	int do_clocal = 0;
+	int line = tty->index;
 
-	/*
-	 * If the device is in the middle of being closed, then block
-	 * until it's done, and then try again.
-	 */
-	if (info->flags & DZ_CLOSING) {
-		interruptible_sleep_on(&info->close_wait);
-		return -EAGAIN;
-	}
-
-	/*
-	 * If non-blocking mode is set, or the port is not enabled, then make
-	 * the check up front and then exit.
-	 */
-	if ((filp->f_flags & O_NONBLOCK) ||
-	    (tty->flags & (1 << TTY_IO_ERROR))) {
-		info->flags |= DZ_NORMAL_ACTIVE;
-
-		return 0;
-	}
-
-	if (tty->termios->c_cflag & CLOCAL)
-		do_clocal = 1;
-
-	/*
-	 * Block waiting for the carrier detect and the line to become free
-	 * (i.e., not in use by the callout).  While we are in this loop,
-	 * info->count is dropped by one, so that dz_close() knows when to free
-	 * things.  We restore it upon exit, either normal or abnormal.
-	 */
-	retval = 0;
-	add_wait_queue(&info->open_wait, &wait);
-
-	info->count--;
-	info->blocked_open++;
-	while (1) {
-		set_current_state(TASK_INTERRUPTIBLE);
-		if (tty_hung_up_p (filp) || !(info->is_initialized)) {
-			retval = -EAGAIN;
-			break;
-		}
-		if (!(info->flags & DZ_CLOSING) && do_clocal)
-			break;
-		if (signal_pending(current)) {
-			retval = -ERESTARTSYS;
-			break;
-		}
-		schedule();
-	}
-
-	current->state = TASK_RUNNING;
-	remove_wait_queue (&info->open_wait, &wait);
-	if (!tty_hung_up_p(filp))
-		info->count++;
-	info->blocked_open--;
-
-	if (retval)
-		return retval;
-	info->flags |= DZ_NORMAL_ACTIVE;
-	return 0;
-}
-
-/*
- * This routine is called whenever a serial port is opened.  It
- * enables interrupts for a serial port. It also performs the
- * serial-specific initialization for the tty structure.
- */
-static int dz_open (struct tty_struct *tty, struct file *filp)
-{
-	struct dz_serial *info;
-	int retval, line;
-
-	line = tty->index;
-
-	if ((line < 0) || (line >= DZ_NB_PORT))
+	if (line < 0 || line >= DZ_NB_PORT)
 		return -ENODEV;
 
-	info = lines[line];
-	info->count++;
+	tty->driver_data = lines[line];
 
-	tty->driver_data = info;
-	info->tty = tty;
-
-	/*
-	 * Start up serial port
-	 */
-	retval = startup (info);
-	if (retval)
-		return retval;
-
-	retval = block_til_ready (tty, filp, info);
-	if (retval)
-		return retval;
-
-	return 0;
+	return tty_port_open(&lines[line]->port, tty, filp);
 }
 
-static void show_serial_version (void)
+/*
+ * ------------------------------------------------------------
+ * The tty port operations.  Port level bookkeeping (open count,
+ * blocking opens, close delays) is left to the generic code.
+ * ------------------------------------------------------------
+ */
+static int dz_activate(struct tty_port *port, struct tty_struct *tty)
 {
-	printk("%s%s\n", dz_name, dz_version);
+	struct dz_serial *info = container_of(port, struct dz_serial, port);
+
+	return startup(info, tty);
+}
+
+static void dz_port_shutdown(struct tty_port *port)
+{
+	struct dz_serial *info = container_of(port, struct dz_serial, port);
+
+	shutdown(info);
+}
+
+static void dz_dtr_rts(struct tty_port *port, bool active)
+{
+	struct dz_serial *info = container_of(port, struct dz_serial, port);
+	unsigned long flags;
+	unsigned short tmp;
+
+	/*
+	 * Only the modem line has a DTR bit in the transmit control
+	 * register; there is nothing to do for the other lines.
+	 */
+	if (info->line != DZ_MODEM)
+		return;
+
+	spin_lock_irqsave(&info->lock, flags);
+	tmp = dz_in(info, DZ_TCR);
+	if (active)
+		tmp |= DZ_MODEM_DTR;
+	else
+		tmp &= ~DZ_MODEM_DTR;
+	dz_out(info, DZ_TCR, tmp);
+	spin_unlock_irqrestore(&info->lock, flags);
+}
+
+static const struct tty_port_operations dz_port_ops = {
+	.dtr_rts	= dz_dtr_rts,
+	.shutdown	= dz_port_shutdown,
+	.activate	= dz_activate,
+};
+
+static void show_serial_version(void)
+{
+	pr_info("DECstation DZ serial driver version 1.02\n");
 }
 
 #ifdef CONFIG_SERIO
-static spinlock_t dz_serio_lock = SPIN_LOCK_UNLOCKED;
+static DEFINE_SPINLOCK(dz_serio_lock);
 
-static int
-dz_serio_write (struct serio *serio, unsigned char one_byte)
+static int dz_serio_write(struct serio *serio, unsigned char one_byte)
 {
 	struct dz_serial *info = serio->port_data;
 	unsigned long flags;
 
-	spin_lock_irqsave (&dz_serio_lock, flags);
-	dz_write (info->tty, &one_byte, sizeof (one_byte));
-	spin_unlock_irqrestore (&dz_serio_lock, flags);
+	if (!info->port.tty)
+		return -ENODEV;
+
+	spin_lock_irqsave(&dz_serio_lock, flags);
+	dz_write(info->port.tty, &one_byte, sizeof(one_byte));
+	spin_unlock_irqrestore(&dz_serio_lock, flags);
 
 	return 0;
 }
 
-static int
-dz_serio_open (struct serio *serio)
+static int dz_serio_open(struct serio *serio)
 {
 	struct dz_serial *info = serio->port_data;
 	unsigned long flags;
 	int ret;
 
-	spin_lock_irqsave (&dz_serio_lock, flags);
+	spin_lock_irqsave(&dz_serio_lock, flags);
 	if (info->serio_opened == 0) {
 		info->serio_opened = 1;
 		ret = 0;
 	} else
 		ret = -EBUSY;
-	spin_unlock_irqrestore (&dz_serio_lock, flags);
+	spin_unlock_irqrestore(&dz_serio_lock, flags);
 
 	return ret;
 }
 
-static void
-dz_serio_close (struct serio *serio)
+static void dz_serio_close(struct serio *serio)
 {
 	struct dz_serial *info = serio->port_data;
 	unsigned long flags;
 
-	spin_lock_irqsave (&dz_serio_lock, flags);
+	spin_lock_irqsave(&dz_serio_lock, flags);
 	info->serio_opened = 0;
-	spin_unlock_irqrestore (&dz_serio_lock, flags);
+	spin_unlock_irqrestore(&dz_serio_lock, flags);
 }
 #endif /* CONFIG_SERIO */
 
 static struct tty_driver *serial_driver;
 
-static struct tty_operations serial_ops = {
-	.open = dz_open,
-	.close = dz_close,
-	.write = dz_write,
-	.flush_chars = dz_flush_chars,
-	.write_room = dz_write_room,
+static const struct tty_operations serial_ops = {
+	.open		= dz_open,
+	.close		= dz_close,
+	.write		= dz_write,
+	.flush_chars	= dz_flush_chars,
+	.write_room	= dz_write_room,
 	.chars_in_buffer = dz_chars_in_buffer,
-	.flush_buffer = dz_flush_buffer,
-	.ioctl = dz_ioctl,
-	.throttle = dz_throttle,
-	.unthrottle = dz_unthrottle,
-	.send_xchar = dz_send_xchar,
-	.set_termios = dz_set_termios,
-	.stop = dz_stop,
-	.start = dz_start,
-	.hangup = dz_hangup,
+	.flush_buffer	= dz_flush_buffer,
+	.throttle	= dz_throttle,
+	.unthrottle	= dz_unthrottle,
+	.send_xchar	= dz_send_xchar,
+	.set_termios	= dz_set_termios,
+	.stop		= dz_stop_tty,
+	.start		= dz_start_tty,
+	.hangup		= dz_hangup,
+	.break_ctl	= dz_break_ctl,
+	.get_serial	= dz_get_serial,
+	.set_serial	= dz_set_serial,
+	.get_icount	= dz_get_icount,
 };
 
+/*
+ * ------------------------------------------------------------
+ * dz_probe ()
+ *
+ * The chip is memory mapped by the VSBUS and delivers one RX and
+ * one TX interrupt shared by all four lines.
+ * ------------------------------------------------------------
+ */
 static int __init dz_probe(struct vsbus_device *vsbus_dev)
 {
-	int i, flags;
-	unsigned long base_addr;
 	struct dz_serial *info;
+	unsigned long base;
+	int i;
 
-        printk("dz_probe: name = %s, base = 0x%08x, irqindex = %d\n",
-                vsbus_dev->dev.bus_id, vsbus_dev->phys_base, vsbus_dev->vsbus_irq);
+	pr_info("dz: %s at 0x%08x, irqindex %d\n", dev_name(&vsbus_dev->dev),
+		vsbus_dev->phys_base, vsbus_dev->vsbus_irq);
 
-	serial_driver = alloc_tty_driver(DZ_NB_PORT);
-	if (!serial_driver)
-		return -ENOMEM;
+	serial_driver = tty_alloc_driver(DZ_NB_PORT, TTY_DRIVER_REAL_RAW);
+	if (IS_ERR(serial_driver))
+		return PTR_ERR(serial_driver);
 
 	show_serial_version();
 
-	serial_driver->owner = THIS_MODULE;
-	serial_driver->devfs_name = "tts/";
+	serial_driver->driver_name = "dz";
 	serial_driver->name = "ttyS";
 	serial_driver->major = TTY_MAJOR;
 	serial_driver->minor_start = 64;
@@ -1301,155 +968,148 @@ static int __init dz_probe(struct vsbus_device *vsbus_dev)
 	serial_driver->subtype = SERIAL_TYPE_NORMAL;
 	serial_driver->init_termios = tty_std_termios;
 	serial_driver->init_termios.c_cflag = B9600 | CS8 | CREAD | HUPCL |
-	                                     CLOCAL;
-	serial_driver->flags = TTY_DRIVER_REAL_RAW | TTY_DRIVER_NO_DEVFS;
+					      CLOCAL;
+	serial_driver->init_termios.c_ispeed = 9600;
+	serial_driver->init_termios.c_ospeed = 9600;
 	tty_set_operations(serial_driver, &serial_ops);
 
-	if (tty_register_driver(serial_driver))
-		panic("Couldn't register serial driver\n");
+	if (tty_register_driver(serial_driver)) {
+		pr_err("dz: couldn't register the serial driver\n");
+		tty_driver_kref_put(serial_driver);
+		return -ENODEV;
+	}
 
-	/* FIXME: check this for NULL */
-	base_addr = (unsigned long) ioremap(vsbus_dev->phys_base, 16);
+	base = (unsigned long)ioremap(vsbus_dev->phys_base, 16);
+	if (!base) {
+		pr_err("dz: unable to map the registers\n");
+		return -ENOMEM;
+	}
 
-	local_irq_save(flags);
-	for (i=0; i < DZ_NB_PORT;  i++) {
+	for (i = 0; i < DZ_NB_PORT; i++) {
 		info = &multi[i];
 		lines[i] = info;
-		info->magic = SERIAL_MAGIC;
-
-		info->port = base_addr;
+		info->base = base;
 		info->line = i;
-		info->tty = 0;
-		info->close_delay = 50;
-		info->closing_wait = 3000;
 		info->x_char = 0;
-		info->event = 0;
-		info->count = 0;
-		info->blocked_open = 0;
-		INIT_WORK(&info->tqueue, do_softint, info);
-		INIT_WORK(&info->tqueue_hangup, do_serial_hangup, info);
-		init_waitqueue_head(&info->open_wait);
-		init_waitqueue_head(&info->close_wait);
+		info->baud_base = 9600;
+		spin_lock_init(&info->lock);
+		INIT_WORK(&info->tqueue, do_softint);
+		tty_port_init(&info->port);
+		info->port.ops = &dz_port_ops;
+		info->port.close_delay = msecs_to_jiffies(50);
+		info->port.closing_wait = msecs_to_jiffies(3000);
 
-		/*
-		 * If we are pointing to address zero then punt - not correctly
-		 * set up in setup.c to handle this.
-		 */
-		if (! info->port)
-			return 0;
+		pr_info("ttyS%02d at 0x%08lx\n", info->line, info->base);
 
-		printk("ttyS%02d at 0x%04x\n", info->line, info->port);
-
-		tty_register_device(serial_driver, info->line, NULL);
+		if (IS_ERR(tty_port_register_device(&info->port, serial_driver,
+						    info->line, NULL))) {
+			pr_err("dz: unable to register ttyS%02d\n", info->line);
+			return -ENODEV;
+		}
 
 #ifdef CONFIG_SERIO
-		memset (&info->serio, 0, sizeof (struct serio));
 		info->serio.port_data = info;
 		info->serio.id.type = SERIO_RS232;
 
 		switch (i) {
-			case DZ_KEYBOARD:
-				info->serio.id.type |= SERIO_LKKBD;
-				sprintf (info->serio.name, "dzkbd");
-				sprintf (info->serio.phys, "dz/line0");
-				break;
-			case DZ_MOUSE:
-				info->serio.id.type |= SERIO_VSXXXAA;
-				sprintf (info->serio.name, "dzmouse");
-				sprintf (info->serio.phys, "dz/line1");
-				break;
-			case DZ_MODEM:
-				sprintf (info->serio.name, "dz");
-				sprintf (info->serio.phys, "dz/line2");
-				break;
-			case DZ_PRINTER:
-				sprintf (info->serio.name, "dz");
-				sprintf (info->serio.phys, "dz/line3");
-				break;
+		case DZ_KEYBOARD:
+			info->serio.id.type |= SERIO_LKKBD;
+			strscpy(info->serio.name, "dzkbd", sizeof(info->serio.name));
+			strscpy(info->serio.phys, "dz/line0", sizeof(info->serio.phys));
+			break;
+		case DZ_MOUSE:
+			info->serio.id.type |= SERIO_VSXXXAA;
+			strscpy(info->serio.name, "dzmouse", sizeof(info->serio.name));
+			strscpy(info->serio.phys, "dz/line1", sizeof(info->serio.phys));
+			break;
+		case DZ_MODEM:
+			strscpy(info->serio.name, "dz", sizeof(info->serio.name));
+			strscpy(info->serio.phys, "dz/line2", sizeof(info->serio.phys));
+			break;
+		case DZ_PRINTER:
+			strscpy(info->serio.name, "dz", sizeof(info->serio.name));
+			strscpy(info->serio.phys, "dz/line3", sizeof(info->serio.phys));
+			break;
 		}
 
 		info->serio.open = dz_serio_open;
 		info->serio.close = dz_serio_close;
 		info->serio.write = dz_serio_write;
 
-		serio_register_port (&info->serio);
+		serio_register_port(&info->serio);
 #endif /* CONFIG_SERIO */
 	}
 
-	/* Reset the chip */
 #ifndef CONFIG_SERIAL_CONSOLE
-	{
-		int tmp;
-		dz_out(info, DZ_CSR, DZ_CLR);
-		while ((tmp = dz_in(info,DZ_CSR)) & DZ_CLR);
+	/* Reset the chip */
+	dz_out(&multi[0], DZ_CSR, DZ_CLR);
+	while (dz_in(&multi[0], DZ_CSR) & DZ_CLR)
+		;
 
-		/* Enable scanning */
-		dz_out(info, DZ_CSR, DZ_MSE);
-	}
-#endif
+	/* Enable scanning */
+	dz_out(&multi[0], DZ_CSR, DZ_MSE);
+#endif /* !CONFIG_SERIAL_CONSOLE */
 
 	/*
-	 * Order matters here... the trick is that flags is updated... in
-	 * request_irq - to immediatedly obliterate it is unwise.
-	 */
-	local_irq_restore(flags);
-
-	/* The bus-specific IRQ we are handed in the vsbus_dev
+	 * The bus-specific IRQ we are handed in the vsbus_dev
 	 * structure is the TX interrupt.  The RX is always the
 	 * next one up.
 	 */
-	printk("dz.c: using irq rx %d(bus %d), irq tx %d(bus %d)\n",
+	pr_info("dz: using irq rx %d (bus %d), irq tx %d (bus %d)\n",
 		vsbus_irqindex_to_irq(vsbus_dev->vsbus_irq + 1),
 		vsbus_dev->vsbus_irq + 1,
 		vsbus_irqindex_to_irq(vsbus_dev->vsbus_irq),
 		vsbus_dev->vsbus_irq);
 
-	if (vsbus_request_irq (vsbus_dev->vsbus_irq, dz_interrupt_tx, SA_INTERRUPT, "DZ-TX", lines[0]))
-		panic ("Unable to register DZ TX interrupt\n");
-	if (vsbus_request_irq (vsbus_dev->vsbus_irq + 1, dz_interrupt_rx, SA_INTERRUPT, "DZ-RX", lines[0]))
-		panic ("Unable to register DZ RX interrupt\n");
+	if (vsbus_request_irq(vsbus_dev->vsbus_irq, dz_interrupt_tx, 0,
+			      "DZ-TX", lines[0]))
+		panic("Unable to register DZ TX interrupt\n");
+	if (vsbus_request_irq(vsbus_dev->vsbus_irq + 1, dz_interrupt_rx, 0,
+			      "DZ-RX", lines[0]))
+		panic("Unable to register DZ RX interrupt\n");
 
 	/* enable scanning */
-	dz_out(info, DZ_CSR, DZ_MSE);
+	dz_out(lines[0], DZ_CSR, DZ_MSE);
 
 	return 0;
 }
 
 #ifdef CONFIG_SERIAL_CONSOLE
 
-static void dz_console_put_char (unsigned char ch)
+static void dz_console_put_char(unsigned char ch)
 {
 	unsigned long flags;
-	int  loops = 2500;
+	int loops = 2500;
 	unsigned short tmp = ch;
-        unsigned short tcr, mask;
+	unsigned short tcr, mask;
+
 	/*
-	 * this code sends stuff out to serial device - spinning its wheels and
-	 * waiting.
+	 * this code sends stuff out to serial device - spinning its wheels
+	 * and waiting.
 	 */
 
-	/* force the issue - point it at lines[3]*/
+	/* force the issue - point it at lines[3] */
 	dz_console = &multi[CONSOLE_LINE];
 
-	save_and_cli(flags);
+	local_irq_save(flags);
 
 	mask = 1 << dz_console->line;
-	tcr = dz_in (dz_console, DZ_TCR);       /* read the TX flag */
+	tcr = dz_in(dz_console, DZ_TCR);	/* read the TX flag */
 	dz_out(dz_console, DZ_TCR, mask);
 
 	/* spin our wheels */
-	while (((dz_in(dz_console, DZ_CSR) & DZ_TRDY) != DZ_TRDY) &&  loops--)
+	while (((dz_in(dz_console, DZ_CSR) & DZ_TRDY) != DZ_TRDY) && loops--)
 		;
 
 	/* Actually transmit the character. */
 	dz_out(dz_console, DZ_TDR, tmp);
 
 	/* spin our wheels */
-	while (((dz_in(dz_console,DZ_CSR) & DZ_TRDY) != DZ_TRDY) &&  loops--)
+	while (((dz_in(dz_console, DZ_CSR) & DZ_TRDY) != DZ_TRDY) && loops--)
 		;
 	dz_out(dz_console, DZ_TCR, tcr);
 
-	restore_flags(flags);
+	local_irq_restore(flags);
 }
 
 /*
@@ -1460,13 +1120,9 @@ static void dz_console_put_char (unsigned char ch)
  * The console must be locked when we get here.
  * -------------------------------------------------------------------
  */
-static void dz_console_print (struct console *cons,
-			      const char *str,
-			      unsigned int count)
+static void dz_console_print(struct console *cons, const char *str,
+			     unsigned int count)
 {
-#ifdef DEBUG_DZ
-	prom_printf((char *)str);
-#endif
 	while (count--) {
 		if (*str == '\n')
 			dz_console_put_char('\r');
@@ -1487,7 +1143,7 @@ static int __init dz_console_setup(struct console *co, char *options)
 	int parity = 'n';
 	int cflag = CREAD | HUPCL | CLOCAL;
 	char *s;
-	unsigned short mask,tmp;
+	unsigned short mask, tmp;
 
 	if (options) {
 		baud = simple_strtoul(options, NULL, 10);
@@ -1497,7 +1153,7 @@ static int __init dz_console_setup(struct console *co, char *options)
 		if (*s)
 			parity = *s++;
 		if (*s)
-			bits   = *s - '0';
+			bits = *s - '0';
 	}
 
 	/*
@@ -1527,7 +1183,7 @@ static int __init dz_console_setup(struct console *co, char *options)
 		cflag |= DZ_CS8;
 		break;
 	}
-	switch(parity) {
+	switch (parity) {
 	case 'o':
 	case 'O':
 		cflag |= DZ_PARODD;
@@ -1539,44 +1195,42 @@ static int __init dz_console_setup(struct console *co, char *options)
 	}
 	co->cflag = cflag;
 
-	/* TOFIX: force to console line */
+	/* FIXME: force to console line */
 	dz_console = &multi[CONSOLE_LINE];
-	dz_console->port = (unsigned long)dz11_addr;
+	dz_console->base = (unsigned long)dz11_addr;
 	dz_console->line = CONSOLE_LINE;
+	dz_console->is_console = 1;
 
 	/* This line locks up Dave Airlie's VS3100m38 after HALT */
 	/* dz_out(dz_console, DZ_CSR, DZ_CLR); */
 
-	while ((tmp = dz_in(dz_console,DZ_CSR)) & DZ_CLR)
+	while (dz_in(dz_console, DZ_CSR) & DZ_CLR)
 		;
 
 	/* enable scanning */
 	dz_out(dz_console, DZ_CSR, DZ_MSE);
 
-        /*  Set up flags... */
-	dz_console->cflags = 0;
-	dz_console->cflags |= DZ_B9600;
-	dz_console->cflags |= DZ_CS8;
-	dz_console->cflags |= DZ_PARENB;
-	dz_out (dz_console, DZ_LPR, dz_console->cflags);
+	/* Set up flags... */
+	dz_console->cflags = DZ_B9600 | DZ_CS8 | DZ_PARENB;
+	dz_out(dz_console, DZ_LPR, dz_console->cflags);
 
 	mask = 1 << dz_console->line;
-	tmp = dz_in (dz_console, DZ_TCR);       /* read the TX flag */
+	tmp = dz_in(dz_console, DZ_TCR);	/* read the TX flag */
 	if (!(tmp & mask)) {
-		tmp |= mask;                   /* set the TX flag */
-		dz_out (dz_console, DZ_TCR, tmp);
+		tmp |= mask;			/* set the TX flag */
+		dz_out(dz_console, DZ_TCR, tmp);
 	}
 
 	return 0;
 }
 
 static struct console dz_sercons = {
-	.name	= "ttyS",
-	.write	= dz_console_print,
-	.device	= dz_console_device,
-	.setup	= dz_console_setup,
-	.flags	= CON_CONSDEV,
-	.index	= CONSOLE_LINE,
+	.name		= "ttyS",
+	.write		= dz_console_print,
+	.device		= dz_console_device,
+	.setup		= dz_console_setup,
+	.flags		= CON_CONSDEV,
+	.index		= CONSOLE_LINE,
 };
 
 void __init dz_serial_console_init(void)
@@ -1584,7 +1238,13 @@ void __init dz_serial_console_init(void)
 	register_console(&dz_sercons);
 }
 
-#endif /* ifdef CONFIG_SERIAL_CONSOLE */
+#else /* !CONFIG_SERIAL_CONSOLE */
+
+void dz_serial_console_init(void)
+{
+}
+
+#endif /* CONFIG_SERIAL_CONSOLE */
 
 static struct vsbus_driver dz_driver = {
 	.probe	= dz_probe,
@@ -1601,4 +1261,3 @@ static int __init dz_init_new(void)
 module_init(dz_init_new);
 
 MODULE_LICENSE("GPL");
-
