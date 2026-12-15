@@ -8,6 +8,7 @@ SuperH Interfaces Guide
     :maxdepth: 1
 
     booting
+    dreamcast
     new-machine
     register-banks
 
