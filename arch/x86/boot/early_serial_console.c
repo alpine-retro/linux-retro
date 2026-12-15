@@ -23,7 +23,7 @@
 #define PIT_MODE        0x77
 #define IO_WAIT         0x5f
 
-#elif defined(CONFIG_X86_TOWNS)
+#elif defined(CONFIG_X86_TOWNS) || defined(CONFIG_X86_FMR)
 #define DEFAULT_SERIAL_PORT 0xa00 /* ttyS0 */
 
 #define XMTRDY          0x01
@@ -70,7 +70,7 @@
 #define MSR             6       /*  Modem Status              */
 #define DLL             0       /*  Divisor Latch Low         */
 #define DLH             1       /*  Divisor latch High        */
-#endif /* CONFIG_X86_PC9800 || CONFIG_X86_TOWNS */
+#endif /* CONFIG_X86_PC9800 || CONFIG_X86_TOWNS || CONFIG_X86_FMR */
 
 #define DEFAULT_BAUD 9600
 
@@ -88,7 +88,7 @@ static void pc9800_serial_write_command(int command)
 
 static void early_serial_init(int port, int baud)
 {
-#if defined(CONFIG_X86_TOWNS)
+#if defined(CONFIG_X86_TOWNS) || defined(CONFIG_X86_FMR)
 	unsigned int pit_cr, pit_cntr, pit_set;
 	int i;
 #elif !defined(CONFIG_X86_PC9800)
@@ -127,7 +127,7 @@ static void early_serial_init(int port, int baud)
 	/* RTS, DTR, error reset, receiver and transmitter enable. */
 	pc9800_serial_write_command(0x37);
 
-#elif defined(CONFIG_X86_TOWNS)
+#elif defined(CONFIG_X86_TOWNS) || defined(CONFIG_X86_FMR)
 	/* go to Command Register */
 	outb(UART_MCR_DTR | UART_MCR_RTS |
 	     UART_MCR_RXEN | UART_MCR_TXE, port+CMD);
@@ -223,6 +223,12 @@ static void parse_earlyprintk(void)
 			pos += 5;
 		}
 #endif
+#ifdef CONFIG_X86_FMR
+		if (!strncmp(arg, "fmr", 3)) {
+			port = DEFAULT_SERIAL_PORT;
+			pos += 3;
+		}
+#endif
 
 		if (arg[pos] == ',')
 			pos++;
@@ -240,7 +246,7 @@ static void parse_earlyprintk(void)
 			else
 				pos = e - arg;
 		} else if (!strncmp(arg + pos, "ttyS", 4)) {
-#ifdef CONFIG_X86_TOWNS
+#if defined(CONFIG_X86_TOWNS) || defined(CONFIG_X86_FMR)
 			static const int bases[] = { 0xa00, 0xc80 };
 #else
 			static const int bases[] = { 0x3f8, 0x2f8 };
@@ -270,7 +276,7 @@ static void parse_earlyprintk(void)
 
 #ifdef CONFIG_X86_PC9800
 /* The PC-98 has the built-in 8251, not an 8250-style UART. */
-#elif defined(CONFIG_X86_TOWNS)
+#elif defined(CONFIG_X86_TOWNS) || defined(CONFIG_X86_FMR)
 #define BASE_BAUD ( 1228800 / 16 )
 static unsigned int probe_baud(int port)
 {
