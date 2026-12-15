@@ -31,6 +31,9 @@
 extern long syscall_trace_enter(struct pt_regs *regs);
 extern void syscall_trace_exit(struct pt_regs *regs);
 
+/* signal.c */
+asmlinkage long sys_rt_sigreturn(void);
+
 /*
  * The VAX page size is 4kB, so the offset a program passes to mmap2 is in
  * units of that.
@@ -144,7 +147,7 @@ void syscall_handler(struct pt_regs *regs, void *excep_info)
 	"	pushl %1		\n"
 	"	subl2 %2,%%sp		\n"
 	"1:	movc3 %2,4(%4),(%%sp)	\n"
-	"	calls %3, %5		\n"
+	"	calls %3, (%5)		\n"
 	"	brb 3f			\n"
 	"2:	movl %6, %%r0		\n"
 	"3:	movl %%r0, %0		\n"
@@ -157,7 +160,7 @@ void syscall_handler(struct pt_regs *regs, void *excep_info)
 	  "g"(nr_args * 4),			/* 2 - number of syscall argument bytes to copy */
 	  "g"(nr_args + 1),			/* 3 - number of syscall arguments + explicit "regs" ptr*/
 	  "r"(user_ap),				/* 4 - source for syscall arguments */
-	  "g"(fn),				/* 5 - syscall function ptr */
+	  "r"(fn),				/* 5 - syscall function ptr */
 	  "g"(-EFAULT)				/* 6 - Return -EFAULT if calling the syscall failed */
 	: "r0", "r1", "r2", "r3", "r4", "r5");
 

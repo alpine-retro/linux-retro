@@ -34,7 +34,7 @@
 
 #include "interrupt.h"  /* Local, private definitions */
 
-int do_signal(sigset_t *oldset, struct pt_regs *regs); /* signal.c */
+void do_signal(struct pt_regs *regs); /* signal.c */
 
 /* Defined in entry.S */
 extern void irqvec_handler(void);
@@ -515,7 +515,7 @@ ret_with_reschedule:
 	/* Check for pending signals */
 	if (test_thread_flag(TIF_SIGPENDING)) {
 		/* FIXME: do we need to check the IPL here (i386 does a sti here) */
-		do_signal(0, regs);
+		do_signal(regs);
 	}
 
 done:
