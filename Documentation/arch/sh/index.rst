@@ -9,6 +9,7 @@ SuperH Interfaces Guide
 
     booting
     dreamcast
+    pdk7105
     new-machine
     register-banks
 

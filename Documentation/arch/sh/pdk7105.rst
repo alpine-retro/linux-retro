@@ -1,0 +1,78 @@
+.. SPDX-License-Identifier: GPL-2.0
+
+==========================
+STMicroelectronics PDK7105
+==========================
+
+The PDK7105 is ST's reference board for the STi7105 set-top box SoC.  The
+CPU is an ST40-300: it implements the SH-4 instruction set and has a PMB,
+but it does not implement the SH-4A instructions.  The board boots an
+SH-4 kernel from U-Boot, which has already mapped RAM through the PMB and
+left ASC2 running.
+
+This port is taken from the ``pdk7105`` branch of the linux-mips tree,
+which carries it on top of v7.4-rc3, and brings it to v6.12.
+
+What the port provides
+======================
+
+``arch/sh/kernel/cpu/sh4/setup-st40.c``
+    The ST40-300 probe and the INTC2 sources the board uses, plus the
+    fixed TMU (66 MHz) and ASC (100 MHz) clocks that U-Boot leaves
+    behind.  The INTC2 table covers only the TMU, ASC2, the two USB host
+    groups, the GMAC and the infrared block, because ``intc_enum`` is an
+    unsigned char and the full STi7105 source list does not fit in it.
+
+``arch/sh/boards/board-pdk7105.c``
+    The board: console, USB storage root (the onboard port comes up
+    first so the stick is the first SCSI disk), the on-chip GMAC
+    published as an ``stmmaceth`` platform device, the infrared receiver,
+    the PCI memory window and the ``nwhwconf=`` command line handling
+    that carries the MAC and PHY address.
+
+``drivers/irqchip/irq-ilc3.c``
+    The ILC3 demultiplexer, which maps 106 inputs onto the INTC2 events
+    0x200-0x3c0 (Linux IRQs 16-30) that have no mask bit.
+
+``drivers/clk/st/clk-stx7105.c``
+    Clockgen A, read back and published; the mux and PLL fields are
+    never written.
+
+``drivers/pinctrl/pinctrl-sti7105.c``
+    The 17 PIO banks.  Alternate functions are programmed through the
+    sysconf block, not through registers of their own.
+
+``drivers/soc/sti/sti7105-sysconf.c``
+    SYS_CFG and SYS_STA, shared by the PIO driver and the USB power
+    requests.
+
+``drivers/tty/serial/st-asc.c`` and ``drivers/media/rc/st_rc.c``
+    st-asc probes from a platform device and no longer requires a pinctrl
+    state; st-rc falls back to infrared when there is no device tree
+    node.
+
+CPU_HAS_PMB
+===========
+
+The PMB used to be tied to ``CPU_SH4A``, which also selects the SH-4A
+atomic sequences and ``-m4a``.  The port adds ``CPU_HAS_PMB``, selected by
+the SH-4A family except SH4AL-DSP and by the new ``CPU_SUBTYPE_ST40``, and
+makes ``PMB`` depend on that flag.  ``arch/sh/kernel/head_32.S`` used
+``icbi`` after reprogramming the PMB, an SH-4A only instruction, so the
+eight-nop control barrier is used on every other CPU.
+
+Building
+========
+
+``arch/sh/configs/pdk7105_defconfig`` is the board configuration.  The
+kernel is linked at 0x80800000, the cached address of physical
+0x40800000, which is where U-Boot loads the uImage.
+
+Testing
+=======
+
+Compile tested with ``make ARCH=sh CROSS_COMPILE=sh4-linux-gnu-`` against
+``pdk7105_defconfig``.  Nothing here was run on a PDK7105 or on an
+STi7105 based set-top box; the branch the port comes from was developed
+against v7.4-rc3, and everything that the move to v6.12 needed is recorded
+in the commit messages.
