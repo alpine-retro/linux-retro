@@ -43,6 +43,17 @@ static inline unsigned long arch_local_irq_save(void)
 
 static inline void arch_local_irq_restore(unsigned long flags)
 {
+	/*
+	 * REI raises a reserved operand fault when the PSL it restores leaves
+	 * PSL<IS> set with IPL 0 (and in general when the new IPL is higher
+	 * than the current one).  Dropping all the way to IPL 0 while still
+	 * running on the interrupt stack therefore hands the hardware a PSL
+	 * it will refuse: stay at IPL 1 instead, exactly like the
+	 * local_irq_enable() case below.
+	 */
+	if (!(flags & 0x1f) && __psl.is)
+		flags = 1;
+
 	setipl(flags);
 }
 
@@ -52,14 +63,17 @@ static inline void arch_local_irq_disable(void)
 }
 
 /*
- * Do not drop the IPL all the way to 0 while running on the interrupt stack
- * (PSL<IS> set): a second interrupt would then be handled normally, but its
- * REI would return to a PSL with IS set and IPL 0, which the hardware
- * rejects.  Drop to 1 instead so that REI stays happy.
+ * Do not re-enable interrupts while running on the interrupt stack (PSL<IS>
+ * set).  irqvec_handler and ret_from_syscall build and tear down the frame
+ * for a single level of interrupt; a nested one would either land on the
+ * interrupt stack without the saved-SP longword they expect, or return to a
+ * PSL that leaves PSL<IS> set with IPL 0, which the hardware rejects.  Stay
+ * at IPL 31 so that softirq processing (which calls us through
+ * local_irq_enable()) cannot be interrupted.
  */
 static inline void arch_local_irq_enable(void)
 {
-	setipl(__psl.is ? 1 : 0);
+	setipl(__psl.is ? 31 : 0);
 }
 
 static inline bool arch_irqs_disabled_flags(unsigned long flags)

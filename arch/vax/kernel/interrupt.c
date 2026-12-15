@@ -446,9 +446,22 @@ static inline void dispatch_irq(struct pt_regs *regs, struct irqvector *vec)
  */
 static inline void do_irq(struct pt_regs *regs, struct irqvector *vec)
 {
+	struct pt_regs *old_regs = set_irq_regs(regs);
+
+	/*
+	 * The CPU enters an interrupt at the IPL of its vector, which only
+	 * masks the lower levels.  The generic kernel expects a hardirq to
+	 * run with interrupts disabled (irqs_disabled() == true: irq_work,
+	 * lockdep and friends check it), so push the IPL all the way up for
+	 * the duration of the handler.  REI restores the interrupted PSL,
+	 * so there is nothing to undo here.
+	 */
+	local_irq_disable();
+
 	irq_enter();
 	dispatch_irq(regs, vec);
 	irq_exit();
+	set_irq_regs(old_regs);
 }
 
 static inline void do_exception(struct pt_regs *regs, struct irqvector *vec,

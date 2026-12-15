@@ -108,7 +108,7 @@ void __init time_init(void)
 	vax_clockevent.set_state_oneshot = vax_set_oneshot;
 	vax_clockevent.set_state_shutdown = vax_shutdown;
 	vax_clockevent.rating = 100;
-	vax_clockevent.cpumask = cpu_all_mask;
+	vax_clockevent.cpumask = cpu_possible_mask;
 	vax_clockevent.irq = VAX_TIMER_IRQ;
 
 	if (request_irq(VAX_TIMER_IRQ, vax_timer_interrupt, IRQF_TIMER,
