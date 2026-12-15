@@ -4,7 +4,6 @@
 /* FIXME: copied from arm port (or any except i386/alpha ) */
 /* stubs for irq scb code */
 
-#include <linux/config.h>
 #include <linux/threads.h>
 #include <linux/irq.h>
 

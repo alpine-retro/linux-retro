@@ -8,7 +8,6 @@
 #include <linux/types.h>   /* For NULL */
 #include <linux/kernel.h>  /* For printk */
 #include <linux/mm.h>
-#include <linux/config.h>
 #include <linux/init.h>
 #include <linux/device.h>
 

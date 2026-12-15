@@ -1,7 +1,6 @@
 #ifndef _VAX_SYSTEM_H
 #define _VAX_SYSTEM_H
 
-#include <linux/config.h>
 
 #include <asm/page.h>
 #include <asm/mtpr.h>

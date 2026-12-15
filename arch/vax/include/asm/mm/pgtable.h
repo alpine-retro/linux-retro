@@ -6,7 +6,6 @@
 #define _VAX_MM_PGTABLE_H
 
 #ifndef __ASSEMBLY__
-#include <linux/config.h>
 #include <linux/types.h>
 #include <asm/mm/virtmap.h>
 #endif  /* !__ASSEMBLY__ */

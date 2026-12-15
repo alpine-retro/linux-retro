@@ -16,7 +16,6 @@
  * 
  *  This file only addresses the desktop vax CMOS clock.  
  */
-#include <linux/config.h>
 #include <asm/mv.h>       /* machine vector */
 
 #ifndef RTC_PORT

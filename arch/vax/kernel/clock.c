@@ -20,7 +20,6 @@
  *
  */
 
-#include <linux/config.h>
 #include <asm/io.h>		/* For ioremap() */
 #include <asm/mtpr.h>
 #include <asm/mv.h>

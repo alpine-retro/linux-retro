@@ -15,7 +15,6 @@
 #include <linux/kernel.h>	/* For printk */
 #include <linux/init.h>
 #include <linux/device.h>
-#include <linux/config.h>
 
 #include <asm/io.h>
 #include <asm/mtpr.h>

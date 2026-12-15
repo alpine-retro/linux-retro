@@ -1,7 +1,6 @@
 #ifndef _VAX_ATOMIC_H
 #define _VAX_ATOMIC_H
 
-#include <linux/config.h>
 
 /*
  * Atomic operations that C can't guarantee us.  Useful for

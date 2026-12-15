@@ -11,7 +11,6 @@
 #include <linux/init.h>
 #include <linux/device.h>
 #include <linux/mm.h>
-#include <linux/config.h>
 
 #include <asm/mtpr.h>
 #include <asm/mv.h>

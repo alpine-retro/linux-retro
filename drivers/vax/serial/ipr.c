@@ -14,7 +14,6 @@
  * boot-time output in SIMH - KPH 2003-10-13
  */
 
-#include <linux/config.h>
 #include <linux/device.h>
 #include <linux/init.h>
 #include <linux/module.h>

@@ -10,7 +10,6 @@
 #ifndef DZ_SERIAL_H
 #define DZ_SERIAL_H
 
-#include <linux/config.h>
 #ifdef CONFIG_SERIO
 #include <linux/serio.h>
 #endif /* CONFIG_SERIO */
