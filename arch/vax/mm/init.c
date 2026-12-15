@@ -7,7 +7,7 @@
 #include <linux/kernel.h>
 #include <linux/mm.h>
 #include <linux/swap.h>
-#include <linux/bootmem.h>
+#include <linux/memblock.h>
 #include <linux/init.h>
 
 #include <asm/pgtable.h>
@@ -116,87 +116,31 @@ static void kill_page(unsigned long pg)
 #define kill_page(pg)
 #endif
 
-void mem_init(void)
+void __init mem_init(void)
 {
-	max_mapnr = num_physpages = max_low_pfn;
+	set_max_mapnr(max_low_pfn);
+	high_memory = (void *)__va((unsigned long)max_low_pfn << PAGE_SHIFT);
 
 	/* Clear the zero-page */
 	memset(empty_zero_page, 0, PAGE_SIZE);
 
 	/* This will put all low memory onto the freelists */
-	totalram_pages += free_all_bootmem();
-	high_memory = (void *) __va((max_low_pfn) * PAGE_SIZE);
+	memblock_free_all();
 
-	printk("Memory: %luk/%luk available\n",
-			(unsigned long) nr_free_pages() << (PAGE_SHIFT - 10),
-			max_mapnr << (PAGE_SHIFT - 10));
-
-	return;
-}
-
-static void free_reserved_mem(void *start, void *end)
-{
-	void *__start = start;
-
-	for (; __start < end; __start += PAGE_SIZE) {
-		ClearPageReserved(virt_to_page(__start));
-		set_page_count(virt_to_page(__start), 1);
-		free_page((long) __start);
-		totalram_pages++;
-	}
+	pr_info("Memory: %luk/%luk available\n",
+		nr_free_pages() << (PAGE_SHIFT - 10),
+		max_mapnr << (PAGE_SHIFT - 10));
 }
 
 void free_initmem(void)
 {
-	extern char __init_begin, __init_end;
-
-	free_reserved_mem(&__init_begin, &__init_end);
-
-	printk("Freeing unused kernel memory: %Zdk freed\n",
-			(&__init_end - &__init_begin) >> 10);
+	free_initmem_default(POISON_FREE_INITMEM);
 }
-
-void
-show_mem(void)
-{
-	long i, free = 0, total = 0, reserved = 0;
-	long shared = 0, cached = 0;
-
-	printk("\nMem-info:\n");
-	show_free_areas();
-	printk("Free swap:       %6ldkB\n", nr_swap_pages << (PAGE_SHIFT - 10));
-	i = max_mapnr;
-	while (i-- > 0) {
-		total++;
-		if (PageReserved(mem_map + i))
-			reserved++;
-		else if (PageSwapCache(mem_map + i))
-			cached++;
-		else if (!page_count(mem_map + i))
-			free++;
-		else
-			shared += page_count(mem_map + i) - 1;
-	}
-	printk("%ld pages of RAM\n", total);
-	printk("%ld free pages\n", free);
-	printk("%ld reserved pages\n", reserved);
-	printk("%ld pages shared\n", shared);
-	printk("%ld pages swap cached\n", cached);
-	printk("%ld pages in PGD cache\n", pgd_free_list.size);
-}
-
 
 #ifdef CONFIG_BLK_DEV_INITRD
-void free_initrd_mem(unsigned long start, unsigned long end)
+void __init free_initrd_mem(unsigned long start, unsigned long end)
 {
-	if (start < end)
-		printk ("Freeing initrd memory: %ldk freed\n", (end - start) >> 10);
-	for (; start < end; start += PAGE_SIZE) {
-		ClearPageReserved(virt_to_page(start));
-		set_page_count(virt_to_page(start), 1);
-		free_page(start);
-		totalram_pages++;
-	}
+	free_reserved_area((void *)start, (void *)end, -1, "initrd");
 }
 #endif
 

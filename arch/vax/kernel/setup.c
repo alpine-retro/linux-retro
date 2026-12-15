@@ -9,7 +9,7 @@
 
 #include <linux/kernel.h>
 #include <linux/mm.h>
-#include <linux/bootmem.h>
+#include <linux/memblock.h>
 #include <linux/console.h>
 #include <linux/init.h>
 #include <linux/string.h>
@@ -19,6 +19,10 @@
 #include <linux/kdev_t.h>
 #include <linux/root_dev.h>
 #include <linux/notifier.h>
+#include <linux/panic_notifier.h>
+#include <linux/mmzone.h>
+
+#include <asm/system.h>
 
 #include <asm/rpb.h>
 #include <asm/page.h>
@@ -94,82 +98,62 @@ static struct notifier_block vax_panic_block = {
 
 void __init setup_arch(char **cmdline_p)
 {
-	unsigned long zones_size[MAX_NR_ZONES] = { 0, 0, 0 };
-	unsigned int max_dma;
-	unsigned long bootmap_size;
-	unsigned long region_start;
-	unsigned long region_len;
+	unsigned long zones_size[MAX_NR_ZONES] = { 0, };
+	unsigned long memory_end;
 
-	notifier_chain_register(&panic_notifier_list, &vax_panic_block);
+	atomic_notifier_chain_register(&panic_notifier_list, &vax_panic_block);
 
-        /*
+	/*
 	 * Save the command line from the boot block, before it gets
 	 * stomped on.
 	 */
-        memcpy(command_line, kernel_cmd_line,(COMMAND_LINE_SIZE-1));
+	strscpy(command_line, kernel_cmd_line, COMMAND_LINE_SIZE);
 	*cmdline_p = command_line;
-	/* Save unparsed command line copy for /proc/cmdline */
-	memcpy(saved_command_line, command_line, COMMAND_LINE_SIZE-1);
-	saved_command_line[COMMAND_LINE_SIZE-1] = '\0';
-        printk("kernel_cmd_line %8p\n%s\n",kernel_cmd_line,kernel_cmd_line);
+	pr_debug("kernel_cmd_line %8p\n%s\n", kernel_cmd_line, kernel_cmd_line);
 
 	/* Get the SID */
 	vax_cpu.sid = __mfpr(PR_SID);
 
-	/* We expand the system page table in paging_init, so
-	 * it comes before the bootmem allocator. */
-        paging_init();
-
-        /* Initialize bootmem */
-
-	/* We don't have any holes in our physical memory layout,
-	   so we throw everything into the bootmem allocator.
-           Eventually, we will get smarter and use the bad page lists
-	   provided by the console ROM to map out faulty memory.
-	   This also has the side effect of placing the bootmem bitmap
-	   at the start of physical memory.  init_bootmem() also
-	   marks every page as reserved.  We have to explicitly free
-	   available memory ourselves.  (max_pfn comes from RPB.) */
-
-#define PFN_UP(x)	(((x) + PAGE_SIZE-1) >> PAGE_SHIFT)
-#define PAGEALIGNUP(x)	(((x) + PAGE_SIZE-1) & ~(PAGE_SIZE-1))
-#define PAGEALIGNDN(x)	((x) & ~(PAGE_SIZE-1))
-#define PFN_DOWN(x)	((x) >> PAGE_SHIFT)
-
-        bootmap_size = init_bootmem(0, max_pfn);
-
-        printk("bootmap size = %8.8lx\n", bootmap_size);
+	/*
+	 * We expand the system page table in paging_init, so it comes before
+	 * we hand any memory to memblock.
+	 */
+	paging_init();
 
 	/*
-	 * Available memory is now the region from the end of the
-	 * bootmem bitmap to the start of the kernel and from the
-	 * end of the SPT to the end of memory
+	 * The VMB gives us a hole-free physical memory map, so the whole of
+	 * it can go to memblock.  max_pfn is the number of 4k pages, as read
+	 * from the RPB by the boot block.  Eventually we will get smarter and
+	 * use the bad page lists provided by the console ROM to map out faulty
+	 * memory.
 	 */
-	region_start = PAGEALIGNUP(bootmap_size);
-	region_len = PAGEALIGNDN(KERNEL_START_PHYS) - region_start;
+	memory_end = (unsigned long)max_pfn << PAGE_SHIFT;
+	memblock_add(0, memory_end);
 
-	printk("Calling free_bootmem(start=%08lx, len=%08lx)\n",
-			region_start, region_len);
-	free_bootmem(region_start, region_len);
+	/*
+	 * Everything below the kernel image belongs to the VMB, the RPB and
+	 * assorted ROM scratch areas, and the kernel image itself plus the
+	 * system page table that head.S built for us sits above that.
+	 */
+	memblock_reserve(0, KERNEL_START_PHYS);
+	memblock_reserve(KERNEL_START_PHYS,
+			 min((unsigned long)__pa(&_end) - KERNEL_START_PHYS,
+			     memory_end - KERNEL_START_PHYS));
+	memblock_reserve(SPT_BASE, SPT_SIZE);
 
-        region_start = PAGEALIGNUP(__pa(SPT_BASE + SPT_SIZE));
-	region_len = PAGEALIGNDN((max_pfn << PAGE_SHIFT)) - region_start;
+	pr_info("VAX: %luk of memory at %08lx, kernel ends at phys %08lx, "
+		"SPT at %08lx (%luk)\n",
+		memory_end >> 10, 0UL, (unsigned long)__pa(&_end), SPT_BASE,
+		SPT_SIZE >> 10);
 
-	printk("Calling free_bootmem(start=%08lx, len=%08lx)\n",
-			region_start, region_len);
-	free_bootmem(region_start, region_len);
+	/*
+	 * max_pfn is the number of 4K PTEs.  The whole of the VAX physical
+	 * address space is reachable by DMA, so there is no ZONE_DMA and
+	 * everything is ZONE_NORMAL.
+	 */
+	zones_size[ZONE_NORMAL] = max_pfn;
 
-        max_dma = virt_to_phys((char *)MAX_DMA_ADDRESS) >> PAGE_SHIFT;
-
-        /* max_pfn is the number of 4K PTEs */
-        if (max_pfn < max_dma) {
-		zones_size[ZONE_DMA] = max_pfn;
-	} else {
-		zones_size[ZONE_DMA] = max_dma;
-		zones_size[ZONE_NORMAL] = max_pfn - max_dma;
-	}
-
-        free_area_init(zones_size);
+	free_area_init(zones_size);
 
 	/*
 	 * Set up the initial PCB.  We can refer to current because head.S
