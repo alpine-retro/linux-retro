@@ -8,7 +8,6 @@
 #include <linux/sched.h>
 #include <linux/mm.h>
 #include <linux/smp.h>
-#include <linux/smp_lock.h>
 #include <linux/mman.h>
 #include <linux/file.h>
 #include <linux/sem.h>
@@ -16,12 +15,17 @@
 #include <linux/shm.h>
 #include <linux/utsname.h>
 #include <linux/syscalls.h>
+#include <linux/seccomp.h>
 
 #include <asm/uaccess.h>
 #include <asm/ptrace.h>
 #include <asm/unistd.h>
 #include <asm/ipc.h>
 #include <asm/thread_info.h>
+
+/* ptrace.c */
+extern long syscall_trace_enter(struct pt_regs *regs);
+extern void syscall_trace_exit(struct pt_regs *regs);
 
 #include "interrupt.h"  /* Local, private definitions */
 
@@ -275,6 +279,22 @@ void syscall_handler(struct pt_regs *regs, void *excep_info)
 
 	sc_number = *(unsigned int *)(excep_info);
 
+	/* Remember the number for syscall tracing, auditing and seccomp. */
+	current_thread_info()->syscall = sc_number;
+
+	/*
+	 * seccomp in strict mode filters every system call, so it runs
+	 * before the dispatcher even looks at the number.
+	 */
+	secure_computing_strict(sc_number);
+
+	if (unlikely(test_thread_flag(TIF_SYSCALL_TRACE))) {
+		if (syscall_trace_enter(regs)) {
+			regs->r0 = -ENOSYS;
+			return;
+		}
+	}
+
 	/*
 	 * Check if the called syscall is known at all and that it isn't
 	 * a no-longer supported legacy syscall.
@@ -370,7 +390,8 @@ void syscall_handler(struct pt_regs *regs, void *excep_info)
 	  "g"(-EFAULT)				/* 6 - Return -EFAULT if calling the syscall failed */
 	: "r0", "r1", "r2", "r3", "r4", "r5");
 
-	return;
+	if (unlikely(test_thread_flag(TIF_SYSCALL_TRACE)))
+		syscall_trace_exit(regs);
 }
 
 int sys_pipe(unsigned long *fildes)
@@ -378,9 +399,7 @@ int sys_pipe(unsigned long *fildes)
         int fd[2];
         int error;
 
-        lock_kernel();
         error = do_pipe(fd);
-        unlock_kernel();
         if (!error) {
                 if (copy_to_user(fildes, fd, 2*sizeof(int)))
                         error = -EFAULT;
@@ -476,7 +495,6 @@ unsigned long sys_mmap(unsigned long addr, size_t len, int prot,
         struct file * file = NULL;
         unsigned long error = -EFAULT;
 
-        lock_kernel();
         if (!(flags & MAP_ANONYMOUS)) {
                 error = -EBADF;
                 file = fget(fd);
@@ -489,7 +507,6 @@ unsigned long sys_mmap(unsigned long addr, size_t len, int prot,
                 fput(file);
 
 out:
-        unlock_kernel();
         return error;
 }
 

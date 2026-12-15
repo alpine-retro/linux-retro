@@ -30,4 +30,14 @@ struct new_thread_stack {
 			    sizeof(unsigned long) -			\
 			    sizeof(struct new_thread_stack)))
 
+#define current_pt_regs()	task_pt_regs(current)
+
+static inline unsigned long user_stack_pointer(struct pt_regs *regs)
+{
+	return regs->sp;
+}
+
+/* The PSL has a trace bit which the hardware implements for us. */
+#define arch_has_single_step()	(1)
+
 #endif /* _ASM_VAX_PTRACE_H */

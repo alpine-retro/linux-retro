@@ -1,6 +1,12 @@
-#include <linux/elf-em.h>
 #ifndef __ASM_VAX_ELF_H
 #define __ASM_VAX_ELF_H
+
+#include <uapi/linux/elf-em.h>
+
+/* The generic machine list has no entry for us. */
+#ifndef EM_VAX
+#define EM_VAX			75
+#endif
 
 /*
  * ELF register definitions..
@@ -11,8 +17,6 @@
 
 #include <asm/ptrace.h>
 #include <asm/user.h>
-
-#include <linux/utsname.h>
 
 #define	R_VAX_32	1
 #define	R_VAX_PC32	4
@@ -67,6 +71,13 @@ typedef elf_fpreg_t elf_fpregset_t[2];
 
 #define ELF_ET_DYN_BASE         (2 * TASK_SIZE / 3)
 
+/*
+ * The user stack lives at the top of P1 space, just below the S0 boundary
+ * that separates user and kernel addresses.
+ */
+#define STACK_TOP		TASK_SIZE
+#define STACK_TOP_MAX		TASK_SIZE
+
 /* Wow, the "main" arch needs arch dependent functions too.. :) */
 
 /* regs is struct pt_regs, pr_reg is elf_gregset_t (which is
@@ -110,10 +121,5 @@ typedef elf_fpreg_t elf_fpregset_t[2];
    For the moment, we have only optimizations for the Intel generations,
    but that could change... */
 
-#define ELF_PLATFORM  (system_utsname.machine)
-
-#ifdef __KERNEL__
-#define SET_PERSONALITY(ex, ibcs2) set_personality((ibcs2)?PER_SVR4:PER_LINUX)
-#endif
 
 #endif

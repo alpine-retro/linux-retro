@@ -23,7 +23,9 @@
 #include <linux/mman.h>
 #include <linux/reboot.h>
 #include <linux/smp.h>
-#include <linux/smp_lock.h>
+#include <linux/extable.h>
+#include <linux/sched/debug.h>
+#include <linux/perf_event.h>
 #include <asm/hardirq.h>
 
 #include <asm/system.h>
@@ -55,10 +57,13 @@ do_page_fault(struct accvio_info *info, struct pt_regs *regs)
 {
 	unsigned long address = info->addr;
 	unsigned int reason = info->reason;
-	struct vm_area_struct * vma;
+	struct vm_area_struct *vma;
 	struct task_struct *tsk = current;
 	struct mm_struct *mm = NULL;
 	const struct exception_table_entry *fixup;
+	int si_code = SEGV_MAPERR;
+	vm_fault_t fault;
+	unsigned int flags = FAULT_FLAG_DEFAULT;
 
 #ifdef VAX_MM_DEBUG
 	printk("mmfault: pid %d fault at %8x, pc %8x, psl %8x, reason %8x\n",
@@ -77,56 +82,71 @@ do_page_fault(struct accvio_info *info, struct pt_regs *regs)
 	 * If we're in an interrupt context, or have no user context,
 	 * we must not take the fault.
 	 */
-	if (in_interrupt() || !mm)
+	if (!mm || faulthandler_disabled())
 		goto no_context;
 
-	down_read (&mm->mmap_sem);
+	if (user_mode(regs))
+		flags |= FAULT_FLAG_USER;
+	perf_sw_event(PERF_COUNT_SW_PAGE_FAULTS, 1, regs, address);
 
-	vma = find_vma(mm, address);
-
+retry:
+	vma = lock_mm_and_find_vma(mm, address, regs);
 	if (!vma)
-		goto bad_area;
-
-	if (vma->vm_start <= address)
-		goto good_area;
-
-	if (!(vma->vm_flags & VM_GROWSDOWN))
-		goto bad_area;
-
-	if (expand_stack(vma, address))
-		goto bad_area;
+		goto bad_area_nosemaphore;
 
 	/*
 	 * Ok, we have a good vm_area for this memory access, so
 	 * we can handle it..
 	 */
-good_area:
+	si_code = SEGV_ACCERR;
 
 	if (reason & REASON_WRITE) {
 		if (!(vma->vm_flags & VM_WRITE))
 			goto bad_area;
+		flags |= FAULT_FLAG_WRITE;
 	} else {
 		/* Allow reads even for write-only mappings */
 		if (!(vma->vm_flags & (VM_READ | VM_WRITE)))
 			goto bad_area;
 	}
-survive:
-        switch (handle_mm_fault(mm, vma, address, reason & REASON_WRITE)) {
-		case VM_FAULT_MINOR:
-			current->min_flt++;
-			break;
-		case VM_FAULT_MAJOR:
-			current->maj_flt++;
-			break;
-		case VM_FAULT_SIGBUS:
-			goto do_sigbus;
-		case VM_FAULT_OOM:
-			goto out_of_memory;
-		default:
-			BUG();
+
+	/*
+	 * If for any reason at all we couldn't handle the fault, make sure we
+	 * exit gracefully rather than endlessly redo the fault.
+	 */
+	fault = handle_mm_fault(vma, address, flags, regs);
+
+	if (fault_signal_pending(fault, regs)) {
+		if (!user_mode(regs))
+			goto no_context;
+		return;
 	}
 
-	up_read(&mm->mmap_sem);
+	/* The fault is fully completed (including releasing mmap lock) */
+	if (fault & VM_FAULT_COMPLETED)
+		return;
+
+	if (unlikely(fault & VM_FAULT_ERROR)) {
+		if (fault & VM_FAULT_OOM)
+			goto out_of_memory;
+		else if (fault & VM_FAULT_SIGSEGV)
+			goto bad_area;
+		else if (fault & VM_FAULT_SIGBUS)
+			goto do_sigbus;
+		BUG();
+	}
+
+	if (fault & VM_FAULT_RETRY) {
+		flags |= FAULT_FLAG_TRIED;
+
+		/*
+		 * No need to mmap_read_unlock(mm): the generic code released
+		 * the lock before telling us to retry.
+		 */
+		goto retry;
+	}
+
+	mmap_read_unlock(mm);
 	return;
 
 	/*
@@ -134,9 +154,10 @@ survive:
 	 * Fix it, but check if it's kernel or user first..
 	 */
 bad_area:
-	up_read(&mm->mmap_sem);
+	mmap_read_unlock(mm);
 
-        if (user_mode(regs)) {
+bad_area_nosemaphore:
+	if (user_mode(regs)) {
 #ifdef VAX_MM_DEBUG_USER_FAULTS
 		printk(KERN_ALERT "Unable to do USER paging request: "
 				"pid %d, virtual address %08lx, "
@@ -149,7 +170,7 @@ bad_area:
 		hex_dump((void *) (regs->fp & ~0xf), 512);
 		printk(KERN_ALERT "do_page_fault: sending SIGSEGV\n");
 #endif
-		force_sig(SIGSEGV, current);
+		force_sig_fault(SIGSEGV, si_code, (void __user *)address);
 		return;
 	}
 
@@ -169,37 +190,30 @@ no_context:
 			"PC %08x, PSL %08x\n",
 			address, reason, info->pc, info->psl);
 	printk("\nStack dump\n");
-	hex_dump((void *) regs->sp, 256);
-	show_stack(current, NULL);
 	show_regs(regs);
 	show_cpu_regs();
+	show_stack(NULL, NULL, KERN_DEFAULT);
 
-        machine_halt();
+	make_task_dead(SIGKILL);
 
 	/*
 	 * We ran out of memory, or some other thing happened to us that made
 	 * us unable to handle the page fault gracefully.
 	 */
 out_of_memory:
-	if (current->pid == 1) {
-		yield();
-		goto survive;
-	}
-	up_read(&mm->mmap_sem);
-	if (user_mode(regs)) {
-		printk("VM: killing process %s\n", current->comm);
-		do_exit(SIGKILL);
-	}
-	goto no_context;
+	mmap_read_unlock(mm);
+	if (!user_mode(regs))
+		goto no_context;
+	pagefault_out_of_memory();
+	return;
 
 do_sigbus:
-	up_read(&mm->mmap_sem);
+	mmap_read_unlock(mm);
 
 	/*
-	 * Send a sigbus, regardless of whether we were in kernel
-	 * or user mode.
+	 * Send a sigbus, regardless of whether we were in kernel or user mode.
 	 */
-	force_sig(SIGBUS, current);
+	force_sig_fault(SIGBUS, BUS_ADRERR, (void __user *)address);
 
 	/* Kernel mode? Handle exceptions or die */
 	if (!user_mode(regs))
@@ -230,7 +244,7 @@ void accvio_handler(struct pt_regs *regs, void *excep_info)
 
 		printk("\nStack dump\n");
 		hex_dump((void *) regs->sp, 256);
-		show_stack(current, NULL);
+		show_stack(NULL, NULL, KERN_DEFAULT);
 		show_regs(regs);
 		show_cpu_regs();
 
@@ -266,7 +280,7 @@ void page_fault_handler(struct pt_regs *regs, void *excep_info)
 
 		printk("\nStack dump\n");
 		hex_dump((void *) regs->sp, 256);
-		show_stack(current, NULL);
+		show_stack(NULL, NULL, KERN_DEFAULT);
 		show_regs(regs);
 		show_cpu_regs();
 

@@ -29,6 +29,7 @@ struct thread_info {
 	unsigned long		flags;		/* low level flags */
 	__u32			cpu;		/* current CPU */
 	int			preempt_count;	/* 0 => preemptable, <0 => BUG */
+	long			syscall;	/* syscall number, -1 outside a syscall */
 };
 
 #define INIT_THREAD_INFO(tsk)			\
@@ -37,6 +38,7 @@ struct thread_info {
 	.flags		= 0,			\
 	.cpu		= 0,			\
 	.preempt_count	= INIT_PREEMPT_COUNT,	\
+	.syscall	= -1,			\
 }
 
 /*
