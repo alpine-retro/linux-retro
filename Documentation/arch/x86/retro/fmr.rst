@@ -8,13 +8,36 @@ Fujitsu FMR (FMR-60, FMR-70, FMR-80)
 ``X86_32`` and ``X86_EXTENDED_PLATFORM`` and is mutually exclusive with
 ``X86_PC9800``, ``X86_TOWNS`` and ``X86_XBOX``.
 
-This is a **bring-up port**.  What works today is the boot path and the
-interrupt controllers: a loader can hand a bzImage to the kernel, the
-16-bit setup stage programs the machine and prints to the 8251 serial
-port at 0xa00, and the 8259 pair and the interval timer deliver IRQ0, so
-jiffies advance and timekeeping works.  There is still no console, no
-RTC, no block device and no keyboard, so the kernel does not reach
-``init``.
+This is a **bring-up port**.  What works today is the boot path, the
+interrupt controllers and the interval timer: a loader can hand a bzImage
+to the kernel, the 16-bit setup stage programs the machine and prints to
+the 8251 serial port at 0xa00, the 8259 pair and the interval timer
+deliver IRQ0, timekeeping runs on the 8253 clocksource, and every
+``__initcall`` returns.  The boot then stops where a machine without a
+block driver has to stop::
+
+	VFS: Cannot open root device "" or unknown-block(0,0): error -19
+	Kernel panic - not syncing: VFS: Unable to mount root fs
+
+There is still no text console, no RTC, no SCSI host and no keyboard, so
+the kernel does not reach ``init``.
+
+A working configuration is ``arch/x86/configs/fmr_defconfig``.  Three
+options in it are not optional on this machine:
+
+* ``CONFIG_M386``: the FMR-70 is a 386SX, and a kernel built for a
+  higher CPU panics in ``arch_cpu_finalize_init()``.
+* ``CONFIG_MATH_EMULATION`` (which needs ``CONFIG_MODIFY_LDT_SYSCALL``):
+  neither the 386SX nor the 486SX has an x87, and without emulation
+  ``fpu__init_system_early_generic()`` parks the boot CPU in an
+  ``hlt`` loop.
+* ``CONFIG_HZ_100``: at HZ=1000 a single tick costs about 3,400
+  instructions here (``timekeeping_advance``, ``rcu_sched_clock_irq``,
+  ``sched_tick``, ``hrtimer_run_queues``, plus ``div_s64_rem`` and
+  ``cmpxchg8b_emu`` on a 386), which saturates the CPU and stops the
+  boot making progress after ``Mountpoint-cache hash table entries``.
+  Measurements: 436,069 instructions in seven emulated frames, all of
+  them inside the interrupt and scheduler paths.
 
 Register numbers quoted here were taken from the cscp-linux ``fmr70``
 machine (``src/vm/fmr50/``) and have not been checked against FMR
@@ -137,7 +160,9 @@ time-out.  A time-out keeps IR0 asserted until that latch is cleared, so
 read returns the channel enables in bits 2-4 - on every tick.  Without
 that write IRQ0 fires exactly once and the tick stops.
 
-Verified in the cscp-linux ``fmr70`` machine with ``--trace-io``, HZ=1000:
+Verified in the cscp-linux ``fmr70`` machine with ``--trace-io`` (the
+runs quoted below used HZ=1000; the interrupt pattern is the same at
+HZ=100):
 
 * ``0x46 <- 0x36`` (ch0, LSB/MSB, mode 3) and ``0x40 <- 0x33, 0x01``
   (latch 307), then ``0x60 <- 0x81`` (enable ch0, clear a stale
@@ -153,6 +178,19 @@ The measured tick rate is about 18.0 interrupts per emulator frame where
 HZ=1000 predicts 16.67, so the emulated 8253 is roughly 8% fast.  That is
 an emulator timebase question, not a kernel one, but it means the
 emulator cannot be used to check timer accuracy.
+
+I/O delay
+=========
+
+``inb_p()``/``outb_p()`` delay by touching port 0x80 on a PC/AT.  On the
+FMR that port is not a debug latch: it is the chip select of the
+MSM58321 battery-backed clock, so the default delay type deselects the
+RTC thousands of times per second - a boot with the dense ports in this
+port wrote 0x80 233,061 times, all of it from ``native_io_delay()``.
+``arch/x86/kernel/io_delay.c`` therefore has an ``IO_DELAY_FMR`` type
+that reads the interval timer status register at 0x60 instead, the same
+trick ``IO_DELAY_TOWNS`` uses.  With it a full boot writes 0x80 zero
+times and reads 0x60 399,581 times.
 
 Memory size
 ===========
@@ -184,13 +222,12 @@ setup block with ``int 0x93`` per the contract above:
 
 Not verified, and not implemented:
 
-* everything after ``arch_cpu_finalize_init()``: with a CONFIG_M386
-  kernel the 32-bit decompressor and the early boot up to and including
-  the interval timer run, but the console, the RTC, the SCSI host and
-  the block layer are still missing, so there is no root filesystem and
-  no ``init``;
-* every other device: floppy, SCSI, DMA, keyboard, text plane and
-  framebuffer, battery RAM;
+* the console, the RTC, the SCSI host, the floppy, the DMA controller,
+  the keyboard, the text plane, the framebuffer and the battery-backed
+  RAM - so there is no root filesystem and no ``init``;
+* the FPU: ``CONFIG_MATH_EMULATION`` lets the kernel boot without an
+  x87, it does not make floating point fast, and no floating point has
+  been exercised from user space here;
 * the real memory size and the real address-mask register layout;
 * anything at all on real hardware.
 
