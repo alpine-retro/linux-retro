@@ -52,7 +52,7 @@ struct task_struct *__switch_to(struct task_struct*, struct task_struct*);
 #define nop() __asm__ __volatile__ ("nop")
 
 #define HALT asm("halt")
-ATTRIB_NORET void machine_halt(void);
+void machine_halt(void);
 
 #endif /* notdef __ASSEMBLY__ */
 

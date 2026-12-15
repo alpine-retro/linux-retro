@@ -255,6 +255,16 @@ static inline int pte_young(pte_t pte)
 static inline int pte_none(pte_t pte)           { return (!pte_val(pte)); } 
 static inline int pte_present(pte_t pte)        { return (pte_val(pte) & _PAGE_VALID); }
 
+/*
+ * A pte_t is a cluster of eight hardware page table entries, which is far
+ * too big for READ_ONCE(), so the generic ptep_get() cannot be used.
+ */
+static inline pte_t ptep_get(pte_t *ptep)
+{
+	return *ptep;
+}
+#define ptep_get ptep_get
+
 /* pte_offset_kernel() comes from the generic header, via pmd_page_vaddr() */
 
 /*

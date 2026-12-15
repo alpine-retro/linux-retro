@@ -43,7 +43,7 @@ extern struct pgd_cache {
  * table after init, so they are BUG()-ed out.
  */
 
-static inline void pgd_free(pgd_t *pgd)
+static inline void pgd_free(struct mm_struct *mm, pgd_t *pgd)
 {
 	pgd->next = pgd_free_list.head;
 	pgd_free_list.head = pgd;
@@ -62,54 +62,48 @@ static inline pmd_t *pmd_alloc_one(struct mm_struct *mm, unsigned long address)
    return ret;
 }
 
-static inline void pmd_free(pmd_t *pmd)
+static inline void pmd_free(struct mm_struct *mm, pmd_t *pmd)
 {
 	free_pages((unsigned long)pmd, 1);
 }
 
 
-static inline struct page *pte_alloc_one(struct mm_struct *mm, unsigned long address)
+/*
+ * The address range check that used to live here cannot be done any more:
+ * the generic MM code only passes the mm_struct.
+ */
+static inline pgtable_t pte_alloc_one(struct mm_struct *mm)
 {
 	struct page *page;
 
-	/* Is this an attempt to allocate a page outside the maximum memory
-	   limits? */
-	if ((address >= TASK_WSMAX) && (address < (0x80000000-TASK_STKMAX))) {
-		/* The address is in the no-go zone.  Returning NULL here
-		   will get treated as ENOMEM by callers, which is a
-		   reasonable way to fail this, I think */
-		return NULL;
-	}
-
-	page = alloc_page(GFP_KERNEL);
-	if (page) {
+	page = alloc_page(GFP_KERNEL_ACCOUNT);
+	if (page)
 		clear_page(page_address(page));
-	}
 	return page;
 }
 
-static inline void pte_free(struct page *pte_page)
+static inline void pte_free(struct mm_struct *mm, pgtable_t pte_page)
 {
 	__free_page(pte_page);
 }
 
 /* We don't need the generic TLB shootdown stuff yet.  Might need it for
    SMP later */
-#define __pmd_free_tlb(tlb, pmd)	pmd_free(pmd)
-#define __pte_free_tlb(tlb, pte_page)	pte_free(pte_page)
+#define __pmd_free_tlb(tlb, pmd, address)	pmd_free((tlb)->mm, pmd)
+#define __pte_free_tlb(tlb, pte, address)	pte_free((tlb)->mm, pte)
 
 /* in arch/vax/mm/pgalloc.c */
 pgd_t *pgd_alloc(struct mm_struct *mm);
 void pgd_populate(struct mm_struct *mm, pgd_t *pgd, pmd_t *pmd);
-void pmd_populate(struct mm_struct *mm, pmd_t * pmd, struct page *pte);
+void pmd_populate(struct mm_struct *mm, pmd_t *pmd, pgtable_t pte);
 void pmd_clear(pmd_t *pmd);
 
 /* Due to limitation of VAX memory management, dynamic allocation and
    freeing of system PTEs is impossible.  Nothing should be trying to
    allocate or free these. */
-#define pte_free_kernel(pte) BUG()
+#define pte_free_kernel(mm, pte) BUG()
 #define pmd_populate_kernel(mm, pmd, pte) BUG()
-#define pte_alloc_one_kernel(mm, address) ({ BUG(); (pte_t *)0; })
+#define pte_alloc_one_kernel(mm) ({ BUG(); (pte_t *)0; })
 #define pmd_page_kernel(pmd) BUG()
 
 #endif /* __ASM_VAX_PGALLOC_H */

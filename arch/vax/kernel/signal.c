@@ -62,7 +62,7 @@ sys_sigsuspend(struct pt_regs *regs, old_sigset_t mask)
 
 	regs->r0 = -EINTR;
 	while (1) {
-		current->state = TASK_INTERRUPTIBLE;
+		current->__state = TASK_INTERRUPTIBLE;
 		schedule();
 		if (do_signal(&saveset, regs))
 			return -EINTR;
@@ -94,7 +94,7 @@ sys_rt_sigsuspend(struct pt_regs *regs,sigset_t *unewset, size_t sigsetsize)
 
 	regs->r0 = -EINTR;
 	while (1) {
-		current->state = TASK_INTERRUPTIBLE;
+		current->__state = TASK_INTERRUPTIBLE;
 		schedule();
 		if (do_signal(&saveset, regs))
 			return -EINTR;

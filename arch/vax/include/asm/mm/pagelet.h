@@ -96,8 +96,8 @@ struct pgd_descriptor {
 
 typedef struct pgd_descriptor pgd_t;
 
-/* a page table is a slice of the system page table, not a page of its own */
-typedef pte_t *pgtable_t;
+/* the page that holds a block of page table entries */
+typedef struct page *pgtable_t;
 
 /* the PFN lives at bit 3 of a page table entry */
 #define PFN_PTE_SHIFT	3

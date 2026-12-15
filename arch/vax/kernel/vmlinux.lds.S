@@ -66,8 +66,7 @@ SECTIONS
 
   _edata = .;			/* End of data section */
 
-  . = ALIGN(8192);		/* init_task */
-  .data.init_task : { *(.data.init_task) }
+  INIT_TASK_DATA(THREAD_SIZE)
 
   /* will be freed after init */
   . = ALIGN(4096);		/* Init code and data */

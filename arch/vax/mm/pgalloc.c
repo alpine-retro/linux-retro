@@ -279,7 +279,7 @@ void pgd_populate(struct mm_struct *mm, pgd_t *pgd, pmd_t *pmd)
  */
 /* This function could be simpler if we used system page table
    entries as PMD entries. */
-void pmd_populate(struct mm_struct *mm, pmd_t *pmd, struct page *pte_page)
+void pmd_populate(struct mm_struct *mm, pmd_t *pmd, pgtable_t pte_page)
 {
 	pmd_t *pmd_base;
 	unsigned long pmd_index;

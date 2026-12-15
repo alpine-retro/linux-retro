@@ -213,7 +213,7 @@ asmlinkage long sys_ptrace(long request, long pid, long addr, long data)
 	res = -ESRCH;
 	if (!(child->ptrace & PT_PTRACED))
 		goto out_tsk;
-	if (child->state != TASK_STOPPED) {
+	if (child->__state != TASK_STOPPED) {
 		if (request != PTRACE_KILL)
 			goto out_tsk;
 	}
