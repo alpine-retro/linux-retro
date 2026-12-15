@@ -8,11 +8,13 @@ Fujitsu FMR (FMR-60, FMR-70, FMR-80)
 ``X86_32`` and ``X86_EXTENDED_PLATFORM`` and is mutually exclusive with
 ``X86_PC9800``, ``X86_TOWNS`` and ``X86_XBOX``.
 
-This is a **bring-up port**.  What works today is the boot path: a
-loader can hand a bzImage to the kernel, the 16-bit setup stage programs
-the machine and prints to the 8251 serial port at 0xa00.  No device
-driver is attached: there is no interval timer, no RTC, no console, no
-block device, so the kernel does not reach ``init``.
+This is a **bring-up port**.  What works today is the boot path and the
+interrupt controllers: a loader can hand a bzImage to the kernel, the
+16-bit setup stage programs the machine and prints to the 8251 serial
+port at 0xa00, and the 8259 pair and the interval timer deliver IRQ0, so
+jiffies advance and timekeeping works.  There is still no console, no
+RTC, no block device and no keyboard, so the kernel does not reach
+``init``.
 
 Register numbers quoted here were taken from the cscp-linux ``fmr70``
 machine (``src/vm/fmr50/``) and have not been checked against FMR
@@ -98,6 +100,60 @@ Example command line::
 
 	earlyprintk=fmr debug ignore_loglevel
 
+Interrupt controllers
+=====================
+
+Two 8259As: master at 0x00 (command) / 0x02 (mask), slave at 0x10 / 0x12
+and the slave cascades into the master's IR7.  Those are the FM-TOWNS
+registers, so ``asm/i8259.h`` selects them for both machines; the
+difference is that the FMR initialises its own controllers, so
+``PIC_CASCADE_IR`` really is 7 and ``ISA_IRQ_VECTOR()`` has to match the
+vector base the boot code writes (0x20/0x28, which is also the base the
+FMR firmware itself uses).
+
+Port 0x20 must never be written by the PIC code or by anything that
+believes it is a PC/AT: on the FMR it is the machine control register
+(address mask, reset, power, text-plane window).
+
+There is no ELCR (0x4d0/0x4d1 are undecoded), no IO-APIC and no PC/AT
+interrupt routing, so the only interrupt source used so far is the
+interval timer, which appears as irq 0.
+
+Interval timer
+==============
+
+Three counters in 8253 #0 at 0x40 (ch0), 0x42 (ch1), 0x44 (ch2) with the
+control register *after* them at 0x46, all clocked from 307.2 kHz - that
+is ``PIT_TICK_RATE``, and ``PIT_MODE`` is 0x46.  A second 8253 at
+0x50/0x52/0x54/0x56 has channel 1 clocking the 8251 baud rate generator.
+
+Channel 0 runs in mode 3 and reloads by itself, one interrupt per period.
+With HZ=1000 the latch is 307 (0x0133).
+
+The counter outputs do not reach the PIC directly: port 0x60 gates them.
+Bit 0 enables channel 0, bit 1 channel 1, and bit 7 clears a latched
+time-out.  A time-out keeps IR0 asserted until that latch is cleared, so
+``timer_interrupt()`` writes 0x80 | (bits 0-2 of a read of 0x60) - the
+read returns the channel enables in bits 2-4 - on every tick.  Without
+that write IRQ0 fires exactly once and the tick stops.
+
+Verified in the cscp-linux ``fmr70`` machine with ``--trace-io``, HZ=1000:
+
+* ``0x46 <- 0x36`` (ch0, LSB/MSB, mode 3) and ``0x40 <- 0x33, 0x01``
+  (latch 307), then ``0x60 <- 0x81`` (enable ch0, clear a stale
+  time-out);
+* 123280 interrupts, each ``0x02 <- 0x7e`` (mask), ``0x00 <- 0x60``
+  (specific EOI for IR0), ``0x02 <- 0x7f`` (unmask) and ``0x60 <- 0x81``
+  (clear the latch);
+* jiffies advance, ``Calibrating delay loop... 0.69 BogoMIPS (lpj=348)``
+  completes, and neither ``Using NULL legacy PIC`` nor ``Failed to
+  register legacy timer interrupt`` is printed any more.
+
+The measured tick rate is about 18.0 interrupts per emulator frame where
+HZ=1000 predicts 16.67, so the emulated 8253 is roughly 8% fast.  That is
+an emulator timebase question, not a kernel one, but it means the
+emulator cannot be used to check timer accuracy.
+
 Memory size
 ===========
 
@@ -120,20 +176,21 @@ setup block with ``int 0x93`` per the contract above:
 * the IPL entry state, the setup header hand-off and the jump to 0x10200;
 * the 32-bit address mask (port 0x20 = 0x30) and the RAM window over
   0x0f8000-0xfffff: the setup code runs at 0x10200 with no ROM in the way;
-* the 8259 initialisation (0x19/0x20/0x80/0x0d/0x7f on 0x00/0x02 and
-  0x19/0x28/0x07/0x09/0xff on 0x10/0x12) and the timer gate write
+* the 8259 initialisation (0x19/0x20/0x80/0x01/0x7f on 0x00/0x02 and
+  0x19/0x28/0x07/0x01/0xff on 0x10/0x12) and the timer gate write
   0x60 = 0x80;
 * ``earlyprintk=fmr``: 29 bytes on port 0xa00, ``early console in setup
   code`` followed by CR LF, in frame 0 of the emulator.
 
 Not verified, and not implemented:
 
-* the 32-bit decompressor and everything after it - the emulated machine
-  has 4 MiB of RAM and a 1.2 MB 2HD floppy, which cannot hold the
-  compressed kernel of a defconfig build, and ``--headless`` cannot attach
-  the SCSI disk that would be the other boot medium;
-* every device: interval timer, RTC, floppy, SCSI, DMA, keyboard, text
-  plane and framebuffer, battery RAM;
+* everything after ``arch_cpu_finalize_init()``: with a CONFIG_M386
+  kernel the 32-bit decompressor and the early boot up to and including
+  the interval timer run, but the console, the RTC, the SCSI host and
+  the block layer are still missing, so there is no root filesystem and
+  no ``init``;
+* every other device: floppy, SCSI, DMA, keyboard, text plane and
+  framebuffer, battery RAM;
 * the real memory size and the real address-mask register layout;
 * anything at all on real hardware.
 
