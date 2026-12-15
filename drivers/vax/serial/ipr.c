@@ -21,6 +21,8 @@
 #include <linux/console.h>
 #include <linux/serial.h>
 #include <linux/serial_core.h>
+#include <linux/tty_flip.h>
+#include <linux/platform_device.h>
 
 #include <asm/mtpr.h>
 
@@ -79,33 +81,19 @@ static inline void iprcons_disable_tx_interrupts(void)
 static inline void iprcons_rx_char(struct uart_port *port,
 	unsigned int rxcs, unsigned int rxdb)
 {
-	struct tty_struct *tty = port->info->tty;
 	unsigned char ch = rxdb & PR_RXDB_DATA;
 
-	if (tty->flip.count >= TTY_FLIPBUF_SIZE) {
-		tty->flip.work.func((void *)tty);
-		if (tty->flip.count >= TTY_FLIPBUF_SIZE) {
-			printk(KERN_WARNING "iprcons_rx_char: TTY_DONT_FLIP set\n");
-			return;
-		}
-	}
-
-	*tty->flip.char_buf_ptr = ch;
-	*tty->flip.flag_buf_ptr = TTY_NORMAL;
 	port->icount.rx++;
 
-	/* FIXME: properly record receive errors signalled in RXCS */
-
-	if (port->ignore_status_mask == 0) {
-		tty->flip.flag_buf_ptr++;
-		tty->flip.char_buf_ptr++;
-		tty->flip.count++;
-	}
-
-	tty_flip_buffer_push(tty);
+	/*
+	 * FIXME: properly record receive errors signalled in RXCS; for now we
+	 * only tell the tty layer that the character arrived intact.
+	 */
+	uart_insert_char(port, rxdb, PR_RXDB_ERROR, ch, TTY_NORMAL);
+	tty_flip_buffer_push(&port->state->port);
 }
 
-static irqreturn_t iprcons_rx_interrupt(int irq, void *dev, struct pt_regs *regs)
+static irqreturn_t iprcons_rx_interrupt(int irq, void *dev)
 {
 	unsigned int rxcs = __mfpr(PR_RXCS);
 	unsigned int rxdb = __mfpr(PR_RXDB);
@@ -125,7 +113,7 @@ static inline void iprcons_tx_char(unsigned int c)
 
 static inline void iprcons_tx_ready(struct uart_port *port)
 {
-	struct circ_buf *xmit = &port->info->xmit;
+	unsigned char ch;
 
 	if (port->x_char) {
 		iprcons_tx_char(port->x_char);
@@ -134,20 +122,16 @@ static inline void iprcons_tx_ready(struct uart_port *port)
 		return;
 	}
 
-	if (uart_circ_empty(xmit) || uart_tx_stopped(port)) {
+	if (uart_tx_stopped(port) || !uart_fifo_get(port, &ch))
 		return;
-	}
 
-	iprcons_tx_char(xmit->buf[xmit->tail]);
+	iprcons_tx_char(ch);
 
-	xmit->tail = (xmit->tail + 1) & (UART_XMIT_SIZE - 1);
-	port->icount.tx++;
-
-	if (uart_circ_chars_pending(xmit) < WAKEUP_CHARS)
+	if (kfifo_len(&port->state->port.xmit_fifo) < WAKEUP_CHARS)
 		uart_write_wakeup(port);
 }
 
-static irqreturn_t iprcons_tx_interrupt(int irq, void *dev, struct pt_regs *regs)
+static irqreturn_t iprcons_tx_interrupt(int irq, void *dev)
 {
 	unsigned int txcs = __mfpr(PR_TXCS);
 	struct uart_port *port = dev;
@@ -166,12 +150,12 @@ static irqreturn_t iprcons_tx_interrupt(int irq, void *dev, struct pt_regs *regs
  *
  */
 
-static void iprcons_stop_tx(struct uart_port *port, unsigned int tty_stop)
+static void iprcons_stop_tx(struct uart_port *port)
 {
 	/* Nothing to do - our "FIFO" is only 1 character deep */
 }
 
-static void iprcons_start_tx(struct uart_port *port, unsigned int tty_start)
+static void iprcons_start_tx(struct uart_port *port)
 {
 	iprcons_disable_tx_interrupts();
 	iprcons_enable_tx_interrupts();
@@ -244,8 +228,8 @@ static void iprcons_shutdown(struct uart_port *port)
 	free_irq(IPRCONS_TX_VECTOR, port);
 }
 
-static void iprcons_set_termios(struct uart_port *port, struct termios *termios,
-	struct termios *old)
+static void iprcons_set_termios(struct uart_port *port,
+				struct ktermios *termios, const struct ktermios *old)
 {
 	/* This port is not software configurable.  It is fixed in
 	   hardware to 9600, 8 bits, no parity, one stop bit.
@@ -390,13 +374,13 @@ static void iprcons_console_write(struct console *co, const char *p, unsigned in
 			/* Busy wait */
 		}
 
-		__mtpr(c, PR_TXDB)
+		__mtpr(c, PR_TXDB);
 
 		if (c == '\n') {
 			while ((__mfpr(PR_TXCS) & PR_TXCS_RDY) == 0) {
 				/* Busy wait */
 			}
-			__mtpr('\r', PR_TXDB)
+			__mtpr('\r', PR_TXDB);
 		}
 	}
 
@@ -441,7 +425,7 @@ static void __exit iprcons_exit(void)
 	uart_unregister_driver(&iprcons_uart_driver);
 }
 
-static int __init iprcons_probe(struct device *busdev)
+static int __init iprcons_probe(struct platform_device *pdev)
 {
 	int ret;
 
@@ -462,15 +446,16 @@ static int __init iprcons_probe(struct device *busdev)
 	return ret;
 }
 
-static struct device_driver iprcons_driver = {
-	.name	= "iprcons",
-	.bus	= &platform_bus_type,
+static struct platform_driver iprcons_driver = {
 	.probe	= iprcons_probe,
+	.driver	= {
+		.name	= "iprcons",
+	},
 };
 
 static int __init iprcons_init(void)
 {
-	return driver_register(&iprcons_driver);
+	return platform_driver_register(&iprcons_driver);
 }
 
 module_init(iprcons_init);
