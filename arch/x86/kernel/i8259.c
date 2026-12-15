@@ -258,7 +258,8 @@ struct irq_chip i8259A_chip = {
 	.irq_mask_ack	= mask_and_ack_8259A,
 };
 
-#ifndef CONFIG_X86_TOWNS
+#if !defined(CONFIG_X86_TOWNS) && !defined(CONFIG_X86_FMR)
+/* The FMR, like the FM-TOWNS, has no ELCR registers. */
 static char irq_trigger[2];
 /* ELCR registers (0x4d0, 0x4d1) control edge/level of IRQ */
 static void restore_ELCR(char *trigger)
@@ -277,17 +278,17 @@ static void save_ELCR(char *trigger)
 
 static void i8259A_resume(void *data)
 {
-#ifndef CONFIG_X86_TOWNS
+#if !defined(CONFIG_X86_TOWNS) && !defined(CONFIG_X86_FMR)
 	init_8259A(i8259A_auto_eoi);
 	restore_ELCR(irq_trigger);
-#endif /* CONFIG_X86_TOWNS */
+#endif
 }
 
 static int i8259A_suspend(void *data)
 {
-#ifndef CONFIG_X86_TOWNS
+#if !defined(CONFIG_X86_TOWNS) && !defined(CONFIG_X86_FMR)
 	save_ELCR(irq_trigger);
-#endif /* CONFIG_X86_TOWNS */
+#endif
 	return 0;
 }
 

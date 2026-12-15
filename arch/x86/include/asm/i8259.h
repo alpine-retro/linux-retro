@@ -32,6 +32,29 @@ extern unsigned int cached_irq_mask;
 #define PIC_MASTER_OCW3		PIC_MASTER_ISR
 #define PIC_SLAVE_CMD		0x10
 #define PIC_SLAVE_IMR		0x12
+#elif defined(CONFIG_X86_FMR)
+/*
+ * Fujitsu FMR: two 8259s at 0x00/0x02 and 0x10/0x12, the slave cascades
+ * into the master's IR7.  The registers are the same as on the FM-TOWNS,
+ * but the FMR initialises its own PICs, so PIC_CASCADE_IR has to describe
+ * the hardware.  Nothing may be written to 0x20: on the FMR that is the
+ * machine control register (address mask, reset, power, text window).
+ */
+#define PIC_MASTER_CMD		0x00
+#define PIC_MASTER_IMR		0x02
+#define PIC_MASTER_ISR		PIC_MASTER_CMD
+#define PIC_MASTER_POLL		PIC_MASTER_ISR
+#define PIC_MASTER_OCW3		PIC_MASTER_ISR
+#define PIC_SLAVE_CMD		0x10
+#define PIC_SLAVE_IMR		0x12
+#define PIC_CASCADE_IR		7
+/*
+ * 8086 mode, normal EOI, not buffered.  Whether the FMR's 8259s run in
+ * buffered mode (as the PC-98 pair does) has to be read off a real IPL
+ * ROM; the emulator ignores the bit, so this cannot be tested here.
+ */
+#define MASTER_ICW4_DEFAULT	0x01
+#define SLAVE_ICW4_DEFAULT	0x01
 #else
 #define PIC_MASTER_CMD		0x20
 #define PIC_MASTER_IMR		0x21
@@ -51,8 +74,10 @@ extern unsigned int cached_irq_mask;
 #define PIC_ELCR2		0x4d1
 
 /* i8259A PIC related value */
-#ifndef CONFIG_X86_PC9800
+#ifndef PIC_CASCADE_IR
 #define PIC_CASCADE_IR		2
+#endif
+#ifndef MASTER_ICW4_DEFAULT
 #define MASTER_ICW4_DEFAULT	0x01
 #define SLAVE_ICW4_DEFAULT	0x01
 #endif

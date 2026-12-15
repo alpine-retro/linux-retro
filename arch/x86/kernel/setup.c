@@ -529,7 +529,7 @@ static void __init arch_reserve_crashkernel(void)
 				    low_size, high);
 }
 
-#ifdef CONFIG_X86_TOWNS
+#if defined(CONFIG_X86_TOWNS) || defined(CONFIG_X86_FMR)
 static struct resource standard_io_resources[] = {
 	{ .name	= "pic", .start	= 0x0000, .end = 0x001f,
 		.flags	= IORESOURCE_BUSY | IORESOURCE_IO },

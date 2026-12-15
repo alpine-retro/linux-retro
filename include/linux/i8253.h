@@ -18,7 +18,8 @@
 #define PIT_MODE	0x77
 #define PIT_CH0		0x71
 #define PIT_CH2		0x75
-#elif defined(CONFIG_X86_TOWNS)
+#elif defined(CONFIG_X86_TOWNS) || defined(CONFIG_X86_FMR)
+/* Both machines put the control register after the three counters. */
 #define PIT_MODE		0x46
 #else
 #define PIT_MODE	0x43
