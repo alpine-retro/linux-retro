@@ -9,6 +9,7 @@
 #include <linux/kernel.h>	/* For printk */
 #include <linux/init.h>
 #include <linux/device.h>
+#include <linux/platform_device.h>
 
 #include <asm/mtpr.h>
 #include <asm/mv.h>
@@ -99,21 +100,16 @@ static struct cpu_match __CPU_MATCH cpumatch_ka655 = {
 			(CVAX_Q22_SUBTYPE_KA655 << CVAX_Q22_SUBTYPE_SHIFT),
 };
 
-static struct platform_device ka650_cqbic_device = {
-	.name = "cqbic"
-};
-
-static struct platform_device ka650_iprcons_device = {
-	.name = "iprcons"
-};
-
 static int __init ka650_platform_device_init(void)
 {
 	if (!is_ka650())
 		return -ENODEV;
 
-	platform_device_register(&ka650_cqbic_device);
-	platform_device_register(&ka650_iprcons_device);
+	if (IS_ERR(platform_device_register_simple("cqbic", -1, NULL, 0)))
+		pr_warn("KA650: unable to register the CQBIC device\n");
+
+	if (IS_ERR(platform_device_register_simple("iprcons", -1, NULL, 0)))
+		pr_warn("KA650: unable to register the IPR console device\n");
 
 	return 0;
 }

@@ -19,7 +19,6 @@
 
 #include <linux/types.h>
 #include <linux/serial.h>
-#include <linux/serialP.h>
 
 struct dz11_regs {
 	u_short csr;           /* READ/WRITE: Control & status register */

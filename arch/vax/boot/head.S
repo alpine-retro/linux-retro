@@ -10,7 +10,7 @@
 
 #include <linux/init.h>		/* For __INITDATA */
 #include <asm/mtpr.h>		/* Processor register definitions */
-#include <asm/asm_offsets.h>	/* machine vector definitions */
+#include <asm/asm-offsets.h>	/* machine vector definitions */
 #include <asm/pgtable.h>	/*  PTE definitions  */
 #include <asm/irq.h>		/* interrupt stack definitions */
 

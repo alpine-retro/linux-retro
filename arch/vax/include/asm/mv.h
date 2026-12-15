@@ -86,7 +86,7 @@ struct cpu_match {
 	unsigned long sidex_match;
 };
 
-#define __CPU_MATCH	__attribute_used__ __attribute__((__section__(".init.cpumatch")))
+#define __CPU_MATCH	__used __section(".init.cpumatch")
 
 
 /*

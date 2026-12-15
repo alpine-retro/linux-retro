@@ -106,6 +106,14 @@ typedef pgd_t pud_t;
 #define __p4d(x)		__pgd(x)
 #define __pud(x)		__pgd(x)
 
+/*
+ * The pgd, p4d and pud entries are hardware segment descriptors, far too big
+ * for READ_ONCE(), so hand them back verbatim.  The port is uniprocessor.
+ */
+#define pgdp_get(pgdp)		(*(pgdp))
+#define p4dp_get(p4dp)		(*(p4dp))
+#define pudp_get(pudp)		(*(pudp))
+
 #define p4d_offset(pgd, address)	((p4d_t *)(pgd))
 #define pud_offset(p4d, address)	((pud_t *)(p4d))
 

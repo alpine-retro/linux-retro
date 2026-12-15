@@ -71,14 +71,6 @@ static inline void arch_release_thread_stack(unsigned long *stack)
 	/* nothing to do on VAX */
 }
 
-#define flush_cache_dup_mm(mm)		do { } while (0)
-#define arch_dup_mmap(oldmm, mm)	do { } while (0)
-
-
-#define copy_segments(tsk, mm)		do { } while (0)
-#define release_segments(mm)		do { } while (0)
-#define forget_segments()		do { } while (0)
-
 /*
  * Free current thread data structures etc..
  */

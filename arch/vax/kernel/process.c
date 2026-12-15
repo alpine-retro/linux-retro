@@ -3,10 +3,6 @@
  * kernel expects for process handling and scheduling
  */
 
-#define __KERNEL_SYSCALLS__
-#include <stdarg.h>
-
-#include <linux/smp_lock.h>
 #include <linux/fs.h>
 #include <linux/mm.h>
 #include <linux/slab.h>
@@ -18,7 +14,9 @@
 #include <asm/mtpr.h>
 #include <asm/ptrace.h>
 
-#include <linux/unistd.h>
+#include <linux/sched/task.h>
+#include <linux/sched/task_stack.h>
+#include <linux/sched/debug.h>
 
 #include <asm/elf.h>
 
@@ -100,10 +98,10 @@ struct task_struct *__switch_to(struct task_struct* prev, struct task_struct* ne
 /* Defined in entry.S */
 extern void ret_from_fork(void);
 
-int copy_thread(int unused1, unsigned long clone_flags, unsigned long usp,
-		unsigned long unused2,
-		struct task_struct *p, struct pt_regs *regs)
+int copy_thread(struct task_struct *p, const struct kernel_clone_args *args)
 {
+	unsigned long usp = args->stack;
+	struct pt_regs *regs = current_pt_regs();
 	struct new_thread_stack *child_stack;
 	struct pt_regs *child_regs;
 	void *stack_top;
@@ -163,91 +161,6 @@ void flush_thread(void)
 	 * gets called just after exec(), so I guess we reset any
 	 * VAX-specific thread state here
 	 */
-}
-
-/*
- * Create a kernel thread
- */
-pid_t kernel_thread(int (*fn)(void *), void *arg, unsigned long flags)
-{
-	asm(
-	"	movl %2,%%r2		\n"
-	"	movl %3,%%r3		\n"
-	"	clrl -(%%sp)		\n"
-	"	movl %0, -(%%sp)	\n"
-	"	pushl $0x2		\n"
-	"	movl %%sp, %%ap		\n"
-	"	chmk %1			\n"
-	"	tstl %%r0		\n"
-	"	beql child		\n"
-	"	ret			\n"
-	"child:				\n"
-	"	pushl %%r3		\n"
-	"	calls $1, *%%r2		\n"
-	"	pushl %%r0		\n"
-	"	movl %%sp, %%ap		\n"
-	"	chmk %4			\n"
-	: /* no outputs */
-	: "g"(flags | CLONE_VM), "g"(__NR_clone), "g"(fn), "g"(arg), "g"(__NR_exit)
-	: "r0", "r2", "r3");
-
-	/*
-	 * We never actually get here - there is a RET embedded above which
-	 * returns in the parent, and the child exits with the CHMK __NR_exit
-	 */
-	return 0;
-}
-
-int sys_clone(unsigned long clone_flags, unsigned long newsp, struct pt_regs *regs)
-{
-	int retval;
-
-	if (!newsp)
-		newsp = regs->sp;
-
-#ifdef VAX_PROCESS_DEBUG
-	printk("sys_clone: calling do_fork(0x%08lx, 0x%08lx, 0x%p)\n",
-			clone_flags, newsp, regs);
-#endif
-	retval = do_fork(clone_flags, newsp, regs, 0, NULL, NULL);
-
-#ifdef VAX_PROCESS_DEBUG
-	printk("sys_clone: do_fork() returned pid %d\n", retval);
-#endif
-	return retval;
-}
-
-int sys_fork(struct pt_regs *regs)
-{
-	return do_fork(SIGCHLD, regs->sp, regs, 0, NULL, NULL);
-}
-
-int sys_vfork(struct pt_regs *regs)
-{
-	return do_fork(CLONE_VFORK | CLONE_VM | SIGCHLD, regs->sp, regs, 0, NULL, NULL);
-}
-
-/*
- * sys_execve() executes a new program.
- *
- */
-int sys_execve(char *filename, char **argv, char **envp,
-	struct pt_regs *regs)
-{
-	int error;
-	char *tmpname;
-
-	tmpname = getname(filename);
-	error = PTR_ERR(tmpname);
-	if (IS_ERR(tmpname))
-		goto out;
-
-	error = do_execve(tmpname, argv, envp, regs);
-	if (error == 0)
-		current->ptrace &= ~PT_DTRACE;
-	putname(tmpname);
-out:
-	return error;
 }
 
 int dump_fpu(struct pt_regs *regs, elf_fpregset_t *fpu)

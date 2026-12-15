@@ -2,6 +2,9 @@
 #ifndef _VAX_CHECKSUM_H
 #define _VAX_CHECKSUM_H
 
+#include <linux/types.h>
+#include <asm/byteorder.h>
+
 /*
  * computes the checksum of a memory block at buff, length len,
  * and adds in "sum" (32-bit)

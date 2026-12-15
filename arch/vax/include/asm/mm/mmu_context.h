@@ -2,7 +2,22 @@
 #define _ASM_VAX_MMU_CONTEXT_H
 /* atp Jan 2001 */
 
+#include <linux/mm_types.h>
 #include <asm/tlbflush.h>
+
+/*
+ * arch_vma_access_permitted() is a macro in asm/mm/pgtable.h, so we cannot use
+ * asm-generic/mm_hooks.h here; it would try to define a function of the same
+ * name.  The remaining hooks are no-ops.
+ */
+static inline int arch_dup_mmap(struct mm_struct *oldmm, struct mm_struct *mm)
+{
+	return 0;
+}
+
+static inline void arch_exit_mmap(struct mm_struct *mm)
+{
+}
 
 /* mmu_contexts are part of process control block */
 
