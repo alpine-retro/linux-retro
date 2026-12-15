@@ -139,7 +139,7 @@ void __init setup_arch(char **cmdline_p)
 	memblock_reserve(KERNEL_START_PHYS,
 			 min((unsigned long)__pa(&_end) - KERNEL_START_PHYS,
 			     memory_end - KERNEL_START_PHYS));
-	memblock_reserve(SPT_BASE, SPT_SIZE);
+	memblock_reserve(__pa(SPT_BASE), SPT_SIZE);
 
 	pr_info("VAX: %luk of memory at %08lx, kernel ends at phys %08lx, "
 		"SPT at %08lx (%luk)\n",
@@ -152,6 +152,13 @@ void __init setup_arch(char **cmdline_p)
 	 * everything is ZONE_NORMAL.
 	 */
 	zones_size[ZONE_NORMAL] = max_pfn;
+
+	/*
+	 * The buddy allocator only hands out pages below max_low_pfn, and
+	 * nothing else sets it for us: without this memblock_free_all()
+	 * frees nothing and SLUB panics on the first page it asks for.
+	 */
+	max_low_pfn = max_pfn;
 
 	free_area_init(zones_size);
 
