@@ -96,6 +96,11 @@ struct pgd_descriptor {
 
 typedef struct pgd_descriptor pgd_t;
 
+#define pgd_val(x)	((unsigned long)(x).br)
+#define __pgd(x)	((pgd_t) { .br = (x) })
+#define pmd_val(x)	((unsigned long)(x).pte_page)
+#define __pmd(x)	((pmd_t) { .pte_page = (pte_t *)(x) })
+
 #define pte_val(x)	((x).pte)
 #define __pte(x)	((pte_t) { (x) } )
 

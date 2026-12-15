@@ -15,6 +15,9 @@
 #include <asm/mm/pagelet_pgprot.h>
 
 #ifndef __ASSEMBLY__
+/* the page table entry types and the page protection bits */
+#include <asm/mm/pagelet.h>
+
 /* pgd definitions */
 #include <asm/mm/pagelet_pgd.h>
 

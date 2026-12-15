@@ -12,9 +12,6 @@
 
 #include <asm/mtpr.h>
 
-/* FIXME: we should really use <asm-generic/pgtable-nopmd.h> */
-#include <asm-generic/4level-fixup.h>
-
 /*  the pagelet stuff */
 #include <asm/mm/pgtable_pagelet.h>
 
@@ -168,9 +165,6 @@ extern unsigned long empty_zero_page[1024] __attribute__ ((__aligned__(PAGE_SIZE
 extern unsigned long max_pfn;
 
 #define set_pte_at(mm,addr,ptep,pteval)	set_pte(ptep,pteval)
-
-/* generic stuff */
-#include <asm-generic/pgtable.h>
 
 #endif /*! assembly */
 

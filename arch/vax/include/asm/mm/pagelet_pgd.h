@@ -76,4 +76,42 @@ extern void set_page_dir(struct task_struct *task, pgd_t *pgdir);
  */
 #define pgd_offset_k(address) pgd_offset(&init_mm, (address))
 
+/*
+ * The VAX page table has three software levels: the four hardware segments
+ * (pgd), the 8kB process page table blocks (pmd) and the pagelets (pte).  The
+ * p4d and pud levels, which only exist to keep the generic MM code happy, are
+ * folded into the pgd.
+ *
+ * Note that the asm-generic pgtable-nop4d.h / pgtable-nopud.h headers cannot
+ * be used here: they replace the pgd accessors with trivial ones, while on the
+ * VAX a pgd entry is a real hardware segment descriptor that may be empty.
+ */
+#define __PAGETABLE_P4D_FOLDED	1
+#define __PAGETABLE_PUD_FOLDED	1
+
+#define P4D_SHIFT		PGDIR_SHIFT
+#define PUD_SHIFT		P4D_SHIFT
+#define PTRS_PER_P4D		1
+#define PTRS_PER_PUD		1
+#define P4D_SIZE		(1UL << P4D_SHIFT)
+#define PUD_SIZE		(1UL << PUD_SHIFT)
+#define P4D_MASK		(~(P4D_SIZE - 1))
+#define PUD_MASK		(~(PUD_SIZE - 1))
+
+typedef pgd_t p4d_t;
+typedef pgd_t pud_t;
+
+#define p4d_val(x)		pgd_val(x)
+#define pud_val(x)		pgd_val(x)
+#define __p4d(x)		__pgd(x)
+#define __pud(x)		__pgd(x)
+
+#define p4d_offset(pgd, address)	((p4d_t *)(pgd))
+#define pud_offset(p4d, address)	((pud_t *)(p4d))
+
+#define pgd_populate(mm, pgd, p4d)	do { } while (0)
+#define pgd_populate_safe(mm, pgd, p4d)	do { } while (0)
+#define p4d_populate(mm, p4d, pud)	do { } while (0)
+#define p4d_populate_safe(mm, p4d, pud)	do { } while (0)
+
 #endif

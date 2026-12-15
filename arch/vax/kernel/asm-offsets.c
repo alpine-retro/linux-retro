@@ -4,7 +4,7 @@
  * to extract and format the required data.
  */
 
-#include <stddef.h>
+#include <linux/stddef.h>
 #include <linux/sched.h>
 #include <asm/mv.h>
 #include <asm/page.h>
