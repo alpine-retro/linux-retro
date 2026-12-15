@@ -4,6 +4,9 @@
 
 #include <linux/pci.h>
 #include <linux/irq.h>
+#ifdef CONFIG_NBPMAC
+#include "nbpmac.h"
+#endif
 
 #include <asm/pmac_feature.h>
 

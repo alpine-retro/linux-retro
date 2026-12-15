@@ -28,6 +28,7 @@
 #include <linux/gfp.h>
 #include <linux/slab.h>
 #include <linux/hugetlb.h>
+#include <linux/of_fdt.h>
 
 #include <asm/io.h>
 #include <asm/mmu.h>
@@ -114,6 +115,26 @@ void __init MMU_init(void)
 
 	/* Initialize early top-down ioremap allocator */
 	ioremap_bot = IOREMAP_TOP;
+
+#ifdef CONFIG_NBPMAC
+	/* NuBus PowerMacs need BATs for their fixed I/O windows. */
+	if (of_flat_dt_is_compatible(of_get_flat_dt_root(), "M2")) {
+		setbat(1, ioremap_bot, 0x50f00000, 0x100000, PAGE_KERNEL_NCG);
+		ioremap_bot = ALIGN_DOWN(ioremap_bot - 0x100000, 128 << 10);
+		setbat(0, ioremap_bot, 0x60000000, 0x100000, PAGE_KERNEL_NCG);
+		ioremap_bot = ALIGN_DOWN(ioremap_bot - 0x100000, 128 << 10);
+		if (ppc_md.progress)
+			ppc_md.progress("MMU: Set BAT for NuBus PowerBook", 0x303);
+	}
+	if (of_flat_dt_is_compatible(of_get_flat_dt_root(), "Performa")) {
+		setbat(1, ioremap_bot, 0x50000000, 0x4000000, PAGE_KERNEL_NCG);
+		ioremap_bot = ALIGN_DOWN(ioremap_bot - 0x4000000, 128 << 10);
+		setbat(0, ioremap_bot, 0xf9000000, 0x100000, PAGE_KERNEL_NCG);
+		ioremap_bot = ALIGN_DOWN(ioremap_bot - 0x100000, 128 << 10);
+		if (ppc_md.progress)
+			ppc_md.progress("MMU: Set BAT for NuBus Performa", 0x303);
+	}
+#endif
 
 	if (ppc_md.progress)
 		ppc_md.progress("MMU:exit", 0x211);

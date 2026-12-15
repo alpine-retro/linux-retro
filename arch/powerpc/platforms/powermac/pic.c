@@ -280,16 +280,13 @@ static const struct irq_domain_ops pmac_pic_host_ops = {
 	.xlate = irq_domain_xlate_onecell,
 };
 
-static void __init pmac_pic_probe_oldstyle(void)
+static int __init pmac_pic_probe_oldstyle(void)
 {
         int i;
         struct device_node *master = NULL;
 	struct device_node *slave = NULL;
 	u8 __iomem *addr;
 	struct resource r;
-
-	/* Set our get_irq function */
-	ppc_md.get_irq = pmac_pic_get_irq;
 
 	/*
 	 * Find the interrupt controller type & node
@@ -322,7 +319,11 @@ static void __init pmac_pic_probe_oldstyle(void)
 		if (slave)
 			max_irqs = 128;
 	}
-	BUG_ON(master == NULL);
+	if (master == NULL)
+		return -ENODEV;
+
+	/* Set our get_irq function */
+	ppc_md.get_irq = pmac_pic_get_irq;
 
 	/*
 	 * Allocate an irq host
@@ -382,6 +383,7 @@ static void __init pmac_pic_probe_oldstyle(void)
 	if (request_irq(i, xmon_irq, IRQF_NO_THREAD, "NMI - XMON", NULL))
 		pr_err("Failed to register NMI-XMON interrupt\n");
 #endif
+	return 0;
 }
 
 int of_irq_parse_oldworld(const struct device_node *device, int index,
@@ -562,7 +564,12 @@ void __init pmac_pic_init(void)
 		return;
 
 #ifdef CONFIG_PPC32
-	pmac_pic_probe_oldstyle();
+	if (pmac_pic_probe_oldstyle() == 0)
+		return;
+
+#ifdef CONFIG_NBPMAC
+	BUG_ON(nbpmac_pic_probe());
+#endif
 #endif
 }
 
