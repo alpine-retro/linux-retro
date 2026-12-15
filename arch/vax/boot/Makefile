@@ -1,11 +1,6 @@
+# SPDX-License-Identifier: GPL-2.0
 #
-# Makefile for the boot-time code for the Linux/VAX kernel
-#
-# Note! Dependencies are done automagically 
-# DON'T put your own dependencies here
-# unless it's something special (ie not a .c file).
+# Boot-time code.  The linker script puts .boot.text first, so the order
+# of the objects here does not matter, but head.o has to be linked in.
 
-extra-y := head.o
-
-obj-y   := lib.o hexdump.o mmstart.o cpu_sel.o startup.o 
-
+obj-y	:= head.o lib.o hexdump.o mmstart.o cpu_sel.o startup.o

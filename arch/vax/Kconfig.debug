@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0
+#
+# VAX specific debugging options.  The port's own debug knobs live in
+# arch/vax/Kconfig for now; move them here as they are converted.

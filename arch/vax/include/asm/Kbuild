@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: GPL-2.0
+#
+# Headers the VAX port does not provide itself are generated from
+# include/asm-generic; see scripts/Makefile.asm-headers.  Nothing else
+# needs to be listed here yet.
+
+generated-y +=

@@ -23,6 +23,7 @@ obj-y				+= leds/
 obj-y				+= pci/
 
 obj-$(CONFIG_PARISC)		+= parisc/
+obj-$(CONFIG_VAX)		+= vax/
 obj-$(CONFIG_RAPIDIO)		+= rapidio/
 obj-y				+= video/
 obj-y				+= idle/

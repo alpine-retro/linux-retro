@@ -1,11 +1,12 @@
+# SPDX-License-Identifier: GPL-2.0
+#
+# Host programs used to turn vmlinux into a bootable VAX image.
 
-
-hostprogs-y := mkbootblk setcmdline
-extra-y := mkbootblk setcmdline showcmdline
+hostprogs	:= mkbootblk setcmdline
+always-y	:= $(hostprogs) showcmdline
 
 quiet_cmd_showcmdline = LN      $@ -> $<
-cmd_showcmdline = ln -f $< $@
+      cmd_showcmdline = ln -f $< $@
 
-$(obj)/showcmdline: $(obj)/setcmdline
-	$(call cmd,showcmdline)
-
+$(obj)/showcmdline: $(obj)/setcmdline FORCE
+	$(call if_changed,showcmdline)

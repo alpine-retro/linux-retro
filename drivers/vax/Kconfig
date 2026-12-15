@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: GPL-2.0
+#
+# Makefile for the VAX-specific device drivers.
+
+menu "VAX device drivers"
+	depends on VAX
+
+config VAX_LANCE
+	bool "LANCE ethernet controller"
+	select VSBUS
+	help
+	  Support for the AMD LANCE (Am7990) ethernet controller found
+	  on the VAXstation system bus.
+
+config VAX_SGEC
+	bool "SGEC ethernet controller (EXPERIMENTAL)"
+	select VSBUS
+	select VAX_LANCE
+	help
+	  Support for the Second Generation Ethernet Controller found
+	  on the NVAX based VAXstations.
+
+config DELQA
+	bool "DELQA/DEQNA Q-bus ethernet controller"
+	depends on QBUS
+	help
+	  Support for the Q-bus DELQA and DEQNA ethernet controllers.
+
+config SCSI_VAX_5380
+	bool "NCR53C80 SCSI controller"
+	depends on SCSI
+	help
+	  Support for the NCR53C80 SCSI controller used by the
+	  VAXstation and MicroVAX 3100 family.
+
+config SCSI_VAX_53C94
+	bool "NCR53C94 SCSI controller (NOT WORKING)"
+	depends on SCSI
+	help
+	  Support for the NCR53C94 SCSI controller used by the
+	  VAXstation 4000 family.  This driver is not functional yet.
+
+config DZ
+	bool "DZ11 serial ports"
+	select SERIAL_CORE
+	help
+	  Support for the DZ11 compatible serial ports, including the
+	  serial console of most VAXstations.
+
+config SERIAL_IPR
+	bool "CPU register based serial console"
+	select SERIAL_CORE
+	help
+	  Console driver for machines whose console port is implemented
+	  in the CPU itself rather than in a separate chip.
+
+config VAX_DIAG_LED
+	tristate "Diagnostic LED access"
+	help
+	  Expose the diagnostic LEDs of some VAXstations through /dev.
+	  This was a development aid for the 2.6 port.
+
+endmenu
