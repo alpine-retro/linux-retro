@@ -28,9 +28,16 @@ static void realmode_switch_hook(void)
 		asm volatile("cli");
 #ifdef CONFIG_X86_TOWNS
 		outb(0x08, 0x20); /* Disable NMI */
+#elif defined(CONFIG_X86_FMR)
+		/*
+		 * No NMI disable of this kind: 0x70 is the data port of the
+		 * RTC (a cscp-linux fmr70 run showed the PC/AT write landing
+		 * there) and 0x20 is the address mask.  fmr_prepare_boot()
+		 * has already masked both interrupt controllers.
+		 */
 #else
 		outb(0x80, 0x70); /* Disable NMI */
-#endif /* CONFIG_X86_TOWNS */
+#endif
 		io_delay();
 	}
 }
@@ -38,7 +45,7 @@ static void realmode_switch_hook(void)
 /*
  * Disable all interrupts at the legacy PIC.
  */
-#ifndef CONFIG_X86_TOWNS
+#if !defined(CONFIG_X86_TOWNS) && !defined(CONFIG_X86_FMR)
 static void mask_all_interrupts(void)
 {
 	outb(0xff, 0xa1);	/* Mask all interrupts on the secondary PIC */
@@ -46,12 +53,12 @@ static void mask_all_interrupts(void)
 	outb(0xfb, 0x21);	/* Mask all but cascade on the primary PIC */
 	io_delay();
 }
-#endif /* CONFIG_X86_TOWNS */
+#endif /* CONFIG_X86_TOWNS || CONFIG_X86_FMR */
 
 /*
  * Reset IGNNE# if asserted in the FPU.
  */
-#ifndef CONFIG_X86_TOWNS
+#if !defined(CONFIG_X86_TOWNS) && !defined(CONFIG_X86_FMR)
 static void reset_coprocessor(void)
 {
 	outb(0, 0xf0);
@@ -59,7 +66,7 @@ static void reset_coprocessor(void)
 	outb(0, 0xf1);
 	io_delay();
 }
-#endif /* CONFIG_X86_TOWNS */
+#endif /* CONFIG_X86_TOWNS || CONFIG_X86_FMR */
 
 /*
  * prepare for reset TOWNS
@@ -177,17 +184,23 @@ void go_to_protected_mode(void)
 	realmode_switch_hook();
 
 	/* Enable the A20 gate */
-#ifndef CONFIG_X86_TOWNS
+#if !defined(CONFIG_X86_TOWNS) && !defined(CONFIG_X86_FMR)
 	if (enable_a20()) {
 		puts("A20 gate not responding, unable to boot...\n");
 		die();
 	}
-#endif /* CONFIG_X86_TOWNS */
+#endif /* CONFIG_X86_TOWNS || CONFIG_X86_FMR */
 
 #ifdef CONFIG_X86_TOWNS
 	/* prepare for reset */
 	towns_prepare_reset();
-#else /* ! X86_TOWNS */
+#elif defined(CONFIG_X86_FMR)
+	/*
+	 * The interrupt controllers, the timer gate and the address mask were
+	 * set up in main() by fmr_prepare_boot().  Do not write 0x21, 0xa1,
+	 * 0x70 or 0xf0/0xf1 here: on this machine they are other devices.
+	 */
+#else /* ! X86_TOWNS && ! X86_FMR */
 	/* Reset coprocessor (IGNNE#) */
 	reset_coprocessor();
 

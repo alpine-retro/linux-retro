@@ -13,7 +13,29 @@
 
 #include "boot.h"
 
-#ifdef CONFIG_X86_TOWNS
+#ifdef CONFIG_X86_FMR
+/*
+ * The FMR has no memory size register this port knows of.  The FM-TOWNS
+ * reads port 0x5e8 and a battery RAM window; the FMR decodes neither (its
+ * battery RAM is a memory window, not an I/O port), and the loader cannot
+ * supply the value either: screen_info lives in the zero page that
+ * start_of_setup clears.  The cscp-linux fmr70 machine has a fixed 4 MiB.
+ * Replace this once a real size register or a loader field is identified.
+ */
+#define FMR_RAM_MB	4
+
+void detect_memory(void)
+{
+	/*
+	 * ext_mem_k is in KiB here: an FMR kernel has no E820 provider, so it
+	 * falls back to e820__memory_setup_default()'s generic path, which
+	 * shifts this value by 10.  (The FM-TOWNS branch of that function is
+	 * compiled out for FMR and stores MiB in the same field - do not
+	 * copy that.)
+	 */
+	boot_params.screen_info.ext_mem_k = FMR_RAM_MB * 1024;
+}
+#elif defined(CONFIG_X86_TOWNS)
 void detect_memory(void)
 {
     u8 temp, high, low;
