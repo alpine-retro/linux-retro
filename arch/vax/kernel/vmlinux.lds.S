@@ -1,9 +1,28 @@
-/* ld script to make bootable VAX image
- * Written for i386 by Martin Mares <mj@atrey.karlin.mff.cuni.cz>
- * Modified by Kenn Humborg <kenn@linux.ie>
+/* SPDX-License-Identifier: GPL-2.0 */
+/*
+ * Linker script for the VAX kernel.
+ *
+ * The boot loaders (MOP or a disk boot block) drop the image at physical
+ * KERNEL_START_PHYS and jump to its first byte, so .boot.text has to be the
+ * first thing in the image.  The whole kernel is linked in S0 space at
+ * PAGE_OFFSET + KERNEL_START_PHYS.
+ *
+ * Originally written for i386 by Martin Mares <mj@atrey.karlin.mff.cuni.cz>,
+ * modified for Linux/VAX by Kenn Humborg <kenn@linux.ie>.
  */
 
+#include <asm/cache.h>
+#include <asm/page.h>
+#include <asm/thread_info.h>
 #include <asm-generic/vmlinux.lds.h>
+
+/*
+ * The linker script expression parser does not know about the "UL" suffixes
+ * that these constants carry when they come from the C headers, so drop them
+ * here.  PAGE_SHIFT and THREAD_SIZE_ORDER still come from the arch headers.
+ */
+#undef PAGE_SIZE
+#define PAGE_SIZE (1 << PAGE_SHIFT)
 
 /* As of 2.5.16, the jiffy counter is 64-bit and is called jiffies_64.
    For backward-compatibility, a symbol 'jiffies' needs to be aliased
@@ -13,128 +32,76 @@ jiffies = jiffies_64;
 
 SECTIONS
 {
+	/* kernel is based in S0 space at 0x80100000 */
+	. = PAGE_OFFSET + 0x100000;
 
-  /* kernel is based in S0 space at 0x80100000 */
-  . = 0x80000000 + 0x100000;
+	_text = .;
+	_stext = .;
+	__kernel_start = .;
 
-  /* read-only */
-  _text = .;			/* Text and read-only data */
-  __kernel_start = .;
-  .text : {
-        /* boot code comes first.  The fact that it is linked
-           at 0x80100000 doesn't matter because it's all 
-           position-independent code */
-	*(.boot.text)
-	*(.boot.data)
-
-        /* Kernel C code starts here */
-	*(.text)
-	SCHED_TEXT;
-	*(.fixup)
-	*(.gnu.warning)
-	} = 0x9090
-  .text.lock : { *(.text.lock) }	/* out-of-line lock text */
-
-  _etext = .;			/* End of text section */
-
-  .rodata : { *(.rodata) }
-  .kstrtab : { *(.kstrtab) }
-
-  . = ALIGN(16);		/* Exception table */
-  __start___ex_table = .;
-  __ex_table : { *(__ex_table) }
-  __stop___ex_table = .;
-
-  __start___ksymtab = .;	/* Kernel symbol table */
-  __ksymtab : { *(__ksymtab) }
-  __stop___ksymtab = .;
-
-  __start___gpl_ksymtab = .;    /* Kernel symbol table: GPL-only symbols */
-  __gpl_ksymtab : { *(__gpl_ksymtab) }
-  __stop___gpl_ksymtab = .;
-
-  __start___kallsyms = .;       /* All kernel symbols */
-  __kallsyms : { *(__kallsyms) }
-  __stop___kallsyms = .;
-
-
-  /* writeable */
-  .data : {			/* Data */
-	*(.data)
-	CONSTRUCTORS
+	/*
+	 * The boot code comes first.  The fact that it is linked at
+	 * 0x80100000 doesn't matter because it is position independent
+	 * code, and the loader relies on finding it at offset 0 of the
+	 * image.
+	 */
+	.boot.text : AT(ADDR(.boot.text) - LOAD_OFFSET) {
+		KEEP(*(.boot.text))
+	}
+	.boot.data : AT(ADDR(.boot.data) - LOAD_OFFSET) {
+		KEEP(*(.boot.data))
 	}
 
-  _edata = .;			/* End of data section */
-
-  INIT_TASK_DATA(THREAD_SIZE)
-
-  /* will be freed after init */
-  . = ALIGN(4096);		/* Init code and data */
-  __init_begin = .;
-  .init.text : { 
-	_sinittext = .;
-	*(.init.text)
-	_einittext = .;
-  }
-  .init.data : { *(.init.data) }
-  . = ALIGN(16);
-  __setup_start = .;
-  .init.setup : { *(.init.setup) }
-  __setup_end = .;
-  __start___param = .;
-  __param : { *(__param) }
-  __stop___param = .;
-  __initcall_start = .;
-  .initcall.init : {
-	*(.initcall1.init)
-	*(.initcall2.init)
-	*(.initcall3.init)
-	*(.initcall4.init)
-	*(.initcall5.init)
-	*(.initcall6.init)
-	*(.initcall7.init)
-  }
-  __initcall_end = .;
-  __init_cpumatch_start = .;
-  .init.cpumatch : { *(.init.cpumatch) }
-  __init_cpumatch_end = .;
-  . = ALIGN(4096);
-  .init.ramfs : {
-	__initramfs_start = .;
-	*(.init.ramfs)
-	__initramfs_end = .;
-  }
-
-  . = ALIGN(8);
-  .con_initcall.init : {
-	__con_initcall_start = .;
-	*(.con_initcall.init)
-	__con_initcall_end = .;
-  }
-
-  . = ALIGN(4096);
-  __init_end = .;               /* This is end of loadable image */
-
-  __bss_start = .;		/* BSS */
-  .bss : {
-	*(.bss)
+	/* Kernel C code starts here */
+	.text : AT(ADDR(.text) - LOAD_OFFSET) {
+		TEXT_TEXT
+		SCHED_TEXT
+		LOCK_TEXT
+		IRQENTRY_TEXT
+		SOFTIRQENTRY_TEXT
+		KPROBES_TEXT
+		*(.fixup)
+		*(.gnu.warning)
 	}
-  _end = .;  /* Boot code uses this to determine how much
-                code and data to relocate */
 
-  /* Sections to be discarded */
-  /DISCARD/ : {
-        *(.exit.text)
-        *(.exit.data)
-        *(.exitcall.exit)
-        }
+	_etext = .;
 
-  /* Stabs debugging sections.  */
-  .stab 0 : { *(.stab) }
-  .stabstr 0 : { *(.stabstr) }
-  .stab.excl 0 : { *(.stab.excl) }
-  .stab.exclstr 0 : { *(.stab.exclstr) }
-  .stab.index 0 : { *(.stab.index) }
-  .stab.indexstr 0 : { *(.stab.indexstr) }
-  .comment 0 : { *(.comment) }
+	EXCEPTION_TABLE(16)
+	RO_DATA(PAGE_SIZE)
+
+	/* will be freed after init */
+	. = ALIGN(PAGE_SIZE);
+	__init_begin = .;
+	INIT_TEXT_SECTION(PAGE_SIZE)
+	INIT_DATA_SECTION(16)
+
+	/*
+	 * The CPU probe table is walked before the initcalls; it lives in
+	 * the init sections so that both it and the code it points at are
+	 * discarded once the kernel is up.
+	 */
+	. = ALIGN(4);
+	__init_cpumatch_start = .;
+	.init.cpumatch : AT(ADDR(.init.cpumatch) - LOAD_OFFSET) {
+		*(.init.cpumatch)
+	}
+	__init_cpumatch_end = .;
+
+	PERCPU_SECTION(L1_CACHE_BYTES)
+	__init_end = .;			/* This is end of loadable image */
+
+	_sdata = .;
+	RW_DATA(L1_CACHE_BYTES, PAGE_SIZE, THREAD_SIZE)
+	_edata = .;			/* End of data section */
+
+	BSS_SECTION(0, 0, PAGE_SIZE)
+	_end = .;			/* Boot code uses this to determine
+					   how much code and data to relocate */
+
+	STABS_DEBUG
+	DWARF_DEBUG
+	ELF_DETAILS
+
+	DISCARDS
+	NOTES
 }
