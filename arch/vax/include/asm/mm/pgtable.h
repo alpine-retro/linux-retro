@@ -143,7 +143,7 @@ extern pte_t * __bad_pagetable(void);
  *  * tables contain all the necessary information.
  *  */
 #define update_mmu_cache(vma, address, ptep) do { } while (0)
-#define update_mmu_cache_range(vma, address, ptep, nr) do { } while (0)
+#define update_mmu_cache_range(vma, address, ptep, pfn, nr) do { } while (0)
 #define arch_vma_access_permitted(vma, write, execute, foreign) (true)
 
 

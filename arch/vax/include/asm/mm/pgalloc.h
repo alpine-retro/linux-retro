@@ -90,6 +90,9 @@ static inline void pte_free(struct mm_struct *mm, pgtable_t pte_page)
 /* We don't need the generic TLB shootdown stuff yet.  Might need it for
    SMP later */
 #define __pmd_free_tlb(tlb, pmd, address)	pmd_free((tlb)->mm, pmd)
+/* pud and p4d are folded into the pgd, nothing to free */
+#define __pud_free_tlb(tlb, pud, address)	do { } while (0)
+#define __p4d_free_tlb(tlb, p4d, address)	do { } while (0)
 #define __pte_free_tlb(tlb, pte, address)	pte_free((tlb)->mm, pte)
 
 /* in arch/vax/mm/pgalloc.c */
