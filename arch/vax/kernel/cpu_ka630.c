@@ -40,7 +40,7 @@ static struct cpu_match __CPU_MATCH cpumatch_charon = {
         .mv = &mv_ka630,
         .sid_mask = VAX_SID_FAMILY_MASK | UVAX2_SID_SUBTYPE_MASK,
         .sid_match = (VAX_UVAX2 << VAX_SID_FAMILY_SHIFT) |
-                        (UVAX2_SID_SUBTYPE_KA630 << UVAX2_SID_SUBTYPE_SHIFT),
+                        (UVAX2_SID_SUBTYPE_CHARON << UVAX2_SID_SUBTYPE_SHIFT),
         .sidex_addr = 0,
         .sidex_mask = 0x00000000,
         .sidex_match = 0x00000000,
