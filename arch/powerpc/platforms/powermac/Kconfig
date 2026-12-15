@@ -12,6 +12,13 @@ config PPC_PMAC
 	select ZONE_DMA if PPC32
 	default y
 
+config NBPMAC
+	bool "NuBus PowerMac support"
+	depends on PPC_PMAC && PPC32
+	help
+	  Enable support for Apple NuBus Power Macintoshes, PowerBooks and
+	  Performas using the nubus-pmac platform code.
+
 config PPC_PMAC64
 	bool
 	depends on PPC_PMAC && PPC64
