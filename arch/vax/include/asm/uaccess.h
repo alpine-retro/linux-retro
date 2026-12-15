@@ -7,6 +7,7 @@
 #include <linux/build_bug.h>
 #include <linux/types.h>
 
+#include <asm/extable.h>
 #include <asm-generic/access_ok.h>
 
 /*

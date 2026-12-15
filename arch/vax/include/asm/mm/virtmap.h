@@ -37,6 +37,11 @@ extern inline void * ioremap_nocache (unsigned long offset, unsigned long size)
 
 extern void iounmap(void *addr);
 
+/* the VAX has no write combining or write through mapping */
+#define ioremap_wc(offset, size)	ioremap((offset), (size))
+#define ioremap_wt(offset, size)	ioremap((offset), (size))
+#define ioremap_cache(offset, size)	ioremap((offset), (size))
+
 
 /* Needed for BIO layer.  Convert a struct page * to a physical address */
 #define page_to_phys(page)     (((page) - mem_map) << PAGE_SHIFT)

@@ -129,6 +129,12 @@ static inline pmd_t *pud_pgtable(pud_t pud)
 	return pud.pmd;
 }
 
+#define pgd_page(pgd)		virt_to_page((pgd).pmd)
+#define p4d_page(pgd)		pgd_page(pgd)
+#define pud_page(pgd)		pgd_page(pgd)
+#define p4d_leaf(pgd)		0
+#define pud_leaf(pgd)		0
+
 #define p4d_populate(mm, p4d, pud)	do { } while (0)
 #define p4d_populate_safe(mm, p4d, pud)	do { } while (0)
 

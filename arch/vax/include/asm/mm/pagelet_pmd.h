@@ -66,4 +66,10 @@ void pmd_clear(pmd_t *pmd);
 /* the pmd holds the address of the first page table entry block */
 #define pmd_page_vaddr(pmd)	((unsigned long)(pmd).pte_page)
 
+#define pmd_page(pmd)		virt_to_page((pmd).pte_page)
+#define pmd_pfn(pmd)		(page_to_pfn(pmd_page(pmd)))
+
+/* there are no huge pages, pmd_leaf()/pmd_special() default to false */
+#define pud_populate(mm, pud, pmd)	pgd_populate(mm, (pgd_t *)(pud), pmd)
+
 

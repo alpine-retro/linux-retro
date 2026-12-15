@@ -1,3 +1,4 @@
+#include <linux/elf-em.h>
 #ifndef __ASM_VAX_ELF_H
 #define __ASM_VAX_ELF_H
 
