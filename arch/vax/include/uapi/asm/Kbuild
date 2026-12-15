@@ -1,11 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0
 #
-# user-visible asm headers the VAX port does not provide itself are
-# generated from include/uapi/asm-generic.
-
-generic-y += auxvec.h
-generic-y += bitsperlong.h
-generic-y += bpf_perf_event.h
-generic-y += param.h
-generic-y += setup.h
-generic-y += swab.h
+# The headers that are mandatory in usr/include/asm are generated from
+# include/uapi/asm-generic by scripts/Makefile.asm-headers when the port
+# does not provide them; there is nothing to add here yet.
