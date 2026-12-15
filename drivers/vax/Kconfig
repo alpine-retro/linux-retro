@@ -7,6 +7,7 @@ menu "VAX device drivers"
 
 config VAX_LANCE
 	bool "LANCE ethernet controller"
+	depends on NET
 	select VSBUS
 	help
 	  Support for the AMD LANCE (Am7990) ethernet controller found
@@ -14,6 +15,7 @@ config VAX_LANCE
 
 config VAX_SGEC
 	bool "SGEC ethernet controller (EXPERIMENTAL)"
+	depends on NET
 	select VSBUS
 	select VAX_LANCE
 	help
@@ -22,7 +24,7 @@ config VAX_SGEC
 
 config DELQA
 	bool "DELQA/DEQNA Q-bus ethernet controller"
-	depends on QBUS
+	depends on QBUS && NET
 	help
 	  Support for the Q-bus DELQA and DEQNA ethernet controllers.
 
@@ -42,7 +44,6 @@ config SCSI_VAX_53C94
 
 config DZ
 	bool "DZ11 serial ports"
-	select SERIAL_CORE
 	help
 	  Support for the DZ11 compatible serial ports, including the
 	  serial console of most VAXstations.

@@ -186,3 +186,14 @@ void start_thread(struct pt_regs *regs, unsigned long new_pc,
 	__mtpr(new_sp, PR_USP);
 }
 
+/*
+ * Return the address a blocked task is sleeping at.  The hardware stores the
+ * pc of a task in its PCB whenever it is switched out, which is exactly what
+ * /proc/<pid>/wchan wants.
+ */
+unsigned long __get_wchan(struct task_struct *p)
+{
+	unsigned long pc = thread_saved_pc(p);
+
+	return kernel_text_address(pc) ? pc : 0;
+}

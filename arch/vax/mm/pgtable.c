@@ -36,3 +36,15 @@ void set_page_dir_kernel(pgd_t * pgdir)
 	flush_tlb_all();
 }
 
+
+/*
+ * The VAX has no execute permission of its own -- execute is the same as
+ * read -- so the generic protection matrix is built straight out of the
+ * software page protections in asm/mm/pagelet_pgprot.h.
+ */
+static const pgprot_t protection_map[16] = {
+	__P000, __P001, __P010, __P011, __P100, __P101, __P110, __P111,
+	__S000, __S001, __S010, __S011, __S100, __S101, __S110, __S111
+};
+
+DECLARE_VM_GET_PAGE_PROT

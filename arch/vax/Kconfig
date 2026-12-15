@@ -16,13 +16,21 @@ config VAX
 	select ARCH_WANT_IPC_PARSE_VERSION
 	select GENERIC_ATOMIC64
 	select GENERIC_IRQ_PROBE
+	select GENERIC_LIB_UCMPDI2
 	select GENERIC_IRQ_SHOW
 	select HAVE_PAGE_SIZE_4KB
 	select IRQ_DOMAIN
+	select LOCK_MM_AND_FIND_VMA
 	help
 	  Linux for Digital's VAX family of machines.
 
 config MMU
+	def_bool y
+
+config GENERIC_CALIBRATE_DELAY
+	def_bool y
+
+config GENERIC_HWEIGHT
 	def_bool y
 
 config CMDLINE

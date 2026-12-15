@@ -151,7 +151,7 @@ void syscall_handler(struct pt_regs *regs, void *excep_info)
 	"	brb 3f			\n"
 	"2:	movl %6, %%r0		\n"
 	"3:	movl %%r0, %0		\n"
-	".section ex_table,\"a\"	\n"
+	".section __ex_table,\"a\"	\n"
 	".align 2			\n"
 	".long 1b, 2b			\n"
 	".text				\n"

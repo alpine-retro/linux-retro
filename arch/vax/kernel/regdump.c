@@ -122,33 +122,24 @@ void hex_dump(void *addr, unsigned int bytes)
 	}
 }
 
-void show_stack(struct task_struct *task, unsigned long *stack)
+void show_stack(struct task_struct *task, unsigned long *stack,
+		const char *loglvl)
 {
 	unsigned long addr;
 
 	if (!stack)
 		stack = (unsigned long *) &stack;
 
-	printk("Call Trace:\n");
+	printk("%sCall Trace:\n", loglvl);
 
 	while (((long) stack & (THREAD_SIZE-1)) != 0) {
 		addr = *stack++;
 		if (kernel_text_address (addr)) {
-			printk(" [<%08lx>] %pS\n", addr, (void *)addr);
+			printk("%s [<%08lx>] %pS\n", loglvl, addr, (void *)addr);
 		}
 	}
 
-	printk("\n");
-
-	return;
-}
-
-void dump_stack(void)
-{
-	unsigned long stack;
-
-	vax_dump_stack (0);
-	show_stack (current, &stack);
+	printk("%s\n", loglvl);
 }
 
 void vax_dump_stack(unsigned int frames)
@@ -269,7 +260,7 @@ void vaxpanic(char *reason)
 
 	printk(KERN_CRIT "\nStack dump\n");
 	hex_dump((void *)__mfpr(PR_KSP), 256);
-	show_stack (current, NULL);
+	show_stack(current, NULL, KERN_DEFAULT);
 	dump_cur_regs(1); /* us and parent */
 	show_cpu_regs();
 	machine_halt();
