@@ -315,7 +315,7 @@ static inline void cp_from_buf(void *to, unsigned char *from, int len)
 /* Setup the Lance Rx and Tx rings */
 static void lance_init_ring(struct net_device *dev)
 {
-	struct lance_private *lp = (struct lance_private *) dev->priv;
+	struct lance_private *lp = netdev_priv(dev);
 	volatile struct lance_init_block *ib = lp->init_block;
 	unsigned long leptr;
 	int i;
@@ -440,7 +440,7 @@ static int init_restart_lance(struct lance_private *lp)
 
 static int lance_rx(struct net_device *dev)
 {
-	struct lance_private *lp = (struct lance_private *) dev->priv;
+	struct lance_private *lp = netdev_priv(dev);
 	volatile struct lance_init_block *ib = lp->init_block;
 	volatile struct lance_rx_desc *rd = 0;
 	unsigned char bits;
@@ -509,7 +509,6 @@ static int lance_rx(struct net_device *dev)
 					 len);
 			skb->protocol = eth_type_trans(skb, dev);
 			netif_rx(skb);
-			dev->last_rx=jiffies;
 			lp->stats.rx_packets++;
 		}
 
@@ -524,7 +523,7 @@ static int lance_rx(struct net_device *dev)
 
 static void lance_tx(struct net_device *dev)
 {
-	struct lance_private *lp = (struct lance_private *) dev->priv;
+	struct lance_private *lp = netdev_priv(dev);
 	volatile struct lance_init_block *ib = lp->init_block;
 	volatile struct lance_regs *ll = lp->ll;
 	volatile struct lance_tx_desc *td;
@@ -601,10 +600,10 @@ out:
 	spin_unlock(&lp->lock);
 }
 
-static irqreturn_t lance_interrupt(const int irq, void *dev_id, struct pt_regs *regs)
+static irqreturn_t lance_interrupt(int irq, void *dev_id)
 {
 	struct net_device *dev = (struct net_device *) dev_id;
-	struct lance_private *lp = (struct lance_private *) dev->priv;
+	struct lance_private *lp = netdev_priv(dev);
 	volatile struct lance_regs *ll = lp->ll;
 	int csr0;
 
@@ -667,7 +666,7 @@ struct net_device *last_dev = 0;
 
 static int lance_open(struct net_device *dev)
 {
-        struct lance_private *lp = (struct lance_private *) dev->priv;
+        struct lance_private *lp = netdev_priv(dev);
         volatile struct lance_init_block *ib = lp->init_block;
 	volatile struct lance_regs *ll = lp->ll;
 
@@ -698,7 +697,7 @@ static int lance_open(struct net_device *dev)
 
 static int lance_close(struct net_device *dev)
 {
-	struct lance_private *lp = (struct lance_private *) dev->priv;
+	struct lance_private *lp = netdev_priv(dev);
 	volatile struct lance_regs *ll = lp->ll;
 
 	netif_stop_queue(dev);
@@ -713,7 +712,7 @@ static int lance_close(struct net_device *dev)
 
 static inline int lance_reset(struct net_device *dev)
 {
-	struct lance_private *lp = (struct lance_private *) dev->priv;
+	struct lance_private *lp = netdev_priv(dev);
 	volatile struct lance_regs *ll = lp->ll;
 	int status;
 
@@ -721,7 +720,7 @@ static inline int lance_reset(struct net_device *dev)
 
 	lance_init_ring(dev);
 	load_csrs(lp);
-	dev->trans_start = jiffies;
+	netif_trans_update(dev);
 	status = init_restart_lance(lp);
 #ifdef VAX_LANCE_DEBUG
 	printk("Lance restart=%d\n", status);
@@ -729,9 +728,9 @@ static inline int lance_reset(struct net_device *dev)
 	return status;
 }
 
-static void lance_tx_timeout(struct net_device *dev)
+static void lance_tx_timeout(struct net_device *dev, unsigned int txqueue)
 {
-	struct lance_private *lp = (struct lance_private *) dev->priv;
+	struct lance_private *lp = netdev_priv(dev);
 	volatile struct lance_regs *ll = lp->ll;
 
 	printk(KERN_ERR "%s: transmit timed out, status %04x, reset\n",
@@ -740,9 +739,10 @@ static void lance_tx_timeout(struct net_device *dev)
 	netif_wake_queue(dev);
 }
 
-static int lance_start_xmit(struct sk_buff *skb, struct net_device *dev)
+static netdev_tx_t lance_start_xmit(struct sk_buff *skb,
+				    struct net_device *dev)
 {
-	struct lance_private *lp = (struct lance_private *) dev->priv;
+	struct lance_private *lp = netdev_priv(dev);
 	volatile struct lance_regs *ll = lp->ll;
 	volatile struct lance_init_block *ib = lp->init_block;
 	int entry, skblen, len;
@@ -779,7 +779,7 @@ static int lance_start_xmit(struct sk_buff *skb, struct net_device *dev)
 
 	spin_unlock_irq(&lp->lock);
 
-	dev->trans_start = jiffies;
+	netif_trans_update(dev);
 	dev_kfree_skb(skb);
 
 	return 0;
@@ -787,19 +787,19 @@ static int lance_start_xmit(struct sk_buff *skb, struct net_device *dev)
 
 static struct net_device_stats *lance_get_stats(struct net_device *dev)
 {
-	struct lance_private *lp = (struct lance_private *) dev->priv;
+	struct lance_private *lp = netdev_priv(dev);
 
 	return &lp->stats;
 }
 
 static void lance_load_multicast(struct net_device *dev)
 {
-	struct lance_private *lp = (struct lance_private *) dev->priv;
+	struct lance_private *lp = netdev_priv(dev);
 	volatile struct lance_init_block *ib = lp->init_block;
 	volatile u16 *mcast_table = (u16 *)&ib->filter;
-	struct dev_mc_list *dmi = dev->mc_list;
-	char *addrs;
-	int i, j, bit, byte;
+	struct netdev_hw_addr *ha;
+	unsigned char *addrs;
+	int j, bit, byte;
 	u32 crc, poly = CRC_POLYNOMIAL_LE;
 
 	/* set all multicast bits */
@@ -817,9 +817,8 @@ static void lance_load_multicast(struct net_device *dev)
 	ib->filter[3] = 0;
 
 	/* Add addresses */
-	for (i = 0; i < dev->mc_count; i++) {
-		addrs = dmi->dmi_addr;
-		dmi   = dmi->next;
+	netdev_for_each_mc_addr(ha, dev) {
+		addrs = ha->addr;
 
 		/* multicast address? */
 		if (!(*addrs & 1))
@@ -846,7 +845,7 @@ static void lance_load_multicast(struct net_device *dev)
 
 static void lance_set_multicast(struct net_device *dev)
 {
-	struct lance_private *lp = (struct lance_private *) dev->priv;
+	struct lance_private *lp = netdev_priv(dev);
 	volatile struct lance_init_block *ib = lp->init_block;
 	volatile struct lance_regs *ll = lp->ll;
 
@@ -876,19 +875,29 @@ static void lance_set_multicast(struct net_device *dev)
 	netif_wake_queue(dev);
 }
 
-static void lance_set_multicast_retry(unsigned long _opaque)
+static void lance_set_multicast_retry(struct timer_list *t)
 {
-	struct net_device *dev = (struct net_device *) _opaque;
+	struct lance_private *lp = from_timer(lp, t, multicast_timer);
 
-	lance_set_multicast(dev);
+	lance_set_multicast(lp->dev);
 }
 
+
+static const struct net_device_ops lance_netdev_ops = {
+	.ndo_open		= lance_open,
+	.ndo_stop		= lance_close,
+	.ndo_start_xmit		= lance_start_xmit,
+	.ndo_tx_timeout		= lance_tx_timeout,
+	.ndo_get_stats		= lance_get_stats,
+	.ndo_set_rx_mode	= lance_set_multicast,
+};
 
 static int __init vax_lance_init(struct net_device *dev, struct vsbus_device *vsbus_dev)
 {
 	static unsigned version_printed = 0;
 	struct lance_private *lp;
 	volatile struct lance_regs *ll;
+	unsigned char addr[ETH_ALEN];
 	int i;
 	unsigned char __iomem *esar;
 
@@ -899,7 +908,7 @@ static int __init vax_lance_init(struct net_device *dev, struct vsbus_device *vs
 	if (version_printed++ == 0)
 		printk(version);
 
-	lp = (struct lance_private *) dev->priv;
+	lp = netdev_priv(dev);
 
 	spin_lock_init(&lp->lock);
 
@@ -974,23 +983,19 @@ static int __init vax_lance_init(struct net_device *dev, struct vsbus_device *vs
 	 * (re)initialized.
 	 */
 	printk("Ethernet address in ROM: ");
-	for (i = 0; i < 6; i++) {
-		dev->dev_addr[i] = esar[i * 4];
-		printk("%2.2x%c", dev->dev_addr[i], i == 5 ? '\n' : ':');
+	for (i = 0; i < ETH_ALEN; i++) {
+		addr[i] = esar[i * 4];
+		printk("%2.2x%c", addr[i], i == 5 ? '\n' : ':');
 	}
+	eth_hw_addr_set(dev, addr);
 
 	/* Don't need this any more */
 	iounmap(esar);
 
 	printk("Using LANCE interrupt vector %d, vsbus irq %d\n", dev->irq, lp->vsbus_int);
 
-        dev->open = &lance_open;
-	dev->stop = &lance_close;
-	dev->hard_start_xmit = &lance_start_xmit;
-	dev->tx_timeout = &lance_tx_timeout;
+	dev->netdev_ops = &lance_netdev_ops;
 	dev->watchdog_timeo = 5*HZ;
-	dev->get_stats = &lance_get_stats;
-	dev->set_multicast_list = &lance_set_multicast;
 	dev->dma = 0;
 
 	/* lp->ll is the location of the registers for lance card */
@@ -1011,9 +1016,7 @@ static int __init vax_lance_init(struct net_device *dev, struct vsbus_device *vs
 	 * can occur from interrupts (ex. IPv6).  So we
 	 * use a timer to try again later when necessary. -DaveM
 	 */
-	init_timer(&lp->multicast_timer);
-	lp->multicast_timer.data = (unsigned long) dev;
-	lp->multicast_timer.function = &lance_set_multicast_retry;
+	timer_setup(&lp->multicast_timer, lance_set_multicast_retry, 0);
 
 	SET_NETDEV_DEV(dev, &vsbus_dev->dev);
 
@@ -1027,7 +1030,8 @@ static int vaxlance_probe(struct vsbus_device *vsbus_dev)
 	int retval;
 
 	printk("vaxlance_probe: name = %s, base = 0x%08x, irqindex = %d\n",
-		vsbus_dev->dev.bus_id, vsbus_dev->phys_base, vsbus_dev->vsbus_irq);
+		dev_name(&vsbus_dev->dev), vsbus_dev->phys_base,
+		vsbus_dev->vsbus_irq);
 
 	netdev = alloc_etherdev(sizeof(struct lance_private));
 	if (!netdev) {

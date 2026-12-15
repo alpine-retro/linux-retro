@@ -103,7 +103,7 @@ static void write_reg(struct delqa_private *priv, unsigned int offset, unsigned 
 
 static void dump_csr(char *msg, struct net_device *dev)
 {
-	struct delqa_private *priv = (struct delqa_private *)dev->priv;
+	struct delqa_private *priv = netdev_priv(dev);
 	unsigned short csr = read_reg(priv, DELQA_CSR);
 
 	printk("%s: %s: CSR %04x: %s%s%s%s%s%s%s%s%s%s%s%s%s%s\n",
@@ -137,7 +137,7 @@ static void dump_csr(char *msg, struct net_device *dev)
 static void dump_descs(struct net_device *dev)
 {
 	unsigned int i;
-	struct delqa_private *priv = (struct delqa_private *)dev->priv;
+	struct delqa_private *priv = netdev_priv(dev);
 	struct delqa_bufdesc *desc;
 
 	printk("%s: TX free=%02d pending=%02d ", dev->name, priv->next_tx_free, priv->next_tx_pending);
@@ -404,10 +404,10 @@ static void delqa_rx_interrupt(struct net_device *dev, struct delqa_private *pri
 
 }
 
-static irqreturn_t delqa_interrupt(const int irq, void *dev_id, struct pt_regs *regs)
+static irqreturn_t delqa_interrupt(int irq, void *dev_id)
 {
 	struct net_device *dev = (struct net_device *)dev_id;
-	struct delqa_private *priv = (struct delqa_private *)dev->priv;
+	struct delqa_private *priv = netdev_priv(dev);
 	unsigned int csr;
 	unsigned int newcsr;
 
@@ -458,9 +458,10 @@ static irqreturn_t delqa_interrupt(const int irq, void *dev_id, struct pt_regs *
 	return IRQ_HANDLED;
 }
 
-static int delqa_start_xmit(struct sk_buff *skb, struct net_device *dev)
+static netdev_tx_t delqa_start_xmit(struct sk_buff *skb,
+				    struct net_device *dev)
 {
-	struct delqa_private *priv = (struct delqa_private *)dev->priv;
+	struct delqa_private *priv = netdev_priv(dev);
 	struct delqa_bufdesc *desc;
 	unsigned int len;
 	unsigned int i;
@@ -567,7 +568,7 @@ static int delqa_start_xmit(struct sk_buff *skb, struct net_device *dev)
 
 /* FIXME: implement this */
 
-static void delqa_tx_timeout(struct net_device *dev)
+static void delqa_tx_timeout(struct net_device *dev, unsigned int txqueue)
 {
 	printk("delqa_tx_timeout not implemented\n");
 HALT;
@@ -592,7 +593,7 @@ static void store_setup_address(unsigned int index, unsigned char *addr,
 
 static void format_setup_frame(struct net_device *dev)
 {
-	struct delqa_private *priv = (struct delqa_private *)dev->priv;
+	struct delqa_private *priv = netdev_priv(dev);
 
 	/* Fill in hardware, broadcast and multicast addresses here */
 
@@ -614,7 +615,7 @@ static void format_setup_frame(struct net_device *dev)
 
 static void queue_setup_frame(struct net_device *dev)
 {
-	struct delqa_private *priv = (struct delqa_private *)dev->priv;
+	struct delqa_private *priv = netdev_priv(dev);
 	struct delqa_bufdesc *desc;
 	unsigned int busaddr;
 	unsigned int csr;
@@ -674,7 +675,7 @@ static void queue_setup_frame(struct net_device *dev)
 
 static void delqa_reset(struct net_device *dev)
 {
-	struct delqa_private *priv = (struct delqa_private *)dev->priv;
+	struct delqa_private *priv = netdev_priv(dev);
 	unsigned int csr;
 
 	printk("%s: resetting DELQA... ", dev->name);
@@ -691,7 +692,7 @@ static void delqa_reset(struct net_device *dev)
 
 static int delqa_open(struct net_device *dev)
 {
-	struct delqa_private *priv = (struct delqa_private *)dev->priv;
+	struct delqa_private *priv = netdev_priv(dev);
 	struct delqa_bufdesc *desc;
 	int i;
 	unsigned int busaddr;
@@ -768,7 +769,7 @@ static void delqa_set_multicast(struct net_device *dev)
 
 static struct net_device_stats *delqa_get_stats(struct net_device *dev)
 {
-        struct delqa_private *priv = (struct delqa_private *) dev->priv;
+        struct delqa_private *priv = netdev_priv(dev);
 
         return &priv->stats;
 }
@@ -780,7 +781,7 @@ static struct net_device_stats *delqa_get_stats(struct net_device *dev)
 
 static int init_desc_rings(struct net_device *dev)
 {
-	struct delqa_private *priv = (struct delqa_private *)dev->priv;
+	struct delqa_private *priv = netdev_priv(dev);
 	struct delqa_bufdesc *desc;
 	unsigned int busaddr;
 	int i;
@@ -857,8 +858,18 @@ cleanup:
 	return -ENOMEM;
 }
 
+static const struct net_device_ops delqa_netdev_ops = {
+	.ndo_open		= delqa_open,
+	.ndo_stop		= delqa_close,
+	.ndo_start_xmit		= delqa_start_xmit,
+	.ndo_tx_timeout		= delqa_tx_timeout,
+	.ndo_get_stats		= delqa_get_stats,
+	.ndo_set_rx_mode	= delqa_set_multicast,
+};
+
 static int delqa_probe(struct qbus_device *qbus_dev)
 {
+	unsigned char addr[ETH_ALEN];
 	struct net_device *dev;
 	struct delqa_private *priv;
 	int i;
@@ -878,7 +889,7 @@ static int delqa_probe(struct qbus_device *qbus_dev)
 		return -ENOMEM;
 	}
 
-	priv = (struct delqa_private *) dev->priv;
+	priv = netdev_priv(dev);
 
 	spin_lock_init(&priv->lock);
 
@@ -913,11 +924,12 @@ static int delqa_probe(struct qbus_device *qbus_dev)
 	/* This is purely informational */
 	dev->irq = qbus_vector_to_irq(priv->parent, priv->qbus_vector);
 
-        printk("Ethernet address in ROM: ");
-        for (i = 0; i < 6; i++) {
-                dev->dev_addr[i] = priv->base[i*2] & 0xff;
-                printk("%2.2x%c", dev->dev_addr[i], i == 5 ? '\n' : ':');
-        }
+	printk("Ethernet address in ROM: ");
+	for (i = 0; i < ETH_ALEN; i++) {
+		addr[i] = priv->base[i*2] & 0xff;
+		printk("%2.2x%c", addr[i], i == 5 ? '\n' : ':');
+	}
+	eth_hw_addr_set(dev, addr);
 
 	/* Here we need to setup qbus mapping registers so that the DELQA
 	   can DMA to and from our buffers */
@@ -933,14 +945,9 @@ static int delqa_probe(struct qbus_device *qbus_dev)
 		goto cleanup;
 	}
 
-        dev->open = delqa_open;
-        dev->stop = delqa_close;
-        dev->hard_start_xmit = delqa_start_xmit;
-        dev->tx_timeout = delqa_tx_timeout;
-        dev->watchdog_timeo = 5*HZ;
-        dev->get_stats = &delqa_get_stats;
-        dev->set_multicast_list = &delqa_set_multicast;
-        dev->dma = 0;
+	dev->netdev_ops = &delqa_netdev_ops;
+	dev->watchdog_timeo = 5*HZ;
+	dev->dma = 0;
 
 	SET_NETDEV_DEV(dev, &qbus_dev->dev);
 
