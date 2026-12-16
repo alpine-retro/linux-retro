@@ -117,8 +117,9 @@ void *ioremap(unsigned long phys_addr, unsigned long size)
 		__flush_tlb_one(virt_start + (i<<PAGE_SHIFT));
 	}
 
-	printk("IO mapped phys addr 0x%08lx, 0x%04x pages at virt 0x%08lx (IOMAP PTE index 0x%04Zx)\n",
-			phys_start, num_ptes, (unsigned long) virt_start, start_pte - iomap_base);
+	printk("IO mapped phys addr 0x%08lx, 0x%04x pages at virt 0x%08lx (IOMAP PTE index 0x%04x)\n",
+			phys_start, num_ptes, (unsigned long) virt_start,
+			(unsigned int)(start_pte - iomap_base));
 
 	return virt_start + offset;
 }
