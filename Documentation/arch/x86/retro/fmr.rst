@@ -19,8 +19,9 @@ block driver has to stop::
 	VFS: Cannot open root device "" or unknown-block(0,0): error -19
 	Kernel panic - not syncing: VFS: Unable to mount root fs
 
-There is still no text console, no RTC, no SCSI host and no keyboard, so
-the kernel does not reach ``init``.
+The screen carries the same log once ``CONFIG_FMR_CONSOLE`` has
+registered, but there is still no VT, no RTC, no SCSI host and no
+keyboard, so the kernel does not reach ``init``.
 
 A working configuration is ``arch/x86/configs/fmr_defconfig``.  Three
 options in it are not optional on this machine:
@@ -192,6 +193,43 @@ that reads the interval timer status register at 0x60 instead, the same
 trick ``IO_DELAY_TOWNS`` uses.  With it a full boot writes 0x80 zero
 times and reads 0x60 399,581 times.
 
+Text console
+============
+
+``CONFIG_FMR_CONSOLE`` (on by default) registers a printk console that
+draws on the character and attribute planes, so the boot log appears on
+the machine's own screen.  It is a console, not a VT: no virtual
+terminals, no keyboard, no selection, ``console=ttyFMR`` selects it.
+
+The planes live at 0xf8000 (characters) and 0xfa000 (attributes), two
+bytes per cell and 80x25 visible.  The first character byte is the code
+and the second is zero for an ANK cell or has bit 7 set for a kanji
+cell; in the attribute pair the low nibble of the first byte selects a
+palette entry and the second byte carries the reverse (bit 3), blink
+(bit 4) and blank (bit 6) flags.  The window only shows the planes while
+bit 5 of the machine control register at 0x20 is clear, so the driver
+writes 0x10 there - the 32-bit address mask the loader selected, minus
+the RAM window - and leaves it that way.
+
+Geometry and cursor come from the HD46505 CRT controller at 0x500
+(register select) and 0x502 (data): register 6 holds the displayed rows,
+register 9 the scan lines per row minus one, registers 12/13 the start
+address and 14/15 the cursor address, both in cells.  The driver sets
+the first three groups and leaves the timing registers alone, because
+the firmware has already programmed them.
+
+Verified in the emulator: ``printk: legacy console [ttyFMR0] enabled``,
+port 0x20 written once with 0x10, 838 CRT controller register writes,
+and the screen holds the last 25 lines of the boot log - including
+``VFS: Cannot open root device`` and the closing panic.  The screenshot
+in that check used an ``ANK24.ROM`` synthesised from the kernel's own
+``lib/fonts/font_8x16.c`` (256 glyphs of 24 rows by two bytes), because
+no FMR font ROM is available here; the glyph shapes on the screen are
+therefore not the machine's, only the cell contents are.
+
+Not done: a ``consw`` driver so that a VT can use the planes, the ANK
+and kanji fonts, the cursor shape registers and the keyboard.
+
 Memory size
 ===========
 
@@ -222,9 +260,9 @@ setup block with ``int 0x93`` per the contract above:
 
 Not verified, and not implemented:
 
-* the console, the RTC, the SCSI host, the floppy, the DMA controller,
-  the keyboard, the text plane, the framebuffer and the battery-backed
-  RAM - so there is no root filesystem and no ``init``;
+* the RTC, the SCSI host, the floppy, the DMA controller, the keyboard,
+  the framebuffer and the battery-backed RAM - so there is no root
+  filesystem and no ``init``;
 * the FPU: ``CONFIG_MATH_EMULATION`` lets the kernel boot without an
   x87, it does not make floating point fast, and no floating point has
   been exercised from user space here;
