@@ -16,14 +16,15 @@ kernel, the 16-bit setup stage programs the machine and prints to the
 IRQ0, timekeeping runs on the 8253 clocksource, the MSM58321 supplies the
 wall clock as ``/dev/rtc0``, a SCSI disk carries a root filesystem, and
 the character and attribute planes carry a normal virtual terminal with
-the keyboard attached::
+the keyboard attached, and a 2HD floppy is a block device::
 
 	VFS: Mounted root (iso9660 filesystem) readonly on device 8:1.
 	devtmpfs: mounted
 	Run /init as init process
 
-There is still no floppy driver, and nothing here has been tried on real
-hardware.
+Still missing are interrupts (SCSI and floppy are both polled), the
+framebuffer, and the battery-backed RAM; nothing here has been tried on
+real hardware.
 
 A working configuration is ``arch/x86/configs/fmr_defconfig``.  Three
 options in it are not optional on this machine:
@@ -333,7 +334,55 @@ no longer loses bytes - ``scsi scan: INQUIRY result too short (21)``
 followed by ``Direct-Access NECITSU NECITSU 1.0 PQ: 0 ANSI: 2 CCS``
 instead of a five byte fragment and ``ANSI: 0``.
 
-Still missing: interrupts instead of polling, and the floppy.
+Still missing: interrupts instead of polling.
+
+Floppy
+======
+
+Two drives on a uPD765-class controller, an MB8877 or its Fujitsu
+equivalent.  The registers are spread out over eight ports, one register
+per word::
+
+	0x200  command, and status when read
+	0x202  track
+	0x204  sector
+	0x206  data
+	0x208  control: bit 0 interrupt enable, bit 1 MFM, bit 2 side,
+	       bit 4 motor; read back, bit 1 says a disk is present
+	0x20c  drive select: bits 0-3 the drive, bits 6-7 the rate,
+	       0x40 for a 2HD (1.2 MB) medium in a 1.44 MB drive
+
+Transfers are channel 0 of the uPD71071, IRQ6 is the interrupt (the
+driver masks it and polls).  ``CONFIG_BLK_DEV_FMRFD`` is a plain block
+driver with no ``gendisk`` minors: 77 tracks of two sides of eight 1024
+byte sectors, 1,261,568 bytes, for a ``.d88`` image of a 2HD medium.
+
+The register that is not where a PC expects it is the seek destination:
+it goes to the *data* register, not to the track register, which is the
+controller's own present position and can be read back to check that the
+seek landed.  A driver that writes the destination to the track register
+gets status 0x10, record not found, on every track but track 0 - and 0x10
+is exactly what a wrong seek destination looks like, which is a long way
+to go before the mistake is obvious.
+
+Completion is the terminal count, not the lost-data bit.  The controller
+raises its interrupt at the end of the sector, and the DMA channel says
+whether the whole sector arrived, so the driver waits for the channel's
+count to be exhausted (``inb(0xab) & 1``) and then reads the status
+register.  The lost-data bit is only trustworthy on real hardware: a
+byte that the host has not fetched yet raises it, and a host that fetches
+the byte a few microseconds after the controller scheduled the check
+gets the flag on a sector it transferred completely.  The status is
+therefore read for record-not-found, CRC, write fault and not-ready, and
+the byte count decides whether the transfer is complete.  Reading that
+bit as a desynchronisation, and consuming the register byte behind it,
+shifts every following byte by one and turns a harmless late service
+into an EIO.
+
+Verified in the emulator: ``fmrfd: 77 tracks, 2 heads, 8 sectors of
+1024 bytes``, and a user space read of the whole ``/dev/fd0`` comes back
+with the FNV-1a hash the image generator computed
+(``1261568 bytes, 0x1aa512a1``), over all 77 tracks and both sides.
 
 Text console
 ============
@@ -489,11 +538,15 @@ setup block with ``int 0x93`` per the contract above:
   0x07 for exactly the 2000 visible cells and 80 column wrapping working;
 * the keyboard: ``--type FRAME:A{RETURN}`` on the emulator's command line
   arrives on ``/dev/tty0`` as ``a`` plus a newline in canonical mode, and
-  the tty echo of the key appears on the screen.
+  the tty echo of the key appears on the screen;
+* the floppy: ``/dev/fd0`` reads back a whole 2HD image, over the FDC and
+  DMA channel 0, with the hash of the generator's image.
 
 Not verified, and not implemented:
 
-* the floppy, SCSI DMA, the framebuffer and the battery-backed RAM;
+* the framebuffer and the battery-backed RAM;
+* the second floppy drive, and writing to the first one;
+* the floppy interrupt: IRQ6 is polled, not handled;
 * the FPU: ``CONFIG_MATH_EMULATION`` lets the kernel boot without an
   x87, it does not make floating point fast, and no floating point has
   been exercised from user space here;
