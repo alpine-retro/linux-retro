@@ -1,0 +1,106 @@
+KPH - 20000206
+
+Here's how to use XDELTA as a kernel debugger on a VS3500 with VMB 5.3.
+
+1. Edit arch/vax/boot/head.S and add a HALT instruction somewhere near
+   the beginning and recompile.  (Replacing one of the initial 4 NOPs might be useful,
+   since that won't change the layout of the linked image.)
+
+   Insert a BPT instruction where you want a breakpoint
+
+2. Boot with a boot parameter of 20 (hex).  This tells VMB to load
+   XDELTA and trigger a breakpoint.  
+
+   What this actually does is make the initial SCB vectors for machine
+   check, reserved operand, access violation, page fault, trace and
+   breakpoint point into code in XDELTA.  (XDELTA is copied to RAM along
+   with the rest of VMB when you enter the BOOT command.)
+
+3. Before trying to locate a boot device and load an image, VMB will
+   stop at a breakpoint:
+
+      >>>e\e\b/20
+      (BOOT/R5:20 XQA0)
+
+
+      1 brk at 000004EB 
+
+4. Type '4000/'.  This will 'open' the address 4000 (which is the
+   base of VMB's SCB).  Hit Ctrl-J repeatedly to examine up as far
+   as address 402C:
+
+      1 brk at 000004EB 4000/00000D0D
+
+      00004004/0000313C
+
+      00004008/00000D0D
+
+      0000400C/00000D0D
+
+      00004010/00000D0D
+
+      00004014/00000D0D
+
+      00004018/0000313C
+
+      0000401C/00000D0D
+
+      00004020/0000313C
+
+      00004024/0000313C
+
+      00004028/00003251
+
+      0000402C/000031F1
+                  
+5. Note the values at addresses 4004 (machine check), 4018 (res opr),
+   4020 (accvio), 4024 (page fault), 4028 (trace) and 402C (bpt).
+   Unfortunately, VMB clobbers these before passing control to the 
+   loaded kernel image.
+
+6. Type ';P' and hit RETURN to continue from the breakpoint.  VMB will
+   load the kernel as normal, transfer control to it and hit the HALT
+   you inserted in step 1.
+
+7. Now, use the console's DEPOSIT command to set the SCB vectors recorded
+   above to point into XDELTA again and CONTINUE:
+
+      >>> D/P 4004 313C
+      >>> D 4018 313C
+      >>> D 4020 313C
+      >>> D 4024 313C
+      >>> D 4028 3251
+      >>> D 402C 31F1
+      >>> C
+
+8. When your BPT instruction is reached, XDELTA will gain control again.
+
+
+Some additional notes:
+
+o  There seems to be a problem with the above method.  The S command
+   (single step) causes the machine to lock up when used after step 8.
+   Front-panel halt switch, or a BREAK from the console is required to
+   restore life.
+
+o  You can find the manual for XDELTA at the Compaq OpenVMS web site:
+
+      http://www.openvms.digital.com:8000/72final/4540/4540pro.html
+
+   Warning!  It's pretty primitive...
+
+o  The version of XDELTA in VMB 5.3 doesn't include 'instruction' mode,
+   so you can't disassemble instructions.  Since there is an 
+   EXAMINE/INSTRUCTION console command, there is code somewhere in the
+   ROM to decode instructions.  It shouldn't be too difficult to hack
+   XDELTA to use this code.  The XDELTA code itself is very simple.
+
+o  The ROM-based XDELTA won't work once VM has been enabled.  This 
+   limits its usefulness at present.  However, the XDELTA code looks
+   to be 100% position-independent, so the kernel should be able to
+   copy it (either from ROM or from RAM) at boot, and hook the 
+   relevant SCB vectors up to it.  (The kernel could also patch 
+   XDELTA to add support for instruction mode at this point.)
+
+
+

@@ -62,6 +62,9 @@ modules.order
 /modules-only.symvers
 /vmlinux
 /vmlinux.32
+/vmlinux.bin
+/vmlinux.dsk
+/vmlinux.SYS
 /vmlinux.map
 /vmlinux.symvers
 /vmlinux-gdb.py
@@ -178,3 +181,4 @@ sphinx_*/
 
 # Rust analyzer configuration
 /rust-project.json
+arch/vax/kernel/vmlinux.lds

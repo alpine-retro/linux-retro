@@ -1,0 +1,178 @@
+
+Obtaining & Building VAX userland binaries
+==========================================
+
+This file provides some information on obtaining pre-built binaries
+to run on your VAX and how to build your own.
+
+Before worrying about all this, make sure you've got the cross-compiler
+and kernel built, and your VAX boots the kernel as far as mounting
+the root filesystem.  See Documentation/arch/vax/README for more details on
+these steps.
+
+For your first userland adventures, you should start with Andy's
+vaxroot tarball:
+
+   http://linux-vax.sourceforge.net/download/vaxroot-20010920.tar.bz2
+
+Untar this and export it via NFS.  Either edit the defintion of
+DEFAULT_CMDLINE in arch/vax/Makefile in the kernel source to pass 
+the right path for the root= option, or use arch/vax/tools/setcmdline 
+to change the command line in an existing disk or MOP image.
+
+More info on this root filesystem is at
+
+   http://linux-vax.sourceforge.net/download/README.vaxroot-20010920
+
+(Kaj-Micheal Lang is working on a newer root filesystem, using
+shared libs: http://merman.tal.org/vax/)
+
+
+Cross-compiling uClibc
+======================
+
+If you want to cross-compile your own userland binaries, you'll need
+to build uClibc:
+
+   o  Pull uClibc sources from CVS
+
+   o  In the uClibc root dir, do 'make defconfig'.
+
+   o  uClibc needs a set of kernel headers to compile against.
+      However, it requires some headers that are only created
+      by the kernel build process.  It also cannot deal with 
+      the separate output directory provided by kernel 2.6.
+      The easiest way to prepare this tree is to checkout a 
+      clean 2.6 tree and do:
+
+         make ka650_defconfig
+         make include/asm
+         make include/linux/version.h
+
+   o  Run 'make config' or 'make menuconfig' and set 
+      KERNEL_SOURCE to the base of the kernel source tree
+      you prepared in the previous step.
+
+   o  Apply this patch to uClibc, since the create_module and
+      get_kernel_syms syscalls have been removed in 2.6.
+
+=====================    cut here   =======================
+
+Index: libc/sysdeps/linux/common/Makefile
+===================================================================
+RCS file: /cvsroot/linux-vax/uClibc/libc/sysdeps/linux/common/Makefile,v
+retrieving revision 1.1.1.4
+diff -u -r1.1.1.4 Makefile
+--- libc/sysdeps/linux/common/Makefile  27 Sep 2003 14:33:09 -0000      1.1.1.4
++++ libc/sysdeps/linux/common/Makefile  30 Oct 2003 00:53:20 -0000
+@@ -21,7 +21,7 @@
+ 
+ CSRC=  waitpid.c getdnnm.c gethstnm.c getcwd.c ptrace.c \
+        mkfifo.c setegid.c wait.c getpagesize.c seteuid.c \
+-       wait3.c setpgrp.c getdtablesize.c create_module.c \
++       wait3.c setpgrp.c getdtablesize.c \
+        cmsg_nxthdr.c longjmp.c open64.c ftruncate64.c mmap64.c \
+        truncate64.c getrlimit64.c setrlimit64.c creat64.c \
+        llseek.c pread_write.c _exit.c sync.c getdirname.c \
+Index: libc/sysdeps/linux/common/syscalls.c
+===================================================================
+RCS file: /cvsroot/linux-vax/uClibc/libc/sysdeps/linux/common/syscalls.c,v
+retrieving revision 1.1.1.4
+diff -u -r1.1.1.4 syscalls.c
+--- libc/sysdeps/linux/common/syscalls.c        27 Sep 2003 14:33:09 -0000      1.1.1.4
++++ libc/sysdeps/linux/common/syscalls.c        30 Oct 2003 00:53:23 -0000
+@@ -1346,12 +1346,6 @@
+ #      endif
+ #endif
+ 
+-//#define __NR_get_kernel_syms  130
+-#ifdef L_get_kernel_syms
+-struct kernel_sym;
+-_syscall1(int, get_kernel_syms, struct kernel_sym *, table);
+-#endif
+-
+ //#define __NR_quotactl         131
+ #ifdef __NR_quotactl
+ #ifdef L_quotactl
+=====================    cut here   =======================
+
+   o  You may want to set DEVEL_PREFIX to somewhere in your
+      home directory, such as ~/linux-vax/vax-uclibc-dev/
+
+   o  Compile uClibc with 'make CROSS=vax-dec-linux-'
+
+   o  Install the uClibc development environment with 'make install'.  
+      This will install the uClibc .a files in DEVEL_PREFIX/lib,
+      along with wrappers for gcc, ld and friends in DEVEL_PREFIX/bin.
+      These wrappers will be named vax-uclibc-gcc, vax-uclibc-ld, etc.
+
+      You'll use these wrappers when compiling user-land binaries.
+
+   o  Test static VAX binaries by compiling a simple hello-world program:
+
+         PATH=$PATH:~/linux-vax/vax-uclibc-dev/bin
+         vax-uclibc-gcc -static -o hello-static hello.c
+
+      Copy this executable to your VAX filesystem and try running it.
+
+   o  Using shared libs requires installing some uClibc files (such as 
+      uClibc's replacements for ld.so and libc.so) into the VAX 
+      filesystem.  In the uClibc root dir, do
+
+         make PREFIX=~/linux-vax/vaxroot install_target.
+
+   o  Test a shared hello-world program:
+
+         vax-uclibc-gcc -o hello hello.c
+
+      Copy this executable to your VAX filesystem and run it.
+
+
+Building a native compiler
+==========================
+
+It should be possible to cross-compile the compiler itself, to
+build a native compiler for use within the VAX filesystem.
+(As of 2003-10-30, the native compiler builds and runs, but dies
+very often with reserved instruction faults.  So there is
+still some work to do on it.)
+
+   o  First, put your uClibc compiler wrappers on PATH as above.
+      Then create a new build directory in the toolchain root:
+
+         PATH=$PATH:~/linux-vax/vax-uclibc-dev/bin
+         cd ~/linux-vax/src/toolchain
+         mkdir build-native
+         cd build-native
+
+   o  Now configure and compile the toolchain:
+
+         CC=vax-uclibc-gcc ../src/configure --host=vax-dec-linux \
+              --build=i386-linux --target=vax-dec-linux \
+              --enable-languages=c --prefix=/usr
+         make LDFLAGS=-lm
+
+   o  Install this toolchain into your VAX filesystem:
+
+         make install prefix=~/linux-vax/vaxroot
+
+
+Cross-compiling glibc
+=====================
+
+Glibc isn't working yet, but we're getting closer.  It now builds as
+far as libc.so:
+
+   cvs linux-vax/cvs/glibc
+   mkdir b-vax
+   cd b-vax
+   ../configure --host=vax-dec-linux --build=i386-pc-linux \
+      --with-headers=/home/kenn/linux-vax/kbuild/kernel-2.6-libc-vax/include \
+      --enable-add-ons --disable-profile --without-gd --without-fp
+   make lib
+
+If you just do 'make' with no targets, it will do 'make lib others', but the
+'others' target doesn't build yet.
+
+$Id$
+

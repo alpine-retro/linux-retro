@@ -1,0 +1,157 @@
+# SPDX-License-Identifier: GPL-2.0
+#
+# Makefile for the VAX-specific device drivers.
+
+menu "VAX device drivers"
+	depends on VAX
+
+config VAX_LANCE
+	bool "LANCE ethernet controller"
+	depends on NET
+	select VSBUS
+	help
+	  Support for the AMD LANCE (Am7990) ethernet controller found
+	  on the VAXstation system bus.
+
+config VAX_SGEC
+	bool "SGEC ethernet controller (EXPERIMENTAL)"
+	depends on NET
+	select VSBUS
+	select VAX_LANCE
+	help
+	  Support for the Second Generation Ethernet Controller found
+	  on the NVAX based VAXstations.
+
+config DELQA
+	bool "DELQA/DEQNA Q-bus ethernet controller"
+	depends on QBUS && NET
+	help
+	  Support for the Q-bus DELQA and DEQNA ethernet controllers.
+
+config BLK_DEV_RL11
+	bool "RL11/RLV12 cartridge disk (RL01/RL02)"
+	depends on QBUS && BLOCK
+	help
+	  Support for the RL11 and RLV12 Q-bus cartridge disk controllers,
+	  which drive RL01 and RL02 cartridges.  An RL02 holds about 10MB,
+	  an RL01 half of that.
+
+	  The controller does DMA through the Q-bus map registers, so it
+	  needs a bus adapter that implements them.
+
+config BLK_DEV_RQ
+	bool "RQDX3 MSCP disk controller"
+	depends on QBUS && BLOCK
+	help
+	  Support for the RQDX3 Q-bus disk controller, which speaks the
+	  MSCP protocol to the host.  It drives the RD51, RD52, RD53 and
+	  RD54 disks.
+
+	  The controller both reads the packets that carry the commands
+	  and writes the data through the Q-bus map registers, so it
+	  needs a bus adapter that implements them.
+
+config SCSI_VAX_5380
+	bool "NCR53C80 SCSI controller"
+	depends on SCSI
+	select SCSI_SPI_ATTRS
+	help
+	  Support for the NCR53C80 SCSI controller used by the
+	  VAXstation and MicroVAX 3100 family.  It is an NCR 5380 on the
+	  VAXstation bus, so the driver is a thin front end for the
+	  generic 5380 code in drivers/scsi and does its transfers by
+	  polling the chip.
+
+config SCSI_VAX_53C94
+	bool "NCR53C94 SCSI controller (NOT WORKING)"
+	depends on SCSI
+	help
+	  Support for the NCR53C94 SCSI controller used by the
+	  VAXstation 4000 family.  This driver is not functional yet.
+
+config DZ
+	bool "DZ11 serial ports"
+	depends on VSBUS || QBUS
+	help
+	  Support for the DZ11 compatible serial ports, including the
+	  serial console of most VAXstations.
+
+config DZ_CONSOLE
+	bool "Console on the DZ serial line"
+	depends on DZ
+	help
+	  Use line 3 of the DZ chip as the console: kernel messages go
+	  out of it and /dev/console is the tty for that line.  This is
+	  the console of the 4xx machines, which have no serial line in
+	  the CPU itself.
+
+	  Machines with a console serial line in the CPU (the Q-bus
+	  machines) keep using that one instead and do not need this.
+
+config TS11
+	bool "TS11/TSV05 tape controller"
+	depends on QBUS
+	help
+	  Support for the TS11 and TSV05 Q-bus tape controllers, which
+	  drive TU80 and TS05 tape drives.  The controller takes a
+	  command packet in memory rather than registers, and the driver
+	  exposes the tape as a character device that moves one record
+	  per read and per write.
+
+	  The tape is addressed through the Q-bus map registers, so this
+	  needs a bus adapter that implements them.
+
+config TQ
+	bool "TQK50 TK50 tape controller"
+	depends on QBUS
+	help
+	  Support for the TQK50 Q-bus tape controller, which drives the TK50
+	  cartridge tape drive.  It speaks TMSCP, the tape variant of the
+	  MSCP protocol that the RQDX3 uses, so the controller is brought on
+	  line with the same handshake and the same rings.
+
+	  The tape is a character device that moves one record per read and
+	  per write.
+
+config LP11
+	bool "LP11 line printer"
+	depends on QBUS
+	help
+	  Support for the LP11 and LPV11 Q-bus line printers.  The printer
+	  is a character device that writes whatever it is given, one
+	  character at a time through the controller's buffer register.
+
+config CR11
+	bool "CR11 card reader"
+	depends on QBUS
+	help
+	  Support for the CR11 and CM11 card readers.  The reader hands
+	  over a card one column at a time and raises an interrupt for each
+	  of them, so the driver collects the card in its interrupt handler.
+	  The columns are punched holes, which the driver decodes into
+	  characters of DEC's 029 card code; a card is then handed out as a
+	  line of text, with the trailing blanks trimmed, and an empty
+	  hopper reads as end of file.
+
+config CR11_NVRAM
+	bool "Non-volatile RAM"
+	help
+	  Support for the battery backed up RAM that some machines have in
+	  their system support chip.  It is exposed as a character device
+	  that reads and writes the contents in place, which survives a
+	  reboot when the simulator is told to keep it.
+
+config SERIAL_IPR
+	bool "CPU register based serial console"
+	select SERIAL_CORE
+	help
+	  Console driver for machines whose console port is implemented
+	  in the CPU itself rather than in a separate chip.
+
+config VAX_DIAG_LED
+	tristate "Diagnostic LED access"
+	help
+	  Expose the diagnostic LEDs of some VAXstations through /dev.
+	  This was a development aid for the 2.6 port.
+
+endmenu

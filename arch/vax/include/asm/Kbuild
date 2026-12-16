@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: GPL-2.0
+
+# The system call table is generated from scripts/syscall.tbl, together with
+# the __NR_* numbers in uapi/asm/unistd_32.h.
+syscall-y += syscall_table_32.h
+
+generated-y +=

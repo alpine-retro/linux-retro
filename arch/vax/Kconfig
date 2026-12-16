@@ -1,0 +1,173 @@
+# SPDX-License-Identifier: GPL-2.0
+#
+# For a description of the syntax of this configuration file,
+# see Documentation/kbuild/kconfig-language.rst.
+
+config PGTABLE_LEVELS
+	default 3
+
+config VAX
+	bool
+	default y
+	select ARCH_32BIT_OFF_T
+	select ARCH_HAS_STRNCPY_FROM_USER
+	select ARCH_HAS_STRNLEN_USER
+	select ARCH_HAS_CURRENT_STACK_POINTER
+	select ARCH_WANT_IPC_PARSE_VERSION
+	select GENERIC_ATOMIC64
+	select GENERIC_IRQ_PROBE
+	select GENERIC_LIB_UCMPDI2
+	select GENERIC_IRQ_SHOW
+	select HAVE_PAGE_SIZE_4KB
+	select IRQ_DOMAIN
+	select LOCK_MM_AND_FIND_VMA
+	help
+	  Linux for Digital's VAX family of machines.
+
+config MMU
+	def_bool y
+
+config GENERIC_CALIBRATE_DELAY
+	def_bool y
+
+config GENERIC_HWEIGHT
+	def_bool y
+
+config CMDLINE
+	string "Default kernel command line"
+	default "root=/dev/nfs ip=bootp rw debug"
+	help
+	  This is the command line the boot loader passes to the kernel.
+	  It is patched into the boot image by arch/vax/tools/setcmdline
+	  and is also used when the firmware does not supply one.
+
+config CMDLINE_FORCE
+	bool "Always use the default kernel command line"
+	help
+	  Ignore the command line handed over by the boot loader.
+
+menu "VAX machine selection"
+
+config CPU_KA630
+	bool "KA630 (MicroVAX II)"
+
+config CPU_KA640
+	bool "KA640"
+
+config CPU_KA650
+	bool "KA650/KA655 (MicroVAX 3500/3600/3800/3900)"
+
+config CPU_KA660
+	bool "KA660 (MicroVAX 3300/3400)"
+
+config CPU_KA410
+	bool "KA410 (VAXstation 2000/MicroVAX 2000)"
+
+config CPU_KA41
+	bool "KA41 (MicroVAX 3100 Model 10)"
+
+config CPU_KA42
+	bool "KA42 (VAXstation 3100 Model 30/38)"
+
+config CPU_KA43
+	bool "KA43 (VAXstation 3100 Model 76)"
+
+config CPU_KA46
+	bool "KA46 (VAXstation 4000 Model 60)"
+
+config CPU_KA48
+	bool "KA48 (VAXstation 4000 VLC)"
+
+config CPU_KA49
+	bool "KA49 (VAXstation 4000/90)"
+
+config CPU_KA52
+	bool "KA52 (VAXstation 4000 Model 100A)"
+	select CONS_PREVM_KA52
+
+config CPU_KA55
+	bool "KA55 (MicroVAX 3100 Model 85)"
+
+config CPU_KA62
+	bool "KA62 (VAXstation 6000/3x0)"
+	select SERIAL_IPR
+
+config CPU_VXT
+	bool "VXT 2000"
+
+config CONS_PREVM_KA52
+	bool
+
+endmenu
+
+menu "VAX bus support"
+
+config QBUS
+	bool "Q-bus support"
+	help
+	  Support for the Q-bus found on MicroVAX II/III and the
+	  MicroVAX 3xxx/4000 series.
+
+config VSBUS
+	bool "VAXstation bus support"
+	help
+	  Support for the VAXstation system bus used by the CVAX and
+	  NVAX based VAXstations.
+
+config CQBIC
+	bool "CQBIC Q-bus adapter"
+	depends on QBUS
+	default y if CPU_KA650
+	help
+	  The CQBIC is the Q-bus adapter that is built into the CVAX
+	  chip of the KA640, KA650 and KA655.  It maps the Q-bus I/O
+	  page at physical address 0x20000000, provides the Q-bus map
+	  registers for DMA and passes the Q-bus interrupt vectors on
+	  to the second half of the SCB.
+
+config QBUS_KA630
+	bool "KA630 Q-bus adapter"
+	depends on QBUS
+	default y if CPU_KA630
+	help
+	  The Q-bus interface that is part of the KA630 CPU of the
+	  MicroVAX II.  It maps the Q-bus I/O page at physical address
+	  0x20000000 and passes the Q-bus interrupt vectors on to the
+	  second half of the SCB.
+
+	  A KA630 cannot detect which Q-bus slots are occupied, so the
+	  adapter describes the standard Q-bus configuration of the
+	  machine.  Only build in drivers for cards that are actually
+	  there: probing an empty slot machine checks, just as it does
+	  on real hardware.
+
+endmenu
+
+config EARLY_PRINTK
+	bool "Early printk"
+	default y
+	help
+	  Write kernel messages to a serial port before the real console
+	  driver has taken over.  Invaluable when the console is what is
+	  broken.
+
+menu "Kernel hacking"
+
+config DEBUG_VAX_CHECK_CHMx_ARGS
+	bool "Check the number of syscall arguments"
+	default y
+	depends on VAX
+	help
+	  Warn about system calls that are entered with fewer arguments
+	  than the syscall table says they take.
+
+config DEBUG_VAX_CHECK_CHMx_ARGS_ABORT
+	bool "Abort syscalls with the wrong number of arguments"
+	default y
+	depends on DEBUG_VAX_CHECK_CHMx_ARGS
+	help
+	  Abort the system call instead of only warning about it.
+
+endmenu
+
+source "kernel/Kconfig.hz"

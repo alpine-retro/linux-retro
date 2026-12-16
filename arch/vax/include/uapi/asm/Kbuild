@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: GPL-2.0
+#
+# The headers that are mandatory in usr/include/asm are generated from
+# include/uapi/asm-generic by scripts/Makefile.asm-headers when the port
+# does not provide them, and the system call numbers are generated from
+# scripts/syscall.tbl.
+syscall-y += unistd_32.h

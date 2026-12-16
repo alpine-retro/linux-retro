@@ -1,0 +1,75 @@
+
+$Id$
+
+This file describes how syscalls work on the VAX.
+
+When userland wants to do a system call, calls a wrapper
+function in the standard way (so we get a standard call frame
+built on the stack).  This wrapper then simply does a CHMK
+(change mode to kernel) instruction, specifying the number of
+the syscall:
+
+   In file user-app.c:
+
+      fd = creat(filename, mode);
+
+   In libc:
+
+      #define CHMK(x) __asm__("chmk %0" : : "g" (x) : )
+
+      int creat(const char *filename, mode_t mode)
+      {
+         CHMK(__NR_creat);
+      }
+
+In the kernel, the exception handler for change-mode-to-kernel
+exceptions will get control.  At this point, the stack looks like:
+
+   SP: <local stack frame>
+       struct pt_regs * (points to pt_regs further up on stack)
+       void *excep_info (points to info pushed by hardware
+                         further up on stack )
+       ...
+       struct pt_regs saved_regs
+       ...
+       syscall_number (pointed to by excep_info pointer above)
+       saved PC
+       saved PSL
+
+The saved PSL, saved PC and syscall number are pushed by the
+hardware when executing the CHMK instruction.  The saved_regs
+are pushed by the common exception handler code and eventually
+we end up calling chmk_handler():
+
+   void chmk_handler(struct pt_regs *regs, void *excep_info)
+   {
+      int syscall = *(int *)excep_info;
+      ...
+
+The next step is to collect the arguments from user-space.
+We cannot assume that they will be on the user stack since the
+app may have called creat() via a CALLG instruction.  However,
+we do know that the AP (argument pointer register) inside creat()
+in libc will point to the argument list.
+
+So we pull AP out of the pt_regs structure.  This will point to 
+a standard VAX argument list, which starts with the number of
+arguments:
+
+   AP:   arg_count (should be less than 256, if not return error
+                    because userland is breaking the rules)
+   AP+4: arg1
+   AP+8: arg2
+         ...
+
+Of course, this is all completely untrusted so we have to be
+careful to check all user-land accesses.  We also need to copy
+the complete argument list to kernel space before passing them
+to the actual syscall function (which will do final validation).
+(Otherwise another user-land task could modify a pointer argument
+after we've verified that it points to accessible memory, but 
+before we actually dereference it.)
+
+We try to copy the whole argument list to the kernel stack and then
+do a CALLS to the actual syscall handler.
+

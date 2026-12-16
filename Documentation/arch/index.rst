@@ -24,5 +24,6 @@ implementation.
    sh/index
    sparc/index
    towns/index
+   vax/index
    x86/index
    xtensa/index
