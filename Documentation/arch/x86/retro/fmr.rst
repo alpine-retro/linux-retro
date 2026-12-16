@@ -353,10 +353,22 @@ per word::
 	0x20c  drive select: bits 0-3 the drive, bits 6-7 the rate,
 	       0x40 for a 2HD (1.2 MB) medium in a 1.44 MB drive
 
-Transfers are channel 0 of the uPD71071, IRQ6 is the interrupt (the
-driver masks it and polls).  ``CONFIG_BLK_DEV_FMRFD`` is a plain block
+Transfers are channel 0 of the uPD71071, and the controller interrupts on
+IRQ6 when a command is over.  ``CONFIG_BLK_DEV_FMRFD`` is a plain block
 driver with no ``gendisk`` minors: 77 tracks of two sides of eight 1024
 byte sectors, 1,261,568 bytes, for a ``.d88`` image of a 2HD medium.
+
+The interrupt is acked by reading the status register: the controller
+holds its request until somebody takes the status while it is not busy,
+so the handler does exactly that read, keeps the value - it is the status
+of the finished command, the very thing the caller needs - and wakes the
+waiter.  The waiter is not allowed to trust the interrupt alone.  The
+line only reaches the PIC while bit 0 of 0x208 lets it through, and the
+8259 latches a request it saw, so a request raised while the line was
+masked comes back after the next end of interrupt; a wait that only
+listened to the interrupt would sit on it.  Each wait therefore sleeps on
+the completion for 20 ms and then polls the status, which is the same
+acknowledge and cannot lose a byte either way.
 
 The register that is not where a PC expects it is the seek destination:
 it goes to the *data* register, not to the track register, which is the
