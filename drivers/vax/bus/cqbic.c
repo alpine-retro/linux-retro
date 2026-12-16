@@ -263,7 +263,7 @@ static struct qbus_ops cqbic_bus_ops = {
 	.ioremap	= cqbic_ioremap,
 };
 
-static int __init cqbic_probe(struct platform_device *pdev)
+static int cqbic_probe(struct platform_device *pdev)
 {
 	struct device *busdev = &pdev->dev;
 	int i;

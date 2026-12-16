@@ -16,7 +16,7 @@
 #include <asm/io.h>
 #include <asm/bus/vsbus.h>
 
-static int __init vsbus_ka4x_probe(struct platform_device *pdev)
+static int vsbus_ka4x_probe(struct platform_device *pdev)
 {
 	unsigned int __iomem *vectors;
 	int retval;

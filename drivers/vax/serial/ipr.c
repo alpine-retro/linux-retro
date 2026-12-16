@@ -425,7 +425,7 @@ static void __exit iprcons_exit(void)
 	uart_unregister_driver(&iprcons_uart_driver);
 }
 
-static int __init iprcons_probe(struct platform_device *pdev)
+static int iprcons_probe(struct platform_device *pdev)
 {
 	int ret;
 
