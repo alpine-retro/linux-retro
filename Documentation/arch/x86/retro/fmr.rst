@@ -15,7 +15,8 @@ kernel, the 16-bit setup stage programs the machine and prints to the
 8251 serial port at 0xa00, the 8259 pair and the interval timer deliver
 IRQ0, timekeeping runs on the 8253 clocksource, the MSM58321 supplies the
 wall clock as ``/dev/rtc0``, a SCSI disk carries a root filesystem, and
-the character and attribute planes carry a normal virtual terminal::
+the character and attribute planes carry a normal virtual terminal with
+the keyboard attached::
 
 	VFS: Mounted root (iso9660 filesystem) readonly on device 8:1.
 	devtmpfs: mounted
@@ -374,6 +375,45 @@ kernel's own ``lib/fonts/font_8x16.c`` (256 glyphs of 24 rows by two
 bytes), because no FMR font ROM is available here; the glyph shapes on
 the screen are therefore not the machine's, but the cell contents are.
 
+Keyboard
+========
+
+``CONFIG_KEYBOARD_FMR`` (on by default) drives the keyboard controller at
+0x600-0x604.  It is a read-only device: 0x600 returns the next byte and
+reading it *is* the acknowledge, 0x602 bit 0 says a byte is waiting, and
+0x604 bit 0 is the interrupt enable - every other write, including any
+reset or command byte, is ignored by the machine, so the driver never
+writes anything but that one bit and there is no self test to run.
+
+Keys arrive on IRQ1 (master 8259 IR1, vector 0x21), two bytes per key and
+one byte per frame::
+
+	0xa0 | ctrl << 3 | shift << 2	press, followed by the scan code
+	0xb0				release, followed by the scan code
+
+Scan codes are always below 0x80, which is what separates them from a
+prefix byte, and the modifiers report themselves as ordinary keys as well
+as in the prefix, so the driver only feeds ``EV_KEY`` events to the input
+layer and lets the VT keymap own the modifier and caps-lock state.  A
+repeated press is reported as value 2, the hardware repeat.  There is no
+LED or beep path in the protocol, so the driver registers no ``EV_LED``.
+
+The scan code map is not a PC set.  The digit row and the ``A``-``L`` row
+match PC set 1, but the top letter row is one code higher, the bottom row
+two codes lower, ``Enter`` is 0x1d (where set 1 has ``[``), ``Backspace``
+is 0x0f and the arrows are a contiguous block at 0x4d-0x51.  Function
+keys are 0x5d-0x66 with ``F11``/``F12`` at 0x72/0x73.  Two codes are
+ambiguous because the emulator sends one code for two host keys - 0x52
+for both ctrl and kana, 0x28 for both the semicolon and the backtick -
+and those are mapped to ctrl and semicolon.  The punctuation row is the
+emulator's approximation of a JIS layout, so a real keyboard's yen, caret
+and underscore positions are not modelled.  0x6b-0x6d come only from
+host codes the emulator never defines and stay unmapped.
+
+The VT reads the keys itself, so ``CONFIG_INPUT_EVDEV`` is not enabled in
+``fmr_defconfig``: the console is interactive through ``/dev/tty0`` and
+``/dev/console`` without it.
+
 Memory size
 ===========
 
@@ -412,12 +452,14 @@ setup block with ``int 0x93`` per the contract above:
   a user space write to file descriptor 1, that is ``/dev/console``,
   landing in the character plane - read back out of the emulator with
   ``--dump-mem`` on 0xff8000/0xffa000 - with the attribute plane holding
-  0x07 for exactly the 2000 visible cells and 80 column wrapping working.
+  0x07 for exactly the 2000 visible cells and 80 column wrapping working;
+* the keyboard: ``--type FRAME:A{RETURN}`` on the emulator's command line
+  arrives on ``/dev/tty0`` as ``a`` plus a newline in canonical mode, and
+  the tty echo of the key appears on the screen.
 
 Not verified, and not implemented:
 
-* the floppy, SCSI DMA, the keyboard, the framebuffer and the
-  battery-backed RAM;
+* the floppy, SCSI DMA, the framebuffer and the battery-backed RAM;
 * the FPU: ``CONFIG_MATH_EMULATION`` lets the kernel boot without an
   x87, it does not make floating point fast, and no floating point has
   been exercised from user space here;

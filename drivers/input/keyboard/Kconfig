@@ -80,6 +80,16 @@ config KEYBOARD_PC98
 	  text console (PC98_CONSOLE) becomes interactive. Say Y for a standalone
 	  PC-98 without a serial console.
 
+config KEYBOARD_FMR
+	bool "Fujitsu FMR keyboard"
+	depends on X86_FMR
+	default y
+	help
+	  Keyboard driver for the Fujitsu FMR-60/70/80 keyboard controller
+	  (I/O 0x600/0x602/0x604, IRQ1). Scan codes are fed to the input
+	  layer, so the text plane console (FMR_CONSOLE) becomes interactive.
+	  Say Y for a standalone FMR without a serial console.
+
 config KEYBOARD_APPLESPI
 	tristate "Apple SPI keyboard and trackpad"
 	depends on ACPI && EFI
