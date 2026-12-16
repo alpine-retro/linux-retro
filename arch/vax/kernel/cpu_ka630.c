@@ -7,6 +7,9 @@
 
 #include <linux/types.h>	/* For NULL */
 #include <linux/kernel.h>	/* For printk */
+#include <linux/err.h>
+#include <linux/init.h>
+#include <linux/platform_device.h>
 #include <asm/mtpr.h>
 #include <asm/mv.h>
 #include <asm/vaxcpu.h>
@@ -35,6 +38,25 @@ static struct cpu_match __CPU_MATCH cpumatch_ka630 = {
         .sidex_mask = 0x00000000,
         .sidex_match = 0x00000000,
 };
+
+/*
+ * The Q-bus adapter is part of the CPU, so the machine code is what
+ * has to bring it up.  Without it there are no Q-bus devices at all.
+ */
+static int __init ka630_platform_device_init(void)
+{
+	if (!is_ka630())
+		return -ENODEV;
+
+	if (IS_ERR(platform_device_register_simple("ka630-qbus", -1, NULL, 0))) {
+		pr_warn("KA630: unable to register the Q-bus adapter\n");
+		return -ENODEV;
+	}
+
+	return 0;
+}
+
+arch_initcall(ka630_platform_device_init);
 
 static struct cpu_match __CPU_MATCH cpumatch_charon = {
         .mv = &mv_ka630,

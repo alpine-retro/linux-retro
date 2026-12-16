@@ -38,6 +38,7 @@
 #include <linux/workqueue.h>
 
 #include <asm/bus/vsbus.h>
+#include <asm/bus/qbus.h>
 #include <asm/dz11.h>
 #include <asm/irq.h>
 #include <asm/mv.h>
@@ -68,17 +69,19 @@ static void dz_console_put_char(unsigned char ch);
  * ------------------------------------------------------------
  */
 
-static inline unsigned short dz_in(struct dz_serial *info, unsigned offset)
+static inline unsigned short dz_in(struct dz_serial *info, unsigned reg)
 {
-	volatile u16 *addr = (volatile u16 *)(info->base + offset);
+	volatile u16 *addr = (volatile u16 *)(info->base +
+					     (reg << info->reg_shift));
 
 	return *addr;
 }
 
-static inline void dz_out(struct dz_serial *info, unsigned offset,
+static inline void dz_out(struct dz_serial *info, unsigned reg,
 			  unsigned short value)
 {
-	volatile u16 *addr = (volatile u16 *)(info->base + offset);
+	volatile u16 *addr = (volatile u16 *)(info->base +
+					     (reg << info->reg_shift));
 	*addr = value;
 }
 
@@ -939,22 +942,26 @@ static const struct tty_operations serial_ops = {
 
 /*
  * ------------------------------------------------------------
- * dz_probe ()
+ * dz_register_tty ()
  *
- * The chip is memory mapped by the VSBUS and delivers one RX and
- * one TX interrupt shared by all four lines.
+ * Create and register the tty driver.  Both bus front ends need
+ * it, but there can only be one.
  * ------------------------------------------------------------
  */
-static int __init dz_probe(struct vsbus_device *vsbus_dev)
+static int __init dz_register_tty(void)
 {
-	struct dz_serial *info;
-	unsigned long base;
-	int i;
+	if (serial_driver)
+		return 0;
 
-	pr_info("dz: %s at 0x%08x, irqindex %d\n", dev_name(&vsbus_dev->dev),
-		vsbus_dev->phys_base, vsbus_dev->vsbus_irq);
-
-	serial_driver = tty_alloc_driver(DZ_NB_PORT, TTY_DRIVER_REAL_RAW);
+	/*
+	 * The ports are registered one at a time so that each tty device
+	 * gets the Q-bus or VSBUS device as its parent; without
+	 * TTY_DRIVER_DYNAMIC_DEV the tty core would create them first
+	 * and the tty_port registration would then collide.
+	 */
+	serial_driver = tty_alloc_driver(DZ_NB_PORT,
+					 TTY_DRIVER_REAL_RAW |
+					 TTY_DRIVER_DYNAMIC_DEV);
 	if (IS_ERR(serial_driver))
 		return PTR_ERR(serial_driver);
 
@@ -976,19 +983,32 @@ static int __init dz_probe(struct vsbus_device *vsbus_dev)
 	if (tty_register_driver(serial_driver)) {
 		pr_err("dz: couldn't register the serial driver\n");
 		tty_driver_kref_put(serial_driver);
+		serial_driver = NULL;
 		return -ENODEV;
 	}
 
-	base = (unsigned long)ioremap(vsbus_dev->phys_base, 16);
-	if (!base) {
-		pr_err("dz: unable to map the registers\n");
-		return -ENOMEM;
-	}
+	return 0;
+}
+
+/*
+ * ------------------------------------------------------------
+ * dz_init_ports ()
+ *
+ * Set up the four lines of one DZ11 and start the scanner.
+ * The registers must have been mapped by the bus code already.
+ * ------------------------------------------------------------
+ */
+static int __init dz_init_ports(unsigned long base, struct device *parent,
+				unsigned int reg_shift)
+{
+	struct dz_serial *info;
+	int i;
 
 	for (i = 0; i < DZ_NB_PORT; i++) {
 		info = &multi[i];
 		lines[i] = info;
 		info->base = base;
+		info->reg_shift = reg_shift;
 		info->line = i;
 		info->x_char = 0;
 		info->baud_base = 9600;
@@ -999,11 +1019,11 @@ static int __init dz_probe(struct vsbus_device *vsbus_dev)
 		info->port.close_delay = msecs_to_jiffies(50);
 		info->port.closing_wait = msecs_to_jiffies(3000);
 
-		pr_info("ttyS%02d at 0x%08lx\n", info->line, info->base);
+		pr_info("ttyS%d at 0x%08lx\n", info->line, info->base);
 
 		if (IS_ERR(tty_port_register_device(&info->port, serial_driver,
-						    info->line, NULL))) {
-			pr_err("dz: unable to register ttyS%02d\n", info->line);
+						    info->line, parent))) {
+			pr_err("dz: unable to register ttyS%d\n", info->line);
 			return -ENODEV;
 		}
 
@@ -1050,6 +1070,40 @@ static int __init dz_probe(struct vsbus_device *vsbus_dev)
 	dz_out(&multi[0], DZ_CSR, DZ_MSE);
 #endif /* !CONFIG_SERIAL_CONSOLE */
 
+	return 0;
+}
+
+/*
+ * ------------------------------------------------------------
+ * dz_probe ()
+ *
+ * The chip is memory mapped by the VSBUS and delivers one RX and
+ * one TX interrupt shared by all four lines.
+ * ------------------------------------------------------------
+ */
+#ifdef CONFIG_VSBUS
+static int __init dz_probe(struct vsbus_device *vsbus_dev)
+{
+	unsigned long base;
+	int retval;
+
+	pr_info("dz: %s at 0x%08x, irqindex %d\n", dev_name(&vsbus_dev->dev),
+		vsbus_dev->phys_base, vsbus_dev->vsbus_irq);
+
+	retval = dz_register_tty();
+	if (retval)
+		return retval;
+
+	base = (unsigned long)ioremap(vsbus_dev->phys_base, 16);
+	if (!base) {
+		pr_err("dz: unable to map the registers\n");
+		return -ENOMEM;
+	}
+
+	retval = dz_init_ports(base, &vsbus_dev->dev, DZ_VSBUS_REG_SHIFT);
+	if (retval)
+		return retval;
+
 	/*
 	 * The bus-specific IRQ we are handed in the vsbus_dev
 	 * structure is the TX interrupt.  The RX is always the
@@ -1073,6 +1127,64 @@ static int __init dz_probe(struct vsbus_device *vsbus_dev)
 
 	return 0;
 }
+
+#endif /* CONFIG_VSBUS */
+
+#ifdef CONFIG_QBUS
+/*
+ * ------------------------------------------------------------
+ * dz_qbus_probe ()
+ *
+ * The same chip on a Q-bus card: the receive vector is the one
+ * the card is wired to, the transmit vector is the next one up.
+ * ------------------------------------------------------------
+ */
+static int __init dz_qbus_probe(struct qbus_device *qbus_dev)
+{
+	struct device *parent = qbus_dev->dev.parent;
+	unsigned long base;
+	int retval;
+
+	if (QBUS_OCTAL_CSR(qbus_dev->csr) != DZ_CSR_BUS_ADDR)
+		return 1;
+
+	pr_info("dz: %s at 0%o, vector 0%o\n", dev_name(&qbus_dev->dev),
+		QBUS_OCTAL_CSR(qbus_dev->csr), qbus_dev->vector);
+
+	retval = dz_register_tty();
+	if (retval)
+		return retval;
+
+	base = (unsigned long)qbus_ioremap(parent, qbus_dev->csr, 16);
+	if (!base) {
+		pr_err("dz: unable to map the registers\n");
+		return -ENOMEM;
+	}
+
+	retval = dz_init_ports(base, &qbus_dev->dev, DZ_QBUS_REG_SHIFT);
+	if (retval)
+		return retval;
+
+	/* The transmit vector belongs to us too */
+	qbus_reserve_vector(parent, qbus_dev->vector + 4);
+
+	pr_info("dz: using irq rx %d, irq tx %d\n",
+		qbus_vector_to_irq(parent, qbus_dev->vector),
+		qbus_vector_to_irq(parent, qbus_dev->vector + 4));
+
+	if (qbus_request_irq(parent, qbus_dev->vector, dz_interrupt_rx, 0,
+			     "DZ-RX", lines[0]))
+		panic("Unable to register DZ RX interrupt\n");
+	if (qbus_request_irq(parent, qbus_dev->vector + 4, dz_interrupt_tx, 0,
+			     "DZ-TX", lines[0]))
+		panic("Unable to register DZ TX interrupt\n");
+
+	/* enable scanning */
+	dz_out(lines[0], DZ_CSR, DZ_MSE);
+
+	return 0;
+}
+#endif /* CONFIG_QBUS */
 
 #ifdef CONFIG_SERIAL_CONSOLE
 
@@ -1246,16 +1358,40 @@ void dz_serial_console_init(void)
 
 #endif /* CONFIG_SERIAL_CONSOLE */
 
+#ifdef CONFIG_VSBUS
 static struct vsbus_driver dz_driver = {
 	.probe	= dz_probe,
 	.drv	= {
 		.name	 = "dz",
 	},
 };
+#endif
+
+#ifdef CONFIG_QBUS
+static struct qbus_driver dz_qbus_driver = {
+	.probe	= dz_qbus_probe,
+	.drv	= {
+		.name	 = "dz",
+	},
+};
+#endif
 
 static int __init dz_init_new(void)
 {
-	return vsbus_register_driver(&dz_driver);
+	int retval = 0;
+
+#ifdef CONFIG_VSBUS
+	retval = vsbus_register_driver(&dz_driver);
+	if (retval)
+		return retval;
+#endif
+
+#ifdef CONFIG_QBUS
+	/* The same chip sits on Q-bus cards on the MicroVAX family */
+	retval = qbus_register_driver(&dz_qbus_driver);
+#endif
+
+	return retval;
 }
 
 module_init(dz_init_new);

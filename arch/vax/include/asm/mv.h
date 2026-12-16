@@ -180,6 +180,14 @@ static inline int is_ka49(void) {
 #endif
 }
 
+static inline int is_ka630(void) {
+#ifdef CONFIG_CPU_KA630
+	return mv == &mv_ka630;
+#else
+	return 0;
+#endif
+}
+
 static inline int is_ka650(void) {
 #ifdef CONFIG_CPU_KA650
 	return mv == &mv_ka650;

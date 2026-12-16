@@ -18,6 +18,10 @@ extern struct bus_type qbus_bus_type;
 
 struct qbus_device {
 	unsigned int	csr;
+	/* The vector the board is wired to, if it has one.  Drivers for
+	   boards whose vector is programmable allocate their own and
+	   ignore this. */
+	unsigned int	vector;
 	struct device	dev;
 };
 

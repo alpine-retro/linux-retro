@@ -121,6 +121,22 @@ config CQBIC
 	  The CQBIC is the Q-bus adapter used by the VAXstation 4000
 	  series.
 
+config QBUS_KA630
+	bool "KA630 Q-bus adapter"
+	depends on QBUS
+	default y if CPU_KA630
+	help
+	  The Q-bus interface that is part of the KA630 CPU of the
+	  MicroVAX II.  It maps the Q-bus I/O page at physical address
+	  0x20000000 and passes the Q-bus interrupt vectors on to the
+	  second half of the SCB.
+
+	  A KA630 cannot detect which Q-bus slots are occupied, so the
+	  adapter describes the standard Q-bus configuration of the
+	  machine.  Only build in drivers for cards that are actually
+	  there: probing an empty slot machine checks, just as it does
+	  on real hardware.
+
 endmenu
 
 config EARLY_PRINTK

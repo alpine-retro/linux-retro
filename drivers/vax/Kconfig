@@ -44,6 +44,7 @@ config SCSI_VAX_53C94
 
 config DZ
 	bool "DZ11 serial ports"
+	depends on VSBUS || QBUS
 	help
 	  Support for the DZ11 compatible serial ports, including the
 	  serial console of most VAXstations.

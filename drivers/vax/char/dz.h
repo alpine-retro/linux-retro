@@ -106,25 +106,29 @@
 #define DZ_RXENAB        0x1000               /* enable receive char */
 
 /*
- * Addresses for the DZ registers
+ * Register numbers.  How far apart the four registers sit depends on
+ * the implementation: the Q-bus DZ11 puts them two bytes apart, the
+ * DZ chip on the VAXstations four, and the DECstation one eight.  Each
+ * line of software state therefore carries the shift to use.
  */
-#ifdef CONFIG_VAX
-#define DZ_CSR       0x00            /* Control and Status Register */
-#define DZ_RBUF      0x04            /* Receive Buffer */
-#define DZ_LPR       0x04            /* Line Parameters Register */
-#define DZ_TCR       0x08            /* Transmitter Control Register */
-#define DZ_MSR       0x0c            /* Modem Status Register */
-#define DZ_TDR       0x0c            /* Transmit Data Register */
-#else
-#define DZ_CSR       0x00            /* Control and Status Register */
-#define DZ_RBUF      0x08            /* Receive Buffer */
-#define DZ_LPR       0x08            /* Line Parameters Register */
-#define DZ_TCR       0x10            /* Transmitter Control Register */
-#define DZ_MSR       0x18            /* Modem Status Register */
-#define DZ_TDR       0x18            /* Transmit Data Register */
-#endif
+#define DZ_VSBUS_REG_SHIFT	2	/* four bytes apart on the VSBUS */
+#define DZ_QBUS_REG_SHIFT	1	/* two bytes apart on the Q-bus */
+
+#define DZ_CSR       0               /* Control and Status Register */
+#define DZ_RBUF      1               /* Receive Buffer */
+#define DZ_LPR       1               /* Line Parameters Register */
+#define DZ_TCR       2               /* Transmitter Control Register */
+#define DZ_MSR       3               /* Modem Status Register */
+#define DZ_TDR       3               /* Transmit Data Register */
 
 #define DZ_NB_PORT     4             /* Four serial lines in the DZ chip */
+
+/*
+ * The Q-bus address a DZV11 is normally configured at.  Unlike a
+ * DELQA, the DZ11 has no vector register: the address and the vectors
+ * are set with jumpers on the card.
+ */
+#define DZ_CSR_BUS_ADDR	0760100
 
 /*
  * The transmit ring lives in a single page obtained from the tty port
@@ -151,6 +155,7 @@ struct dz_icount {
  */
 struct dz_serial {
 	unsigned long		base;		/* base address of the chip */
+	unsigned int		reg_shift;	/* distance between registers */
 	int			type;
 	int			flags;
 	int			baud_base;

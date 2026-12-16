@@ -3,5 +3,6 @@
 #
 
 obj-$(CONFIG_QBUS) += qbus.o cqbic.o
+obj-$(CONFIG_QBUS_KA630) += qbus-ka630.o
 obj-$(CONFIG_VSBUS) += vsbus.o vsbus-ka4x.o
 
