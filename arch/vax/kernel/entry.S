@@ -289,10 +289,10 @@ machine_check_handler:
 	 * Note this doesn't use the usual exception registration, as we don't
 	 * know in advance how many longwords of exception info have been pushed.
 	 *
-	 * The interrupt stack at this point looks like this:
+	 * The SCB vector jumps straight here, so the stack looks like this:
 	 *
-	 *	SP:	handler_PC (inside the irqvector)
-	 *		longword count of exception info
+	 *	SP:	return address of the JSB in the irqvector
+	 *		longword count of exception info, in bytes
 	 *		exception longwords
 	 *		:
 	 *		PC

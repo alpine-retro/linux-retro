@@ -142,14 +142,25 @@ static struct irqvector *setup_scb_vector(unsigned int vec_num,
 /* Register the machine check handler. */
 void register_mcheck_handler(void)
 {
-	extern void machine_check_handler(struct pt_regs *regs, void *unused);
+	extern void machine_check_handler(void);
+	struct irqvector *vec = &scb_vectors[SCB_MCHECK];
 
 	/*
-	 * This is a special case: the machine specific exception info does
-	 * not have a fixed size, so entry.S finds it through the handler
-	 * installed below rather than through the JSB.
+	 * A machine check is a special case: the amount of exception
+	 * information the CPU pushes is not fixed, it starts with the
+	 * number of bytes that follow the count.  The generic exception
+	 * path works out where the saved PC and PSL are from a size that
+	 * is fixed at link time, which cannot work here, so the vector
+	 * jumps straight at the handler and the handler walks the frame
+	 * itself.
 	 */
-	setup_scb_vector(SCB_MCHECK, machine_check_handler, 1, 0);
+	vec->vec_num = SCB_MCHECK;
+	vec->inst_jsb = 0x16;		/* JSB */
+	vec->inst_addr_mode = 0x9f;	/* absolute addressing mode */
+	vec->dest_addr = machine_check_handler;
+
+	SCB_VECTOR(SCB_MCHECK) = &vec->inst_jsb;
+	flush_icache();
 }
 
 void trap_init(void)
