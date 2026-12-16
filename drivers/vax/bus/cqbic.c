@@ -300,6 +300,7 @@ static const struct qbus_option cqbic_device_table[] = {
 	{ 0x1550, 0224, "TS11" },	/* 0o772520, vector 0o224 */
 	{ 0x1900, 0160, "RL11" },	/* 0o774400, vector 0o160 */
 	{ 0x1920, 0, "DELQA" },	/* 0o774440, vector is programmable */
+	{ 0x1e70, 0230, "CR11" },	/* 0o777160, vector 0o230 */
 	{ 0x1940, 0, "TQK50" },	/* 0o774500, vector is programmable */
 	{ 0x1f4c, 0200, "LP11" },	/* 0o777514, vector 0o200 */
 };

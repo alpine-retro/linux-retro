@@ -121,6 +121,18 @@ config LP11
 	  is a character device that writes whatever it is given, one
 	  character at a time through the controller's buffer register.
 
+config CR11
+	bool "CR11 card reader"
+	depends on QBUS
+	help
+	  Support for the CR11 and CM11 card readers.  The reader hands
+	  over a card one column at a time and raises an interrupt for each
+	  of them, so the driver collects the card in its interrupt handler.
+	  The columns are punched holes, which the driver decodes into
+	  characters of DEC's 029 card code; a card is then handed out as a
+	  line of text, with the trailing blanks trimmed, and an empty
+	  hopper reads as end of file.
+
 config CR11_NVRAM
 	bool "Non-volatile RAM"
 	help

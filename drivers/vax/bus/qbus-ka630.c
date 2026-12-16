@@ -80,6 +80,9 @@ static const struct qbus_option ka630_qbus_devices[] = {
 #ifdef CONFIG_DELQA
 	{ 0x1920, 0x000, "DELQA" },	/* 0o774440, vector is programmable */
 #endif
+#ifdef CONFIG_CR11
+	{ 0x1e70, 0x098, "CR11" },	/* 0o777160, vector 0o230 */
+#endif
 };
 
 /*
