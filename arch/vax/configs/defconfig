@@ -1,8 +1,9 @@
 CONFIG_VAX=y
 CONFIG_MMU=y
-CONFIG_CMDLINE="root=/dev/nfs ip=bootp rw debug"
+CONFIG_CMDLINE="root=/dev/nfs ip=bootp rw debug console=vaxcons"
 CONFIG_EARLY_PRINTK=y
-CONFIG_CPU_KA650=y
+# CONFIG_CPU_KA650 is not set
+CONFIG_CPU_KA630=y
 CONFIG_QBUS=y
 CONFIG_VSBUS=y
 CONFIG_DZ=y
