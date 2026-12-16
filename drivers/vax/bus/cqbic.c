@@ -252,6 +252,14 @@ static void __init cqbic_device_detected(struct device *parent,
 
 	memset(qbus_dev, 0, sizeof(*qbus_dev));
 
+	/*
+	 * A board whose vector is wired rather than programmable has it
+	 * claimed here, so that a board that picks its own does not get
+	 * handed a vector that is already in use.
+	 */
+	if (vector)
+		cqbic_reserve_vector(parent, vector);
+
 	qbus_dev->csr = csr_offset;
 	qbus_dev->vector = vector;
 	qbus_dev->dev.bus = &qbus_bus_type;
@@ -288,6 +296,7 @@ static const struct {
 	unsigned int	vector;
 } cqbic_device_table[] = {
 	{ 0x0040, 0300 },	/* DZ11 at 0o760100, vectors 0o300/0o304 */
+	{ 0x1468, 0 },		/* RQDX3 at 0o772150, vector is programmable */
 	{ 0x1900, 0160 },	/* RL11 at 0o774400, vector 0o160 */
 	{ 0x1920, 0 },		/* DELQA at 0o774440, vector is programmable */
 };

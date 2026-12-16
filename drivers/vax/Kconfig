@@ -39,6 +39,18 @@ config BLK_DEV_RL11
 	  The controller does DMA through the Q-bus map registers, so it
 	  needs a bus adapter that implements them.
 
+config BLK_DEV_RQ
+	bool "RQDX3 MSCP disk controller"
+	depends on QBUS && BLOCK
+	help
+	  Support for the RQDX3 Q-bus disk controller, which speaks the
+	  MSCP protocol to the host.  It drives the RD51, RD52, RD53 and
+	  RD54 disks.
+
+	  The controller both reads the packets that carry the commands
+	  and writes the data through the Q-bus map registers, so it
+	  needs a bus adapter that implements them.
+
 config SCSI_VAX_5380
 	bool "NCR53C80 SCSI controller"
 	depends on SCSI

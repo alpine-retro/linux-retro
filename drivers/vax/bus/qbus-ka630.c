@@ -61,6 +61,9 @@ static const struct ka630_qbus_device ka630_qbus_devices[] = {
 #ifdef CONFIG_DZ
 	{ 0x040, 0x0c0 },	/* DZV11 at 0o760100, vectors 0o300/0o304 */
 #endif
+#ifdef CONFIG_BLK_DEV_RQ
+	{ 0x1468, 0x000 },	/* RQDX3 at 0o772150, vector is programmable */
+#endif
 #ifdef CONFIG_BLK_DEV_RL11
 	{ 0x1900, 0x070 },	/* RL11 at 0o774400, vector 0o160 */
 #endif
