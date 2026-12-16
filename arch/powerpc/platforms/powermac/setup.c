@@ -311,6 +311,11 @@ static void __init pmac_setup_arch(void)
 		__adb_probe_sync = 1;
 	}
 #endif /* CONFIG_ADB */
+
+#ifdef CONFIG_NBPMAC
+	/* Needs memblock and early ioremap, before paging_init(). */
+	nbpmac_pdm_dma_alloc();
+#endif
 }
 
 static int initializing = 1;

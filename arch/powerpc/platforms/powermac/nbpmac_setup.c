@@ -204,24 +204,22 @@ static inline void sync(void)
 int
 hwreg_present(void __iomem *regp)
 {
+	int (*old_handler)(struct pt_regs *regs);
 	unsigned char x;
 	unsigned long flags;
 	volatile int n;
 
-        if (!(of_machine_is_compatible("PDM") ||
+	if (!(of_machine_is_compatible("PDM") ||
 	      of_machine_is_compatible("Performa") ||
 	      of_machine_is_compatible("M2")))
 		return 0;
 
-	//if (ppc_md.progress) ppc_md.progress( "hwreg_present(): enter\n", 0 );
-
 	n = 0;
 	fault_type = -1;
-	/* TODO ?: save_flags(flags); cli(); */
-	local_irq_save( flags );
-	if(setjmp(bus_error_jmp) == 0) {
+	local_irq_save(flags);
+	old_handler = ppc_md.machine_check_exception;
+	if (setjmp(bus_error_jmp) == 0) {
 		ppc_md.machine_check_exception = handle_fault;
-//		nubus_fault_handler = handle_fault;
 		sync();
 		x = in_8(regp);
 		sync();
@@ -229,10 +227,8 @@ hwreg_present(void __iomem *regp)
 		__delay(2000);
 		n = 1;
 	}
-	ppc_md.machine_check_exception = NULL;
-//	nubus_fault_handler = 0;
-	/* TODO ?: restore_flags(flags); */
-	local_irq_restore( flags );
+	ppc_md.machine_check_exception = old_handler;
+	local_irq_restore(flags);
 	return n;
 }
 
@@ -243,15 +239,15 @@ int __init nbpmac_pic_probe(void)
 		nbpbook_exp_init();
 		/* setup interrupt controller */
 		pmac_m2_init();
-	}
-#if 0
-	else if(of_machine_is_compatible("Performa")) {
+	} else if (of_machine_is_compatible("PDM")) {
+		/* setup interrupt controller */
+		pmac_pdm_init();
+	} else if(of_machine_is_compatible("Performa")) {
 		/* disable valkyrie interrupts */
 		pfm_vlk_init();
 		/* setup interrupt controller */
 		pmac_pfm_init();
 	}
-#endif
 	return 0;
 }
 
@@ -840,72 +836,79 @@ nbpbook_exp_init(void)
 {
 	u8 __iomem *dptr;
 	struct device_node *keystone;
-        const u32 *reg;
-        unsigned long addr, size;
-
-#define KEYSTONE_DEBUG
+	const u32 *reg;
+	unsigned long addr, size;
+	int len;
 
 	keystone = of_find_node_by_name(NULL, "keystone");
-	if (keystone) {
-		reg = of_get_property(keystone, "reg", NULL);
-                addr = reg[0];
-                size = reg[1];
-	} else
+	if (!keystone)
 		return;
+
+	reg = of_get_property(keystone, "reg", &len);
+	if (!reg || len < 2 * sizeof(u32)) {
+		pr_warn("PowerBook: invalid keystone reg property\n");
+		goto out_put;
+	}
+	addr = reg[0];
+	size = reg[1];
+	if (size < 0x14) {
+		pr_warn("PowerBook: keystone register window too small\n");
+		goto out_put;
+	}
 
 	dptr = (u8 __iomem *)ioremap(addr, size);
 	if (!dptr) {
-#ifdef KEYSTONE_DEBUG
-		printk("0xFEE0000 can't be mapped\n");
-#endif
-		return;
+		pr_warn("PowerBook: failed to map keystone registers\n");
+		goto out_put;
 	}
 
 	/* check if the said location is readable */
-	if (!hwreg_present(dptr + 0x13))
-		goto out;
+	if (hwreg_present(dptr + 0x13)) {
+		/* if video irq is on, disable it */
+		if (in_8(dptr + 0x13) == 2)
+			out_8(dptr + 0x13, 0x7f);
+	}
 
-	/* if video irq is on, disable it */
-	if (in_8(dptr + 0x13) == 2)
-		out_8(dptr + 0x13, 0x7f);
-
-#ifdef KEYSTONE_DEBUG
-	reg = of_get_property(keystone, "address", NULL);
-	addr = reg[0];
-	size = 0x80000;
-
-	printk("Keystone @ 0x%p\n", ioremap(addr,size));
-#endif
-
-out:
-	iounmap((void *)dptr);
-	return;
+	iounmap(dptr);
+out_put:
+	of_node_put(keystone);
 }
 
 void __init
 pfm_vlk_init(void)
 {
-        const u32 *reg;
-        unsigned long addr, size;
+	const u32 *reg;
+	unsigned long addr, size;
 	struct device_node *vlk;
 	u8 __iomem *ctrl;
-	if (ppc_md.progress) ppc_md.progress( "pfm_vlk_init(): enter\n", 0 );
+	int len;
 
-	/*
-	 * Disable valkyrie intrs
-	 */
 	vlk = of_find_node_by_name(NULL, "valkyrie");
-	if (vlk) {
-	    	if (ppc_md.progress)	
-		   ppc_md.progress( "pfm_vlk_init(): Disable valkyrie intrs\n", 0 );
-		reg = of_get_property(vlk, "reg", NULL);
-                addr = reg[2];
-                size = reg[3];
-		ctrl = (u8 __iomem *)ioremap(addr, size);
-		out_8(ctrl + 0x18, 0x7f);
-		out_8(ctrl + 0x10, 3);
-		iounmap((void *)ctrl);
+	if (!vlk)
+		return;
+
+	reg = of_get_property(vlk, "reg", &len);
+	if (!reg || len < 4 * sizeof(u32)) {
+		pr_warn("Performa: invalid valkyrie reg property\n");
+		goto out_put;
 	}
+	addr = reg[2];
+	size = reg[3];
+	if (size < 0x19) {
+		pr_warn("Performa: valkyrie register window too small\n");
+		goto out_put;
+	}
+
+	ctrl = (u8 __iomem *)ioremap(addr, size);
+	if (!ctrl) {
+		pr_warn("Performa: failed to map valkyrie registers\n");
+		goto out_put;
+	}
+	out_8(ctrl + 0x18, 0x7f);
+	out_8(ctrl + 0x10, 3);
+	iounmap(ctrl);
+out_put:
+	of_node_put(vlk);
 }
 
 #if 0

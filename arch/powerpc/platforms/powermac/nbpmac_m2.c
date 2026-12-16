@@ -580,8 +580,11 @@ static int pmac_m2_host_xlate(struct irq_domain *h, struct device_node *ct,
                               irq_hw_number_t *out_hwirq,
                               unsigned int *out_type)
 {
+        if (intsize == 0)
+                return -EINVAL;
+
         *out_type = IRQ_TYPE_NONE;
-        *out_hwirq = *intspec;
+        *out_hwirq = intspec[0];
         return 0;
 }
 
@@ -849,46 +852,70 @@ pmac_m2_init(void)
 {
 	struct device_node *irqctrler, *other;
 	const u32 *reg;
+	u8 __iomem *icr, *via1, *via2;
 	unsigned long addr, size;
 	u32 __iomem *sonic = NULL;
+	int len;
 
 	irqctrler = of_find_node_by_name(NULL, "m2");
-	if (irqctrler) {
-		reg = of_get_property(irqctrler, "reg", NULL);
-		addr = reg[0];
-		size = reg[1];
-		m2_irq.icr = (u8 __iomem *)ioremap(addr, size);
-		addr = reg[2];
-		size = reg[3];
-		m2_irq.via1 = (u8 __iomem *)ioremap(addr, size);
-		addr = reg[4];
-		size = reg[5];
-		m2_irq.via2 = (u8 __iomem *)ioremap(addr, size);
-#ifdef HANDLE_BABOON
-		reg = of_get_property(irqctrler, "AAPL,interrupts", NULL);
-		IRQ_BABOON = (u8)reg[4];
-#endif
-	} else {
-//		panic("Failed to obtain M2 irq addresses/interrupts\n");
-		printk(KERN_DEBUG "pmac_m2_init: Failed to obtain M2 irq addresses/interrupts\n");
+	if (!irqctrler)
+		panic("Failed to obtain M2 irq addresses/interrupts\n");
+
+	reg = of_get_property(irqctrler, "reg", &len);
+	if (!reg || len < 6 * sizeof(u32)) {
+		of_node_put(irqctrler);
+		panic("Invalid M2 irq register property\n");
 	}
+
+	icr = (u8 __iomem *)ioremap((phys_addr_t)reg[0], reg[1]);
+	via1 = (u8 __iomem *)ioremap((phys_addr_t)reg[2], reg[3]);
+	via2 = (u8 __iomem *)ioremap((phys_addr_t)reg[4], reg[5]);
+	if (!icr || !via1 || !via2) {
+		if (icr)
+			iounmap(icr);
+		if (via1)
+			iounmap(via1);
+		if (via2)
+			iounmap(via2);
+		of_node_put(irqctrler);
+		panic("Failed to map M2 irq registers\n");
+	}
+	m2_irq.icr = icr;
+	m2_irq.via1 = via1;
+	m2_irq.via2 = via2;
+#ifdef HANDLE_BABOON
+	reg = of_get_property(irqctrler, "AAPL,interrupts", NULL);
+	IRQ_BABOON = (u8)reg[4];
+#endif
 
 	other = of_find_node_by_name(NULL, "baboon");
 	if (other) {
-		reg = of_get_property(other, "reg", NULL);
+		reg = of_get_property(other, "reg", &len);
+		if (!reg || len < 6 * sizeof(u32)) {
+			of_node_put(other);
+			of_node_put(irqctrler);
+			panic("Invalid baboon register property\n");
+		}
 		addr = reg[4];
 		size = reg[5];
 		m2_irq.baboon_flag = (u8 __iomem *)
 				ioremap(addr + 0x9, size);
 		of_node_put(other);
-		printk(KERN_DEBUG "pmac_m2_init: found baboon\n");
+		if (!m2_irq.baboon_flag) {
+			of_node_put(irqctrler);
+			panic("Failed to map baboon register\n");
+		}
 	} else {
-		printk(KERN_DEBUG "pmac_m2_init: no baboon in device tree. Assuming PB500\n");
 		is_PB500PPC = 1;
 		baboon_pen = 0;
 		sonic = (u32 __iomem *)ioremap((phys_addr_t)0x50f0a000, 0x100);
+		if (!sonic) {
+			of_node_put(irqctrler);
+			panic("Failed to map Sonic register\n");
+		}
 		out_be32(sonic, 0x7fffL);
 		out_be32(sonic, 0L);
+		iounmap(sonic);
 	}
 
 #ifdef USE_SPINLOCK

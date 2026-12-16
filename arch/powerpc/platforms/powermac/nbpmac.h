@@ -1,25 +1,22 @@
 #ifndef _PPC_KERNEL_PMAC_NUBUS_H
 #define _PPC_KERNEL_PMAC_NUBUS_H
 
-#if 0
+#include <linux/io.h>
+#include <linux/types.h>
+#include <asm/nbpmac.h>
+
 /* PDM */
-void __init pmac_amic_init(void);
-void amic_dma_init(void);
-#endif
+extern void __init pmac_pdm_init(void);
+extern void __init nbpmac_pdm_dma_alloc(void);
 
 /* PowerBook */
 extern void __init pmac_m2_init(void);
-extern void nbpbook_exp_init(void);
-//void m2_poll_init(void);
+extern void __init nbpbook_exp_init(void);
 
 /* Performa 5/6200 */
 extern void __init pmac_pfm_init(void);
-void pfm_vlk_init(void);
-
-extern int is_PM6100;
+extern void __init pfm_vlk_init(void);
 
 extern int __init nbpmac_pic_probe(void);
-extern long nbpmac_time_init(void);
-extern unsigned long nbpmac_find_end_of_memory(void);
 
 #endif /* _PPC_KERNEL_PMAC_NUBUS_H */

@@ -23,5 +23,4 @@ obj-$(CONFIG_PMAC_BACKLIGHT)	+= backlight.o
 obj-$(CONFIG_NVRAM:m=y)		+= nvram.o
 obj-$(CONFIG_PPC32)		+= bootx_init.o
 obj-$(CONFIG_SMP)		+= smp.o
-obj-$(CONFIG_NBPMAC)		+= nbpmac_m2.o nbpmac_setup.o
-# obj-$(CONFIG_NBPMAC)		+= nbpmac_pfm.o
+obj-$(CONFIG_NBPMAC)		+= nbpmac_m2.o nbpmac_pdm.o nbpmac_pfm.o nbpmac_setup.o
