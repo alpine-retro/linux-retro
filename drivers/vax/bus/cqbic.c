@@ -21,15 +21,24 @@
 #include <linux/platform_device.h>
 
 #include <asm/bus/qbus.h>
-#include <asm/ioprobe.h>
 
 #define CQBIC_DEBUG 0
 
+#define CQBIC_REGS_PHYS  0x20080000
 #define CQBIC_MAPREGPHYS 0x20088000
 #define CQBIC_NUMMAPREGS 8192
 
+/* CQBIC registers, relative to CQBIC_REGS_PHYS */
+#define CQBIC_SCR	0x00	/* system configuration register */
+#define CQBIC_DSER	0x04	/* DMA system error register */
+#define CQBIC_MEAR	0x08	/* master error address register */
+#define CQBIC_SEAR	0x0c	/* slave error address register */
+#define CQBIC_MBR	0x10	/* Q-bus map base register */
+#define CQBIC_IPC	0x14	/* interprocessor communication register */
+
+#define CQBIC_MBR_MASK	0x1fff8000	/* 32 KB aligned */
+
 #define CQBIC_IOSPACE_BASE 0x20000000
-#define CQBIC_IOSPACE_SIZE 0x00002000
 
 static struct platform_driver cqbic_driver;
 
@@ -228,7 +237,9 @@ static void *cqbic_ioremap(struct device *busdev, unsigned int bus_addr, unsigne
 	return ioremap(cqbic->iospace_phys_base + bus_addr, size);
 }
 
-static void __init cqbic_device_detected(struct device *parent, unsigned int csr_offset)
+static void __init cqbic_device_detected(struct device *parent,
+					 unsigned int csr_offset,
+					 unsigned int vector)
 {
 	struct qbus_device *qbus_dev;
 
@@ -242,6 +253,7 @@ static void __init cqbic_device_detected(struct device *parent, unsigned int csr
 	memset(qbus_dev, 0, sizeof(*qbus_dev));
 
 	qbus_dev->csr = csr_offset;
+	qbus_dev->vector = vector;
 	qbus_dev->dev.bus = &qbus_bus_type;
 	qbus_dev->dev.parent = parent;
 
@@ -263,11 +275,28 @@ static struct qbus_ops cqbic_bus_ops = {
 	.ioremap	= cqbic_ioremap,
 };
 
+/*
+ * The Q-bus has an autoconfiguration mechanism that lets a driver
+ * discover which boards are out there and what their CSRs and
+ * interrupt vectors are.  We do not implement that (yet), so we go
+ * with the standard configuration of the machine that the CQBIC
+ * lives in.  A zero vector means that the board has a programmable
+ * one and will allocate its own.
+ */
+static const struct {
+	unsigned int	csr;
+	unsigned int	vector;
+} cqbic_device_table[] = {
+	{ 0x0040, 0300 },	/* DZ11 at 0o760100, vectors 0o300/0o304 */
+	{ 0x1900, 0160 },	/* RL11 at 0o774400, vector 0o160 */
+	{ 0x1920, 0 },		/* DELQA at 0o774440, vector is programmable */
+};
+
 static int cqbic_probe(struct platform_device *pdev)
 {
 	struct device *busdev = &pdev->dev;
 	int i;
-	void __iomem *cqbic_iospace;
+	void __iomem *cqbic_regs;
 	struct cqbic_private *cqbic;
 
 	cqbic = kmalloc(sizeof(*cqbic), GFP_KERNEL);
@@ -290,6 +319,21 @@ static int cqbic_probe(struct platform_device *pdev)
 	/* Mark vector 0 as reserved */
 	set_bit(0, cqbic->vector_bitmap);
 
+	/*
+	 * The Q-bus map registers live in a 32 KB area whose base is set
+	 * by the map base register.  The CQBIC comes out of reset with it
+	 * pointing at zero, so tell it where we want the map and then map
+	 * that area.
+	 */
+	cqbic_regs = ioremap(CQBIC_REGS_PHYS, 0x20);
+	if (cqbic_regs == NULL)
+		return -ENOMEM;
+
+	if ((readl(cqbic_regs + CQBIC_MBR) & CQBIC_MBR_MASK) != CQBIC_MAPREGPHYS)
+		writel(CQBIC_MAPREGPHYS, cqbic_regs + CQBIC_MBR);
+
+	iounmap(cqbic_regs);
+
 	cqbic->mapregbase = (unsigned int *)ioremap(CQBIC_MAPREGPHYS,
 				CQBIC_NUMMAPREGS * sizeof(unsigned int));
 #if CQBIC_DEBUG
@@ -300,19 +344,12 @@ static int cqbic_probe(struct platform_device *pdev)
 		cqbic->mapregbase[i] = 0;
 	}
 
-	/* Now we scan the qbus and look for CSR addresses that have
-	   something living there.  When we find a device, create a
-	   driver model struct device for it */
+	/* Create a driver model device for each board we know about. */
 
-	cqbic_iospace = ioremap(cqbic->iospace_phys_base, CQBIC_IOSPACE_SIZE);
-
-	for (i=0; i<CQBIC_IOSPACE_SIZE; i+=8) {
-		if (iospace_probew(cqbic_iospace + i)) {
-			cqbic_device_detected(busdev, i);
-		}
+	for (i = 0; i < ARRAY_SIZE(cqbic_device_table); i++) {
+		cqbic_device_detected(busdev, cqbic_device_table[i].csr,
+				      cqbic_device_table[i].vector);
 	}
-
-	iounmap(cqbic_iospace);
 
 	return 0;
 }

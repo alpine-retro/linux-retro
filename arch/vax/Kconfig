@@ -115,11 +115,15 @@ config VSBUS
 	  NVAX based VAXstations.
 
 config CQBIC
-	bool "CQBIC support"
-	depends on VSBUS
+	bool "CQBIC Q-bus adapter"
+	depends on QBUS
+	default y if CPU_KA650
 	help
-	  The CQBIC is the Q-bus adapter used by the VAXstation 4000
-	  series.
+	  The CQBIC is the Q-bus adapter that is built into the CVAX
+	  chip of the KA640, KA650 and KA655.  It maps the Q-bus I/O
+	  page at physical address 0x20000000, provides the Q-bus map
+	  registers for DMA and passes the Q-bus interrupt vectors on
+	  to the second half of the SCB.
 
 config QBUS_KA630
 	bool "KA630 Q-bus adapter"
