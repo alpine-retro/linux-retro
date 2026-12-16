@@ -33,10 +33,50 @@
 
 #include <linux/init.h>
 #include <linux/kernel.h>
+#include <linux/platform_device.h>
+
+#include <asm/fmr.h>
+#include <asm/x86_init.h>
+
+/*
+ * Runs from x86_early_init_platform_quirks(), before anything looks at the
+ * legacy PC devices and before timekeeping reads the persistent clock.
+ */
+void __init fmr_init_platform(void)
+{
+	/*
+	 * There is no MC146818.  Port 0x70 is the MSM58321 data bus and 0x71
+	 * is not decoded at all, so the generic CMOS code and rtc-cmos must
+	 * both stay away; add_rtc_cmos() returns early on legacy.rtc == 0.
+	 */
+	x86_platform.legacy.rtc = 0;
+
+	/*
+	 * The keyboard is the FMR's own controller at 0x600, and 0x60 is
+	 * the interval timer interrupt gate, not an 8042 status port.
+	 */
+	x86_platform.legacy.i8042 = X86_LEGACY_I8042_PLATFORM_ABSENT;
+
+	x86_platform.get_wallclock = fmr_get_wallclock;
+	x86_platform.set_wallclock = fmr_set_wallclock;
+}
+
+#if IS_ENABLED(CONFIG_RTC_DRV_FMR)
+static struct platform_device fmr_rtc_device = {
+	.name	= "rtc-fmr",
+	.id	= -1,
+};
+
+static int __init fmr_rtc_device_init(void)
+{
+	return platform_device_register(&fmr_rtc_device);
+}
+device_initcall(fmr_rtc_device_init);
+#endif
 
 static int __init fmr_init(void)
 {
-	pr_info("Fujitsu FMR platform (bring-up, no devices)\n");
+	pr_info("Fujitsu FMR platform (bring-up, clock only)\n");
 
 	return 0;
 }

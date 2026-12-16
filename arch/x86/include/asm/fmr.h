@@ -52,13 +52,64 @@
 #define FMR_SIO_STATUS		0xa02
 #define FMR_SIO_TX_READY	0x01
 
-/* Battery-backed clock MSM58321 and the DMA controller. */
+/*
+ * Battery-backed clock MSM58321 and the DMA controller.
+ *
+ * The clock hangs off the interval timer interface rather than off a CMOS
+ * port pair: 0x70 is a four bit data bus and 0x80 a command latch.
+ */
 #define FMR_RTC_DATA		0x70
 #define FMR_RTC_CTRL		0x80
+/* Command latch bits. */
+#define FMR_RTC_CS		0x80	/* chip select */
+#define FMR_RTC_READ		0x04	/* /RD: the chip drives the bus */
+#define FMR_RTC_WRITE		0x02	/* /WR: falling edge stores a digit */
+#define FMR_RTC_ADDR_WRITE	0x01	/* falling edge latches the address */
+/* Data port: the low nibble is the digit, bit 7 the /BUSY output. */
+#define FMR_RTC_DATA_MASK	0x0f
+/* Digit addresses, one decimal digit each, two per time field. */
+#define FMR_RTC_REG_SEC_LO	0x00
+#define FMR_RTC_REG_SEC_HI	0x01
+#define FMR_RTC_REG_MIN_LO	0x02
+#define FMR_RTC_REG_MIN_HI	0x03
+#define FMR_RTC_REG_HOUR_LO	0x04
+#define FMR_RTC_REG_HOUR_HI	0x05
+#define FMR_RTC_REG_WDAY	0x06
+#define FMR_RTC_REG_MDAY_LO	0x07
+#define FMR_RTC_REG_MDAY_HI	0x08
+#define FMR_RTC_REG_MON_LO	0x09
+#define FMR_RTC_REG_MON_HI	0x0a
+#define FMR_RTC_REG_YEAR_LO	0x0b
+#define FMR_RTC_REG_YEAR_HI	0x0c
+#define FMR_RTC_NREGS		13
+/* Flags in the tens-of-hours register. */
+#define FMR_RTC_HOUR_24		0x08
+#define FMR_RTC_HOUR_PM		0x04
+
 #define FMR_DMA_BASE		0xa0
 
 /* SCSI host adapter. */
 #define FMR_SCSI_DATA		0xc30
 #define FMR_SCSI_CTRL		0xc32
+
+#ifndef __ASSEMBLY__
+#include <linux/init.h>
+
+struct rtc_time;
+struct timespec64;
+
+#ifdef CONFIG_X86_FMR
+/* arch/x86/platform/fmr/fmr.c */
+void __init fmr_init_platform(void);
+
+/* arch/x86/platform/fmr/fmr_rtc.c */
+void fmr_get_wallclock(struct timespec64 *now);
+int fmr_set_wallclock(const struct timespec64 *now);
+int fmr_rtc_read_time(struct rtc_time *tm);
+int fmr_rtc_set_time(const struct rtc_time *tm);
+#else
+static inline void __init fmr_init_platform(void) { }
+#endif
+#endif /* __ASSEMBLY__ */
 
 #endif /* _ASM_X86_FMR_H */

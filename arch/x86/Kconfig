@@ -733,7 +733,9 @@ config X86_FMR
 	  The FMR is not PC/AT compatible.  It has its own interrupt
 	  controllers, interval timer, DMA controller, floppy controller,
 	  text plane and boot protocol, and the battery-backed RAM is a
-	  memory window instead of an I/O port.  Many of those devices are
+	  memory window instead of an I/O port.  Its battery-backed clock
+	  is an MSM58321 behind the interval timer interface, not an
+	  MC146818 at 0x70/0x71.  Many of those devices are
 	  register-compatible with the ones the FM-TOWNS port drives, but
 	  the boot protocol is not: an FMR IPL loads an image to 0xb0000 and
 	  enters it at b000:0004 with the pseudo-BIOS disk service as the

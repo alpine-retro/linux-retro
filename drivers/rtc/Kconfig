@@ -1617,6 +1617,18 @@ config RTC_DRV_PC98
 	  This driver can also be built as a module. If so, the module
 	  will be called rtc-pc98.
 
+config RTC_DRV_FMR
+	tristate "Fujitsu FMR RTC support"
+	depends on X86_FMR
+	help
+	  Say Y or M here to enable RTC support on the 32-bit Fujitsu FMR
+	  series.  This exposes the battery-backed MSM58321 that hangs off
+	  the interval timer interface through /dev/rtc and
+	  /proc/driver/rtc.  The boot code reads the same chip for the
+	  initial system time, so this only adds the RTC class interface.
+	  This driver can also be built as a module. If so, the module
+	  will be called rtc-fmr.
+
 config RTC_DRV_PXA
 	tristate "PXA27x/PXA3xx"
 	depends on ARCH_PXA

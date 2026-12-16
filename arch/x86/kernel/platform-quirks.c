@@ -5,6 +5,7 @@
 
 #include <asm/setup.h>
 #include <asm/bios_ebda.h>
+#include <asm/fmr.h>
 #include <asm/pc9800.h>
 #include <asm/xbox.h>
 
@@ -38,6 +39,9 @@ void __init x86_early_init_platform_quirks(void)
 
 	/* The original Xbox is likewise a compile-time platform. */
 	xbox_init_platform();
+
+	/* So is the Fujitsu FMR, whose clock is not an MC146818. */
+	fmr_init_platform();
 
 	if (x86_platform.set_legacy_features)
 		x86_platform.set_legacy_features();

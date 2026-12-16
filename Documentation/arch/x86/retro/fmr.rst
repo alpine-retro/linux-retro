@@ -20,8 +20,9 @@ block driver has to stop::
 	Kernel panic - not syncing: VFS: Unable to mount root fs
 
 The screen carries the same log once ``CONFIG_FMR_CONSOLE`` has
-registered, but there is still no VT, no RTC, no SCSI host and no
-keyboard, so the kernel does not reach ``init``.
+registered, the battery-backed clock supplies the wall clock and appears
+as ``/dev/rtc0``, but there is still no VT, no SCSI host and no keyboard,
+so the kernel does not reach ``init``.
 
 A working configuration is ``arch/x86/configs/fmr_defconfig``.  Three
 options in it are not optional on this machine:
@@ -193,6 +194,64 @@ that reads the interval timer status register at 0x60 instead, the same
 trick ``IO_DELAY_TOWNS`` uses.  With it a full boot writes 0x80 zero
 times and reads 0x60 399,581 times.
 
+Battery-backed clock
+====================
+
+There is no MC146818 on an FMR.  Port 0x70 is a four bit data bus to an
+MSM58321 and port 0x80 a command latch: bit 7 chip select, bit 2 read,
+bit 1 write, bit 0 address write.  A read of 0x70 returns the selected
+digit in the low nibble and the /BUSY output in bit 7.  The registers
+hold one decimal digit each, two per field - seconds, minutes, hours,
+day of the month, month, a two digit year - plus a day-of-week counter,
+and the tens-of-hours register carries the 24-hour flag (bit 3) and the
+PM flag (bit 2).
+
+``arch/x86/platform/fmr/fmr_rtc.c`` owns the protocol and replaces both
+wallclock hooks, so ``read_persistent_clock64()`` gets a real time at
+boot instead of the ``Unable to read current time from RTC`` that the
+generic CMOS path produced here.  ``x86_platform.legacy.rtc`` is cleared
+as well, which keeps ``add_rtc_cmos()`` from registering a device and
+the generic code from touching 0x70/0x71.
+
+To read one digit: put its address on 0x70, pulse ADDR_WRITE with the
+chip selected to latch it, pulse READ and take the nibble from 0x70.
+Writing is the same with WRITE instead of READ, the digit having been
+put on 0x70 first.  The chip rewrites its registers once a second, so
+every snapshot is taken twice inside a spinlock and only accepted when
+both passes agree.
+
+Bit 7 of a data read is the /BUSY output as this port maps it, but the
+driver is deliberately not gated on it.  Its polarity and timing cannot
+be checked against hardware here, and the emulated chip drives it
+inverted - its ``set_busy()`` writes the value ``busy`` had before the
+change, so the bit reads clear except inside the 430 us update window,
+which makes it useless as a "ready" indicator.  The double read is what
+makes a snapshot taken across an update detectable, and unlike /BUSY it
+works whatever the real wiring turns out to be.
+
+``CONFIG_RTC_DRV_FMR`` puts the RTC class interface on top of the same
+two functions: ``/dev/rtc0``, ``/proc/driver/rtc`` and ``hwclock``.  Two
+digit years below 70 are taken to be in the 2000s; nothing in the chip
+records which century it means.  A chip that reads back as clear
+decodes to an invalid date, a month of -1, and is reported once instead
+of being handed to timekeeping.
+
+Verified in the emulator: the boot read decodes the host's local time
+(the emulated chip is initialised from it), ``rtc-fmr`` registers
+``rtc0`` and reports the same date fifteen emulated seconds later, and
+the whole boot produces 468 accesses on 0x70/0x80 - the four command
+bytes 0x81/0x80/0x84/0x00 around thirteen digit reads, once per
+snapshot and six snapshots in all, with no /BUSY polling and nothing at
+all on 0x71, so no CMOS code ran.  The
+write path was checked with a temporary read-back self test, because
+there is no root filesystem to run ``hwclock -w`` from: 1999-12-31
+23:59:58 read back as exactly that, PM flag and day-of-week counter
+included, ``fmr_set_wallclock()`` of 1234567890 read back as 2009-02-13
+23:31:30, and the original time was written back afterwards.
+
+Not done: nothing about the real chip, the century boundary, the
+1024 Hz and 1 s/1 min/1 h status registers 14 and 15, and alarm support.
+
 Text console
 ============
 
@@ -256,12 +315,16 @@ setup block with ``int 0x93`` per the contract above:
   0x19/0x28/0x07/0x01/0xff on 0x10/0x12) and the timer gate write
   0x60 = 0x80;
 * ``earlyprintk=fmr``: 29 bytes on port 0xa00, ``early console in setup
-  code`` followed by CR LF, in frame 0 of the emulator.
+  code`` followed by CR LF, in frame 0 of the emulator;
+* the MSM58321 through the FMR timer interface: the boot reads the
+  host's date and time, ``rtc-fmr`` probes and publishes ``rtc0``, the
+  protocol on 0x70/0x80 is limited to the four command bytes and digit
+  transfers, and no CMOS code ran.
 
 Not verified, and not implemented:
 
-* the RTC, the SCSI host, the floppy, the DMA controller, the keyboard,
-  the framebuffer and the battery-backed RAM - so there is no root
+* the SCSI host, the floppy, the DMA controller, the keyboard, the
+  framebuffer and the battery-backed RAM - so there is no root
   filesystem and no ``init``;
 * the FPU: ``CONFIG_MATH_EMULATION`` lets the kernel boot without an
   x87, it does not make floating point fast, and no floating point has
