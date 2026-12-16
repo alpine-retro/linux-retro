@@ -147,9 +147,12 @@ What separates the two devices is what clearing the line takes:
 
 * the SCSI adapter is on IRQ8, and its acknowledge is a byte handshake:
   the line is the REQ line itself and only drops when the initiator's ACK
-  pulse makes the target hand over the next byte.  ``fmrscsi`` therefore
-  moves that byte in the handler and arms the line only for the status
-  and message phases - see the SCSI section.
+  pulse makes the target hand over the next byte.  ``fmrscsi`` moves that
+  byte in the handler, in both directions, from the CDB phase onward -
+  see the SCSI section.  A data phase is the one stretch with no
+  interrupt at all: the controller asserts DRQ there, and the machine
+  does not wire the DMA controller's terminal count to any interrupt
+  input, so a transfer is completed by reading that count.
 
 The emulated 8259 mirrors the input line into its request register
 instead of latching an edge, so a service routine that does not clear its
@@ -300,18 +303,19 @@ register - the acknowledge is the byte handshake itself - and the request
 bit of the control register at 0xc32 only gates the line to the PIC;
 clearing it does not clear what the 8259 already latched.
 
-That shapes the driver.  The status and message bytes are taken by the
-handler: it reads the status register, and if the target is offering a
-byte it reads the data register, which is the handshake and the
-acknowledge in one, then hands the byte to the waiter.  The line is
-armed only for that stretch (bit 6 of 0xc32 set from the end of the CDB
-phase onward), because the command phase wants a byte *written* and the
-data phase asserts DRQ - neither is something a handler can serve
-without a phase state machine.  The waiter keeps a poll behind the
-interrupt, the same handshake under the same lock, so a request that
-rose while the line was muted is picked up instead of hanging: which of
-the two takes the byte does not matter, the other finds REQ gone.
-See `Interrupts`_.  A target that does not
+That shapes the driver.  The handler dispatches on the IO line of the
+status register: IO set means the target is offering a byte, so it reads
+the data register; IO clear with C/D set means it wants the next byte of
+the CDB, so the handler writes it out of the command block, which the
+driver has armed beforehand.  Either way the handshake is the
+acknowledge, and the byte goes to the waiter.  The line is armed from
+the CDB phase onward - the data phase asserts DRQ instead and never
+interrupts.  The waiter keeps a poll behind the interrupt, the same
+handshake under the same lock, so a request that rose while the line was
+muted is picked up instead of hanging: which of the two takes the byte
+does not matter, the other finds REQ gone.  The first CDB byte is
+usually the polled one, because its request rises before the line is
+armed; the rest are interrupts.  See `Interrupts`_.  A target that does not
 answer the selection within 200 ms is reported as ``DID_NO_CONNECT`` -
 ids 1 to 6 are simply empty - and a phase that stops moving is reported
 with its status byte before the bus is reset.

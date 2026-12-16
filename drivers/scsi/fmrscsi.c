@@ -95,6 +95,8 @@ struct fmr_scsi {
 	struct completion byte_done;
 	u8 byte;			/* status or message byte, one at a time */
 	bool byte_valid;
+	const u8 *pump_out;		/* CDB being handed to the target */
+	unsigned int pump_len, pump_pos;
 	void *dma_buf;			/* bounce buffer below 16 MiB */
 	dma_addr_t dma_addr;
 	unsigned int dma_size;
@@ -224,21 +226,51 @@ static int fmr_scsi_select(struct scsi_cmnd *cmd)
 	return 0;
 }
 
-static int fmr_scsi_send_cdb(struct scsi_cmnd *cmd)
+/*
+ * Hand the CDB over one byte at a time.  The handler takes the byte as soon
+ * as the target asks for it, which is the same handshake the poll does; the
+ * poll is what covers the first byte, whose request usually rises before the
+ * line is armed.
+ */
+static int fmr_scsi_send_cdb(struct fmr_scsi *host, struct scsi_cmnd *cmd)
 {
-	int i;
+	unsigned long deadline = jiffies + msecs_to_jiffies(FMR_SCSI_PHASE_TIMEOUT_MS);
+	unsigned long flags;
 
-	for (i = 0; i < cmd->cmd_len; i++) {
-		u8 status;
+	spin_lock_irqsave(&host->lock, flags);
+	host->pump_out = cmd->cmnd;
+	host->pump_len = cmd->cmd_len;
+	host->pump_pos = 0;
+	spin_unlock_irqrestore(&host->lock, flags);
 
-		if (fmr_scsi_wait(FMR_SCSI_PHASE_TIMEOUT_MS, FMR_SCSI_STATUS_REQ | FMR_SCSI_STATUS_CD,
-				  FMR_SCSI_STATUS_IO, &status))
+	fmr_scsi_ctrl_armed();
+
+	for (;;) {
+		u8 st;
+
+		wait_for_completion_timeout(&host->byte_done,
+					    msecs_to_jiffies(FMR_SCSI_BYTE_SLICE_MS));
+
+		spin_lock_irqsave(&host->lock, flags);
+		if (host->pump_pos >= host->pump_len) {
+			spin_unlock_irqrestore(&host->lock, flags);
+			return 0;
+		}
+		st = fmr_scsi_status();
+		if ((st & (FMR_SCSI_STATUS_REQ | FMR_SCSI_STATUS_CD)) ==
+		    (FMR_SCSI_STATUS_REQ | FMR_SCSI_STATUS_CD) &&
+		    !(st & FMR_SCSI_STATUS_IO)) {
+			fmr_scsi_data_out(host->pump_out[host->pump_pos++]);
+			if (host->pump_pos >= host->pump_len) {
+				spin_unlock_irqrestore(&host->lock, flags);
+				return 0;
+			}
+		}
+		spin_unlock_irqrestore(&host->lock, flags);
+
+		if (time_after_eq(jiffies, deadline))
 			return -ETIMEDOUT;
-		fmr_scsi_data_out(cmd->cmnd[i]);
-		fmr_scsi_byte_gap();
 	}
-
-	return 0;
 }
 
 /*
@@ -389,12 +421,21 @@ static irqreturn_t fmr_scsi_irq(int irq, void *dev)
 	 */
 	spin_lock_irqsave(&host->lock, flags);
 	st = fmr_scsi_status();
-	if ((st & (FMR_SCSI_STATUS_REQ | FMR_SCSI_STATUS_CD | FMR_SCSI_STATUS_IO)) ==
-		  (FMR_SCSI_STATUS_REQ | FMR_SCSI_STATUS_CD | FMR_SCSI_STATUS_IO) &&
-	    !host->byte_valid) {
-		host->byte = fmr_scsi_data_in();
-		host->byte_valid = true;
-		complete(&host->byte_done);
+	if ((st & (FMR_SCSI_STATUS_REQ | FMR_SCSI_STATUS_CD)) ==
+	    (FMR_SCSI_STATUS_REQ | FMR_SCSI_STATUS_CD)) {
+		if (st & FMR_SCSI_STATUS_IO) {
+			/* status or message phase: the target offers a byte */
+			if (!host->byte_valid) {
+				host->byte = fmr_scsi_data_in();
+				host->byte_valid = true;
+				complete(&host->byte_done);
+			}
+		} else if (host->pump_pos < host->pump_len) {
+			/* command phase: it wants the next CDB byte */
+			fmr_scsi_data_out(host->pump_out[host->pump_pos++]);
+			if (host->pump_pos >= host->pump_len)
+				complete(&host->byte_done);
+		}
 	}
 	spin_unlock_irqrestore(&host->lock, flags);
 
@@ -484,7 +525,7 @@ static void fmr_scsi_run_command(struct fmr_scsi *host, struct scsi_cmnd *cmd)
 	}
 
 	phase = "command";
-	err = fmr_scsi_send_cdb(cmd);
+	err = fmr_scsi_send_cdb(host, cmd);
 	if (err)
 		goto stuck;
 
