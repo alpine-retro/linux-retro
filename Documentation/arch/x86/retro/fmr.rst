@@ -127,6 +127,36 @@ Example command line::
 
 	earlyprintk=fmr debug ignore_loglevel
 
+Interrupts
+==========
+
+Both 8259s are the standard pair: master at 0x00/0x02 with the vectors
+from 0x20, slave at 0x10/0x12 with the vectors from 0x28, cascaded on
+master IR2.  Linux programs them as it programs any AT, and with no
+ELCR to read they stay in the 8259s' default edge mode.  Nothing on this
+machine claims IRQ6 or IRQ8 - the battery clock is polled and there is no
+CMOS RTC - so both are free for the drivers.
+
+What separates the two devices is what clearing the line takes:
+
+* the floppy controller is on IRQ6, and its acknowledge is a read of the
+  status register at 0x200: the request stays up until somebody takes it
+  while the controller is not busy.  That read is what the driver wants
+  anyway - it carries the error bits of the command that just finished -
+  so the interrupt costs nothing.  ``fmrfd`` uses it;
+
+* the SCSI adapter is on IRQ8, and its acknowledge is a byte handshake:
+  the line is the REQ line itself and only drops when the initiator's ACK
+  pulse makes the target hand over the next byte.  ``fmrscsi`` therefore
+  keeps the line masked and stays polled - using the interrupt means
+  moving a byte inside the handler, a byte pump, which is a redesign of
+  the driver and not a change of its wake-up path.
+
+The emulated 8259 mirrors the input line into its request register
+instead of latching an edge, so a service routine that does not clear its
+source is entered again after the next end of interrupt.  The one driver
+that uses its line clears the source inside the handler.
+
 Interrupt controllers
 =====================
 
@@ -263,9 +293,17 @@ mask, ATN, SEL, DMA enable and reset go out through the first, and REQ,
 IO, MSG, C/D, BSY, interrupt and parity error come back through the
 second.  Every access to the data register pulses ACK for the byte just
 moved, so a command is run by polling for REQ and handshaking one byte
-per phase.  There is no acknowledge register for IRQ8, which is raised
-on every REQ edge of the command, status and message phases, so
-``CONFIG_SCSI_FMR`` masks it and stays polled.  A target that does not
+per phase.  The adapter's interrupt on IRQ8 is that same REQ line: it
+goes up when REQ rises during a command, status or message phase and
+drops when REQ falls, which happens when the initiator's ACK pulse makes
+the target hand over the next byte.  There is therefore no acknowledge
+register, the acknowledge is the byte handshake itself, and the request
+bit of the control register at 0xc32 only gates the line to the PIC -
+clearing it does not clear what the 8259 already latched.  That is why
+``CONFIG_SCSI_FMR`` keeps the line masked and stays polled: using it
+means moving one byte inside the handler, a byte pump, and not merely
+waking the worker.  See `Interrupts`_ for the floppy, which has a real
+acknowledge in the status register.  A target that does not
 answer the selection within 200 ms is reported as ``DID_NO_CONNECT`` -
 ids 1 to 6 are simply empty - and a phase that stops moving is reported
 with its status byte before the bus is reset.
