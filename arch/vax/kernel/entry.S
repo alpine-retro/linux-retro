@@ -202,6 +202,18 @@ ret_from_syscall:
 	rei
 
 
+/*
+ * Kernel threads are released here by the REI at the end of
+ * ret_from_syscall(), so they arrive with R0 = function, R1 = argument and
+ * no call frame.  Do not give this entry point an entry mask: nothing would
+ * have read it.
+ */
+ENTRY(kernel_thread_helper)
+	pushl %r1			/* argument */
+	pushl %r0			/* function */
+	calls $2, do_kernel_thread
+	halt
+
 ENTRY(ret_from_fork)
 	/*
 	 * A newly-created thread starts here when it is first

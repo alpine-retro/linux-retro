@@ -96,7 +96,23 @@ struct task_struct *__switch_to(struct task_struct* prev, struct task_struct* ne
  */
 
 /* Defined in entry.S */
+extern void kernel_thread_helper(void);
 extern void ret_from_fork(void);
+
+/*
+ * Kernel threads land here (via kernel_thread_helper in entry.S) once the
+ * REI at the end of the frame built by copy_thread() releases them.
+ */
+
+void do_kernel_thread(unsigned long fn, unsigned long arg)
+{
+	WARN_ON_ONCE(!fn);
+
+	((int (*)(void *))fn)((void *)arg);
+
+	/* A kernel thread must not return; it has no user context. */
+	do_exit(0);
+}
 
 int copy_thread(struct task_struct *p, const struct kernel_clone_args *args)
 {
@@ -119,8 +135,25 @@ int copy_thread(struct task_struct *p, const struct kernel_clone_args *args)
 
 	child_regs = &child_stack->regs;
 
-	*child_regs = *regs;
-	child_regs->r0 = 0;	/* fork() returns 0 in child */
+	if (unlikely(args->fn)) {
+		/*
+		 * A kernel thread has no user context to inherit: the pt_regs
+		 * of the task that spawned it belongs to a different thread of
+		 * execution (and for swapper it is whatever the boot stack
+		 * happened to contain).  Start from a clean kernel PSL, and
+		 * arrange for the REI at the end of ret_from_syscall to land in
+		 * kernel_thread_helper(), with the function to run in R0/R1.
+		 */
+		memset(child_regs, 0, sizeof(*child_regs));
+		child_regs->pc = (unsigned long)kernel_thread_helper;
+		child_regs->r0 = (unsigned long)args->fn;
+		child_regs->r1 = (unsigned long)args->fn_arg;
+		child_regs->sp = (unsigned long)stack_top;
+		child_regs->fp = (unsigned long)stack_top;
+	} else {
+		*child_regs = *regs;
+		child_regs->r0 = 0;	/* fork() returns 0 in child */
+	}
 
 	child_stack->excep_info = 1;
 	child_stack->excep_info_size = &child_stack->excep_info;
