@@ -28,6 +28,8 @@
 #include <linux/spinlock.h>
 #include <linux/wait.h>
 #include <linux/major.h>
+#include <linux/bvec.h>
+#include <linux/of.h>
 #include <asm/io.h>
 #include <asm/dbdma.h>
 #include <asm/prom.h>
@@ -35,6 +37,9 @@
 #include <asm/mediabay.h>
 #include <asm/machdep.h>
 #include <asm/pmac_feature.h>
+#ifdef CONFIG_NBPMAC
+#include <asm/nbpmac.h>
+#endif
 
 #define MAX_FLOPPIES	2
 
@@ -53,30 +58,37 @@ enum swim_state {
 	ejecting
 };
 
-#define REG(x)	unsigned char x; char x ## _pad[15];
-
 /*
  * The names for these registers mostly represent speculation on my part.
  * It will be interesting to see how close they are to the names Apple uses.
+ *
+ * Registers are spaced by floppy_state.reg_stride bytes: 0x10 on the
+ * normal SWIM3 and 0x200 on the PDM AMIC variant.
  */
 struct swim3 {
-	REG(data);
-	REG(timer);		/* counts down at 1MHz */
-	REG(error);
-	REG(mode);
-	REG(select);		/* controls CA0, CA1, CA2 and LSTRB signals */
-	REG(setup);
-	REG(control);		/* writing bits clears them */
-	REG(status);		/* writing bits sets them in control */
-	REG(intr);
-	REG(nseek);		/* # tracks to seek */
-	REG(ctrack);		/* current track number */
-	REG(csect);		/* current sector number */
-	REG(gap3);		/* size of gap 3 in track format */
-	REG(sector);		/* sector # to read or write */
-	REG(nsect);		/* # sectors to read or write */
-	REG(intr_enable);
+	u8 data;
+	u8 timer;		/* counts down at 1MHz */
+	u8 error;
+	u8 mode;
+	u8 select;		/* controls CA0, CA1, CA2 and LSTRB signals */
+	u8 setup;
+	u8 control;		/* writing bits clears them */
+	u8 status;		/* writing bits sets them in control */
+	u8 intr;
+	u8 nseek;		/* # tracks to seek */
+	u8 ctrack;		/* current track number */
+	u8 csect;		/* current sector number */
+	u8 gap3;		/* size of gap 3 in track format */
+	u8 sector;		/* sector # to read or write */
+	u8 nsect;		/* # sectors to read or write */
+	u8 intr_enable;
 };
+
+#define swim3_reg(fs, reg) \
+	((u8 __iomem *)(fs)->swim3 + \
+		offsetof(struct swim3, reg) * (fs)->reg_stride)
+#define swim3_in(fs, reg)	in_8(swim3_reg(fs, reg))
+#define swim3_out(fs, reg, val)	out_8(swim3_reg(fs, reg), (val))
 
 #define control_bic	control
 #define control_bis	status
@@ -173,12 +185,34 @@ struct swim3 {
 #define MFM_INDEX_MARK	"\x99\xc2\x99\xc2\x99\xc2\x99\xfc"
 #define MFM_GAP_LEN	12
 
+#ifdef CONFIG_NBPMAC
+/*
+ * AMIC DMA channel layout (PDM):
+ *	0..3	32-bit big-endian buffer address
+ *	4..5	16-bit big-endian transfer count
+ *	8	control register
+ */
+#define AMIC_INTR	0x80
+#define AMIC_DIR	0x40
+#define AMIC_INTR_ENA	0x08
+#define AMIC_RUN	0x02
+#define AMIC_RESET	0x01
+#endif
+
 struct floppy_state {
 	enum swim_state	state;
 	struct swim3 __iomem *swim3;	/* hardware registers */
+	unsigned int	reg_stride;	/* spacing between SWIM3 registers */
 	struct dbdma_regs __iomem *dma;	/* DMA controller registers */
 	int	swim3_intr;	/* interrupt number for SWIM3 */
 	int	dma_intr;	/* interrupt number for DMA channel */
+#ifdef CONFIG_NBPMAC
+	bool	amic;		/* PDM AMIC DMA controller */
+	u8 __iomem *amic_regs;	/* AMIC channel registers */
+	u8 __iomem *amic_buf;	/* AMIC DMA bounce buffer */
+	int	amic_stat;
+	int	amic_resid;
+#endif
 	int	cur_cyl;	/* cylinder head is on, or -1 */
 	int	cur_sector;	/* last sector we saw go past */
 	int	req_cyl;	/* the cylinder for the current r/w request */
@@ -271,36 +305,31 @@ static bool swim3_end_request(struct floppy_state *fs, blk_status_t err, unsigne
 
 static void swim3_select(struct floppy_state *fs, int sel)
 {
-	struct swim3 __iomem *sw = fs->swim3;
-
-	out_8(&sw->select, RELAX);
+	swim3_out(fs, select, RELAX);
 	if (sel & 8)
-		out_8(&sw->control_bis, SELECT);
+		swim3_out(fs, control_bis, SELECT);
 	else
-		out_8(&sw->control_bic, SELECT);
-	out_8(&sw->select, sel & CA_MASK);
+		swim3_out(fs, control_bic, SELECT);
+	swim3_out(fs, select, sel & CA_MASK);
 }
 
 static void swim3_action(struct floppy_state *fs, int action)
 {
-	struct swim3 __iomem *sw = fs->swim3;
-
 	swim3_select(fs, action);
 	udelay(1);
-	out_8(&sw->select, sw->select | LSTRB);
+	swim3_out(fs, select, swim3_in(fs, select) | LSTRB);
 	udelay(2);
-	out_8(&sw->select, sw->select & ~LSTRB);
+	swim3_out(fs, select, swim3_in(fs, select) & ~LSTRB);
 	udelay(1);
 }
 
 static int swim3_readbit(struct floppy_state *fs, int bit)
 {
-	struct swim3 __iomem *sw = fs->swim3;
 	int stat;
 
 	swim3_select(fs, bit);
 	udelay(1);
-	stat = in_8(&sw->status);
+	stat = swim3_in(fs, status);
 	return (stat & DATA) == 0;
 }
 
@@ -371,34 +400,30 @@ static void set_timeout(struct floppy_state *fs, int nticks,
 
 static inline void scan_track(struct floppy_state *fs)
 {
-	struct swim3 __iomem *sw = fs->swim3;
-
 	swim3_select(fs, READ_DATA_0);
-	in_8(&sw->intr);		/* clear SEEN_SECTOR bit */
-	in_8(&sw->error);
-	out_8(&sw->intr_enable, SEEN_SECTOR);
-	out_8(&sw->control_bis, DO_ACTION);
+	swim3_in(fs, intr);		/* clear SEEN_SECTOR bit */
+	swim3_in(fs, error);
+	swim3_out(fs, intr_enable, SEEN_SECTOR);
+	swim3_out(fs, control_bis, DO_ACTION);
 	/* enable intr when track found */
 	set_timeout(fs, HZ, scan_timeout);	/* enable timeout */
 }
 
 static inline void seek_track(struct floppy_state *fs, int n)
 {
-	struct swim3 __iomem *sw = fs->swim3;
-
 	if (n >= 0) {
 		swim3_action(fs, SEEK_POSITIVE);
-		sw->nseek = n;
+		swim3_out(fs, nseek, n);
 	} else {
 		swim3_action(fs, SEEK_NEGATIVE);
-		sw->nseek = -n;
+		swim3_out(fs, nseek, -n);
 	}
 	fs->expect_cyl = (fs->cur_cyl >= 0)? fs->cur_cyl + n: -1;
 	swim3_select(fs, STEP);
-	in_8(&sw->error);
+	swim3_in(fs, error);
 	/* enable intr when seek finished */
-	out_8(&sw->intr_enable, SEEK_DONE);
-	out_8(&sw->control_bis, DO_SEEK);
+	swim3_out(fs, intr_enable, SEEK_DONE);
+	swim3_out(fs, control_bis, DO_SEEK);
 	set_timeout(fs, 3*HZ, seek_timeout);	/* enable timeout */
 	fs->settle_time = 0;
 }
@@ -428,10 +453,141 @@ static inline void init_dma(struct dbdma_cmd *cp, int cmd,
 	cp->xfer_status = 0;
 }
 
+#ifdef CONFIG_NBPMAC
+static void swim3_amic_wait_idle(struct floppy_state *fs)
+{
+	unsigned int timeout = 1000000;
+
+	while ((readb(fs->amic_regs + 8) & AMIC_RUN) && --timeout)
+		eieio();
+}
+
+static void swim3_amic_write_dptr(struct floppy_state *fs, u32 addr)
+{
+	writeb(addr >> 24, fs->amic_regs + 0);
+	writeb(addr >> 16, fs->amic_regs + 1);
+	writeb(addr >> 8, fs->amic_regs + 2);
+	writeb(addr, fs->amic_regs + 3);
+}
+
+static void swim3_amic_write_count(struct floppy_state *fs, u16 count)
+{
+	writeb(count >> 8, fs->amic_regs + 4);
+	writeb(count, fs->amic_regs + 5);
+}
+
+static u16 swim3_amic_read_count(struct floppy_state *fs)
+{
+	return (readb(fs->amic_regs + 4) << 8) | readb(fs->amic_regs + 5);
+}
+
+static void swim3_amic_reset(struct floppy_state *fs)
+{
+	u8 ctrl = readb(fs->amic_regs + 8);
+
+	ctrl &= ~AMIC_INTR_ENA;
+	writeb(ctrl | AMIC_RESET, fs->amic_regs + 8);
+	swim3_amic_wait_idle(fs);
+	swim3_amic_write_dptr(fs, 0);
+	swim3_amic_write_count(fs, 0);
+	eieio();
+}
+
+static void swim3_amic_stop(struct floppy_state *fs)
+{
+	writeb(readb(fs->amic_regs + 8) & ~AMIC_RUN, fs->amic_regs + 8);
+	swim3_amic_wait_idle(fs);
+}
+
+static void swim3_amic_copy_request(struct floppy_state *fs, unsigned int buf_off,
+				    unsigned int nbytes, bool to_request)
+{
+	struct request *req = fs->cur_req;
+	struct req_iterator iter;
+	struct bio_vec bvec;
+	unsigned int done = 0;
+
+	rq_for_each_segment(bvec, req, iter) {
+		unsigned int len = min(bvec.bv_len, nbytes - done);
+		void *addr = bvec_kmap_local(&bvec);
+
+		if (to_request)
+			memcpy_fromio(addr, fs->amic_buf + buf_off + done, len);
+		else
+			memcpy_toio(fs->amic_buf + buf_off + done, addr, len);
+		kunmap_local(addr);
+		done += len;
+		if (done == nbytes)
+			break;
+	}
+}
+
+static void swim3_amic_setup(struct floppy_state *fs)
+{
+	struct request *req = fs->cur_req;
+	u16 size;
+
+	swim3_amic_reset(fs);
+
+	fs->amic_resid = 0;
+	fs->amic_stat = 0;
+	swim3_amic_write_dptr(fs,
+		(u32)(nbpmac_pdm_dma_phys() + NBPMAC_PDM_SWIM3_OFFSET));
+	if (rq_data_dir(req) == WRITE) {
+		unsigned int dat = sizeof(write_preamble) + 512 +
+				   sizeof(write_postamble);
+
+		fs->amic_stat = ACTIVE;
+		memcpy_toio(fs->amic_buf, write_preamble,
+			    sizeof(write_preamble));
+		swim3_amic_copy_request(fs, sizeof(write_preamble), 512, false);
+		memcpy_toio(fs->amic_buf + sizeof(write_preamble) + 512,
+			    write_postamble, sizeof(write_postamble));
+		size = (dat + 0x1ff) & ~0x1ff;
+		memset_io(fs->amic_buf + dat, 0x4e, size - dat);
+	} else {
+		size = fs->scount * 512;
+	}
+	swim3_amic_write_count(fs, size);
+	eieio();
+	writeb(readb(fs->amic_regs + 8) | AMIC_INTR_ENA, fs->amic_regs + 8);
+}
+
+static void swim3_amic_go(struct floppy_state *fs)
+{
+	u8 ctrl = readb(fs->amic_regs + 8);
+
+	if (rq_data_dir(fs->cur_req) == WRITE)
+		ctrl |= AMIC_DIR;
+	else
+		ctrl &= ~AMIC_DIR;
+	writeb(ctrl | AMIC_RUN, fs->amic_regs + 8);
+}
+
+static void swim3_amic_save_status(struct floppy_state *fs)
+{
+	u8 ctrl = readb(fs->amic_regs + 8);
+
+	if (ctrl & AMIC_INTR) {
+		fs->amic_stat = ACTIVE;
+		fs->amic_resid = swim3_amic_read_count(fs);
+		eieio();
+		writeb(ctrl | AMIC_INTR, fs->amic_regs + 8);
+	}
+}
+
+static int swim3_amic_stop_and_status(struct floppy_state *fs, int *stat)
+{
+	swim3_amic_save_status(fs);
+	swim3_amic_stop(fs);
+	*stat = fs->amic_stat;
+	return fs->amic_resid;
+}
+#endif
+
 static inline void setup_transfer(struct floppy_state *fs)
 {
 	int n;
-	struct swim3 __iomem *sw = fs->swim3;
 	struct dbdma_cmd *cp = fs->dma_cmd;
 	struct dbdma_regs __iomem *dr = fs->dma;
 	struct request *req = fs->cur_req;
@@ -444,6 +600,10 @@ static inline void setup_transfer(struct floppy_state *fs)
 		n = 1;
 	else {
 		n = fs->secpertrack - fs->req_sector + 1;
+#ifdef CONFIG_NBPMAC
+		if (fs->amic && n > NBPMAC_PDM_SWIM3_SIZE / 512)
+			n = NBPMAC_PDM_SWIM3_SIZE / 512;
+#endif
 		if (n > blk_rq_cur_sectors(req))
 			n = blk_rq_cur_sectors(req);
 	}
@@ -453,34 +613,46 @@ static inline void setup_transfer(struct floppy_state *fs)
 
 	fs->scount = n;
 	swim3_select(fs, fs->head? READ_DATA_1: READ_DATA_0);
-	out_8(&sw->sector, fs->req_sector);
-	out_8(&sw->nsect, n);
-	out_8(&sw->gap3, 0);
-	out_le32(&dr->cmdptr, swim3_phys_to_bus(virt_to_phys(cp)));
-	if (rq_data_dir(req) == WRITE) {
-		/* Set up 3 dma commands: write preamble, data, postamble */
-		init_dma(cp, OUTPUT_MORE, virt_to_phys(write_preamble),
-			 sizeof(write_preamble));
+	swim3_out(fs, sector, fs->req_sector);
+	swim3_out(fs, nsect, n);
+	swim3_out(fs, gap3, 0);
+#ifdef CONFIG_NBPMAC
+	if (fs->amic) {
+		swim3_amic_setup(fs);
+	} else
+#endif
+	{
+		out_le32(&dr->cmdptr, swim3_phys_to_bus(virt_to_phys(cp)));
+		if (rq_data_dir(req) == WRITE) {
+			/* Set up 3 dma commands: write preamble, data, postamble */
+			init_dma(cp, OUTPUT_MORE, virt_to_phys(write_preamble),
+				 sizeof(write_preamble));
+			++cp;
+			init_dma(cp, OUTPUT_MORE, swim3_bio_phys(req->bio), 512);
+			++cp;
+			init_dma(cp, OUTPUT_LAST, virt_to_phys(write_postamble),
+				sizeof(write_postamble));
+		} else {
+			init_dma(cp, INPUT_LAST, swim3_bio_phys(req->bio), n * 512);
+		}
 		++cp;
-		init_dma(cp, OUTPUT_MORE, swim3_bio_phys(req->bio), 512);
-		++cp;
-		init_dma(cp, OUTPUT_LAST, virt_to_phys(write_postamble),
-			sizeof(write_postamble));
-	} else {
-		init_dma(cp, INPUT_LAST, swim3_bio_phys(req->bio), n * 512);
+		out_le16(&cp->command, DBDMA_STOP);
 	}
-	++cp;
-	out_le16(&cp->command, DBDMA_STOP);
-	out_8(&sw->control_bic, DO_ACTION | WRITE_SECTORS);
-	in_8(&sw->error);
-	out_8(&sw->control_bic, DO_ACTION | WRITE_SECTORS);
+	swim3_out(fs, control_bic, DO_ACTION | WRITE_SECTORS);
+	swim3_in(fs, error);
+	swim3_out(fs, control_bic, DO_ACTION | WRITE_SECTORS);
 	if (rq_data_dir(req) == WRITE)
-		out_8(&sw->control_bis, WRITE_SECTORS);
-	in_8(&sw->intr);
-	out_le32(&dr->control, (RUN << 16) | RUN);
+		swim3_out(fs, control_bis, WRITE_SECTORS);
+	swim3_in(fs, intr);
+#ifdef CONFIG_NBPMAC
+	if (fs->amic)
+		swim3_amic_go(fs);
+	else
+#endif
+		out_le32(&dr->control, (RUN << 16) | RUN);
 	/* enable intr when transfer complete */
-	out_8(&sw->intr_enable, TRANSFER_DONE);
-	out_8(&sw->control_bis, DO_ACTION);
+	swim3_out(fs, intr_enable, TRANSFER_DONE);
+	swim3_out(fs, control_bis, DO_ACTION);
 	set_timeout(fs, 2*HZ, xfer_timeout);	/* enable timeout */
 }
 
@@ -556,16 +728,15 @@ static void act(struct floppy_state *fs)
 static void scan_timeout(struct timer_list *t)
 {
 	struct floppy_state *fs = from_timer(fs, t, timeout);
-	struct swim3 __iomem *sw = fs->swim3;
 	unsigned long flags;
 
 	swim3_dbg("* scan timeout, state=%d\n", fs->state);
 
 	spin_lock_irqsave(&swim3_lock, flags);
 	fs->timeout_pending = 0;
-	out_8(&sw->control_bic, DO_ACTION | WRITE_SECTORS);
-	out_8(&sw->select, RELAX);
-	out_8(&sw->intr_enable, 0);
+	swim3_out(fs, control_bic, DO_ACTION | WRITE_SECTORS);
+	swim3_out(fs, select, RELAX);
+	swim3_out(fs, intr_enable, 0);
 	fs->cur_cyl = -1;
 	if (fs->retries > 5) {
 		swim3_end_request(fs, BLK_STS_IOERR, 0);
@@ -580,16 +751,15 @@ static void scan_timeout(struct timer_list *t)
 static void seek_timeout(struct timer_list *t)
 {
 	struct floppy_state *fs = from_timer(fs, t, timeout);
-	struct swim3 __iomem *sw = fs->swim3;
 	unsigned long flags;
 
 	swim3_dbg("* seek timeout, state=%d\n", fs->state);
 
 	spin_lock_irqsave(&swim3_lock, flags);
 	fs->timeout_pending = 0;
-	out_8(&sw->control_bic, DO_SEEK);
-	out_8(&sw->select, RELAX);
-	out_8(&sw->intr_enable, 0);
+	swim3_out(fs, control_bic, DO_SEEK);
+	swim3_out(fs, select, RELAX);
+	swim3_out(fs, intr_enable, 0);
 	swim3_err("%s", "Seek timeout\n");
 	swim3_end_request(fs, BLK_STS_IOERR, 0);
 	fs->state = idle;
@@ -599,7 +769,6 @@ static void seek_timeout(struct timer_list *t)
 static void settle_timeout(struct timer_list *t)
 {
 	struct floppy_state *fs = from_timer(fs, t, timeout);
-	struct swim3 __iomem *sw = fs->swim3;
 	unsigned long flags;
 
 	swim3_dbg("* settle timeout, state=%d\n", fs->state);
@@ -607,12 +776,12 @@ static void settle_timeout(struct timer_list *t)
 	spin_lock_irqsave(&swim3_lock, flags);
 	fs->timeout_pending = 0;
 	if (swim3_readbit(fs, SEEK_COMPLETE)) {
-		out_8(&sw->select, RELAX);
+		swim3_out(fs, select, RELAX);
 		fs->state = locating;
 		act(fs);
 		goto unlock;
 	}
-	out_8(&sw->select, RELAX);
+	swim3_out(fs, select, RELAX);
 	if (fs->settle_time < 2*HZ) {
 		++fs->settle_time;
 		set_timeout(fs, 1, settle_timeout);
@@ -628,25 +797,68 @@ static void settle_timeout(struct timer_list *t)
 static void xfer_timeout(struct timer_list *t)
 {
 	struct floppy_state *fs = from_timer(fs, t, timeout);
-	struct swim3 __iomem *sw = fs->swim3;
+	struct request *req = fs->cur_req;
 	struct dbdma_regs __iomem *dr = fs->dma;
 	unsigned long flags;
 	int n;
+#ifdef CONFIG_NBPMAC
+	int stat = 0, resid = 0;
+#endif
 
 	swim3_dbg("* xfer timeout, state=%d\n", fs->state);
 
 	spin_lock_irqsave(&swim3_lock, flags);
 	fs->timeout_pending = 0;
-	out_le32(&dr->control, RUN << 16);
-	/* We must wait a bit for dbdma to stop */
-	for (n = 0; (in_le32(&dr->status) & ACTIVE) && n < 1000; n++)
-		udelay(1);
-	out_8(&sw->intr_enable, 0);
-	out_8(&sw->control_bic, WRITE_SECTORS | DO_ACTION);
-	out_8(&sw->select, RELAX);
+#ifdef CONFIG_NBPMAC
+	if (fs->amic) {
+		resid = swim3_amic_stop_and_status(fs, &stat);
+	} else
+#endif
+	{
+		out_le32(&dr->control, RUN << 16);
+		/* We must wait a bit for dbdma to stop */
+		for (n = 0; (in_le32(&dr->status) & ACTIVE) && n < 1000; n++)
+			udelay(1);
+	}
+	swim3_out(fs, intr_enable, 0);
+	swim3_out(fs, control_bic, WRITE_SECTORS | DO_ACTION);
+	swim3_out(fs, select, RELAX);
+#ifdef CONFIG_NBPMAC
+	if (fs->amic) {
+		int done_secs = 0;
+
+		if (stat != 0)
+			done_secs = fs->scount - ((resid + 511) >> 9);
+		if (done_secs < 0)
+			done_secs = 0;
+		if (done_secs > fs->scount)
+			done_secs = fs->scount;
+		if (done_secs != 0 && !resid) {
+			/* missed transfer_done interrupt */
+			if (rq_data_dir(req) == READ)
+				swim3_amic_copy_request(fs, 0, done_secs * 512,
+							true);
+			if (swim3_end_request(fs, 0, done_secs << 9)) {
+				fs->req_sector += done_secs;
+				if (fs->req_sector > fs->secpertrack) {
+					fs->req_sector -= fs->secpertrack;
+					if (++fs->head > 1) {
+						fs->head = 0;
+						++fs->req_cyl;
+					}
+				}
+				act(fs);
+			} else {
+				fs->state = idle;
+			}
+			spin_unlock_irqrestore(&swim3_lock, flags);
+			return;
+		}
+	}
+#endif
 	swim3_err("Timeout %sing sector %ld\n",
-	       (rq_data_dir(fs->cur_req)==WRITE? "writ": "read"),
-	       (long)blk_rq_pos(fs->cur_req));
+	       (rq_data_dir(req) == WRITE ? "writ" : "read"),
+	       (long)blk_rq_pos(req));
 	swim3_end_request(fs, BLK_STS_IOERR, 0);
 	fs->state = idle;
 	spin_unlock_irqrestore(&swim3_lock, flags);
@@ -655,7 +867,6 @@ static void xfer_timeout(struct timer_list *t)
 static irqreturn_t swim3_interrupt(int irq, void *dev_id)
 {
 	struct floppy_state *fs = (struct floppy_state *) dev_id;
-	struct swim3 __iomem *sw = fs->swim3;
 	int intr, err, n;
 	int stat, resid;
 	struct dbdma_regs __iomem *dr;
@@ -666,20 +877,20 @@ static irqreturn_t swim3_interrupt(int irq, void *dev_id)
 	swim3_dbg("* interrupt, state=%d\n", fs->state);
 
 	spin_lock_irqsave(&swim3_lock, flags);
-	intr = in_8(&sw->intr);
-	err = (intr & ERROR_INTR)? in_8(&sw->error): 0;
+	intr = swim3_in(fs, intr);
+	err = (intr & ERROR_INTR) ? swim3_in(fs, error) : 0;
 	if ((intr & ERROR_INTR) && fs->state != do_transfer)
 		swim3_err("Non-transfer error interrupt: state=%d, dir=%x, intr=%x, err=%x\n",
 			  fs->state, rq_data_dir(req), intr, err);
 	switch (fs->state) {
 	case locating:
 		if (intr & SEEN_SECTOR) {
-			out_8(&sw->control_bic, DO_ACTION | WRITE_SECTORS);
-			out_8(&sw->select, RELAX);
-			out_8(&sw->intr_enable, 0);
+			swim3_out(fs, control_bic, DO_ACTION | WRITE_SECTORS);
+			swim3_out(fs, select, RELAX);
+			swim3_out(fs, intr_enable, 0);
 			del_timer(&fs->timeout);
 			fs->timeout_pending = 0;
-			if (sw->ctrack == 0xff) {
+			if (swim3_in(fs, ctrack) == 0xff) {
 				swim3_err("%s", "Seen sector but cyl=ff?\n");
 				fs->cur_cyl = -1;
 				if (fs->retries > 5) {
@@ -691,8 +902,8 @@ static irqreturn_t swim3_interrupt(int irq, void *dev_id)
 				}
 				break;
 			}
-			fs->cur_cyl = sw->ctrack;
-			fs->cur_sector = sw->csect;
+			fs->cur_cyl = swim3_in(fs, ctrack);
+			fs->cur_sector = swim3_in(fs, csect);
 			if (fs->expect_cyl != -1 && fs->expect_cyl != fs->cur_cyl)
 				swim3_err("Expected cyl %d, got %d\n",
 					  fs->expect_cyl, fs->cur_cyl);
@@ -702,10 +913,10 @@ static irqreturn_t swim3_interrupt(int irq, void *dev_id)
 		break;
 	case seeking:
 	case jogging:
-		if (sw->nseek == 0) {
-			out_8(&sw->control_bic, DO_SEEK);
-			out_8(&sw->select, RELAX);
-			out_8(&sw->intr_enable, 0);
+		if (swim3_in(fs, nseek) == 0) {
+			swim3_out(fs, control_bic, DO_SEEK);
+			swim3_out(fs, select, RELAX);
+			swim3_out(fs, intr_enable, 0);
 			del_timer(&fs->timeout);
 			fs->timeout_pending = 0;
 			if (fs->state == seeking)
@@ -715,46 +926,66 @@ static irqreturn_t swim3_interrupt(int irq, void *dev_id)
 		}
 		break;
 	case settling:
-		out_8(&sw->intr_enable, 0);
+		swim3_out(fs, intr_enable, 0);
 		del_timer(&fs->timeout);
 		fs->timeout_pending = 0;
 		act(fs);
 		break;
-	case do_transfer:
+	case do_transfer: {
+		bool retry;
+		bool dma_error;
+
 		if ((intr & (ERROR_INTR | TRANSFER_DONE)) == 0)
 			break;
-		out_8(&sw->intr_enable, 0);
-		out_8(&sw->control_bic, WRITE_SECTORS | DO_ACTION);
-		out_8(&sw->select, RELAX);
+		swim3_out(fs, intr_enable, 0);
+		swim3_out(fs, control_bic, WRITE_SECTORS | DO_ACTION);
+		swim3_out(fs, select, RELAX);
 		del_timer(&fs->timeout);
 		fs->timeout_pending = 0;
-		dr = fs->dma;
-		cp = fs->dma_cmd;
-		if (rq_data_dir(req) == WRITE)
-			++cp;
-		/*
-		 * Check that the main data transfer has finished.
-		 * On writing, the swim3 sometimes doesn't use
-		 * up all the bytes of the postamble, so we can still
-		 * see DMA active here.  That doesn't matter as long
-		 * as all the sector data has been transferred.
-		 */
-		if ((intr & ERROR_INTR) == 0 && cp->xfer_status == 0) {
-			/* wait a little while for DMA to complete */
-			for (n = 0; n < 100; ++n) {
-				if (cp->xfer_status != 0)
-					break;
-				udelay(1);
-				barrier();
+#ifdef CONFIG_NBPMAC
+		if (fs->amic) {
+			resid = swim3_amic_stop_and_status(fs, &stat);
+		} else
+#endif
+		{
+			dr = fs->dma;
+			cp = fs->dma_cmd;
+			if (rq_data_dir(req) == WRITE)
+				++cp;
+			/*
+			 * Check that the main data transfer has finished.
+			 * On writing, the swim3 sometimes doesn't use
+			 * up all the bytes of the postamble, so we can still
+			 * see DMA active here.  That doesn't matter as long
+			 * as all the sector data has been transferred.
+			 */
+			if ((intr & ERROR_INTR) == 0 && cp->xfer_status == 0) {
+				/* wait a little while for DMA to complete */
+				for (n = 0; n < 100; ++n) {
+					if (cp->xfer_status != 0)
+						break;
+					udelay(1);
+					barrier();
+				}
 			}
+			/* turn off DMA */
+			out_le32(&dr->control, (RUN | PAUSE) << 16);
+			stat = le16_to_cpu(cp->xfer_status);
+			resid = le16_to_cpu(cp->res_count);
 		}
-		/* turn off DMA */
-		out_le32(&dr->control, (RUN | PAUSE) << 16);
-		stat = le16_to_cpu(cp->xfer_status);
-		resid = le16_to_cpu(cp->res_count);
-		if (intr & ERROR_INTR) {
+		retry = (intr & ERROR_INTR) != 0;
+#ifdef CONFIG_NBPMAC
+		if (fs->amic)
+			retry = retry || ((stat & ACTIVE) && resid != 0);
+#endif
+		if (retry) {
 			n = fs->scount - 1 - resid / 512;
 			if (n > 0) {
+#ifdef CONFIG_NBPMAC
+				if (fs->amic && rq_data_dir(req) == READ)
+					swim3_amic_copy_request(fs, 0, n << 9,
+								true);
+#endif
 				blk_update_request(req, 0, n << 9);
 				fs->req_sector += n;
 			}
@@ -763,13 +994,19 @@ static irqreturn_t swim3_interrupt(int irq, void *dev_id)
 				act(fs);
 			} else {
 				swim3_err("Error %sing block %ld (err=%x)\n",
-				       rq_data_dir(req) == WRITE? "writ": "read",
+				       rq_data_dir(req) == WRITE ? "writ" : "read",
 				       (long)blk_rq_pos(req), err);
 				swim3_end_request(fs, BLK_STS_IOERR, 0);
 				fs->state = idle;
 			}
 		} else {
-			if ((stat & ACTIVE) == 0 || resid != 0) {
+#ifdef CONFIG_NBPMAC
+			if (fs->amic)
+				dma_error = (stat & ACTIVE) == 0;
+			else
+#endif
+				dma_error = (stat & ACTIVE) == 0 || resid != 0;
+			if (dma_error) {
 				/* musta been an error */
 				swim3_err("fd dma error: stat=%x resid=%d\n", stat, resid);
 				swim3_err("  state=%d, dir=%x, intr=%x, err=%x\n",
@@ -779,6 +1016,11 @@ static irqreturn_t swim3_interrupt(int irq, void *dev_id)
 				break;
 			}
 			fs->retries = 0;
+#ifdef CONFIG_NBPMAC
+			if (fs->amic && rq_data_dir(req) == READ)
+				swim3_amic_copy_request(fs, 0,
+							fs->scount << 9, true);
+#endif
 			if (swim3_end_request(fs, 0, fs->scount << 9)) {
 				fs->req_sector += fs->scount;
 				if (fs->req_sector > fs->secpertrack) {
@@ -793,12 +1035,27 @@ static irqreturn_t swim3_interrupt(int irq, void *dev_id)
 				fs->state = idle;
 		}
 		break;
+	}
 	default:
 		swim3_err("Don't know what to do in state %d\n", fs->state);
 	}
 	spin_unlock_irqrestore(&swim3_lock, flags);
 	return IRQ_HANDLED;
 }
+
+#ifdef CONFIG_NBPMAC
+static irqreturn_t swim3_dma_interrupt(int irq, void *dev_id)
+{
+	struct floppy_state *fs = (struct floppy_state *) dev_id;
+	unsigned long flags;
+
+	spin_lock_irqsave(&swim3_lock, flags);
+	if (fs->amic)
+		swim3_amic_save_status(fs);
+	spin_unlock_irqrestore(&swim3_lock, flags);
+	return IRQ_HANDLED;
+}
+#endif
 
 /*
 static void fd_dma_interrupt(int irq, void *dev_id)
@@ -925,19 +1182,18 @@ static int floppy_ioctl(struct block_device *bdev, blk_mode_t mode,
 static int floppy_open(struct gendisk *disk, blk_mode_t mode)
 {
 	struct floppy_state *fs = disk->private_data;
-	struct swim3 __iomem *sw = fs->swim3;
 	int n, err = 0;
 
 	if (fs->ref_count == 0) {
 		if (fs->mdev->media_bay &&
 		    check_media_bay(fs->mdev->media_bay) != MB_FD)
 			return -ENXIO;
-		out_8(&sw->setup, S_IBM_DRIVE | S_FCLK_DIV2);
-		out_8(&sw->control_bic, 0xff);
-		out_8(&sw->mode, 0x95);
+		swim3_out(fs, setup, S_IBM_DRIVE | S_FCLK_DIV2);
+		swim3_out(fs, control_bic, 0xff);
+		swim3_out(fs, mode, 0x95);
 		udelay(10);
-		out_8(&sw->intr_enable, 0);
-		out_8(&sw->control_bis, DRIVE_ENABLE | INTR_ENABLE);
+		swim3_out(fs, intr_enable, 0);
+		swim3_out(fs, control_bis, DRIVE_ENABLE | INTR_ENABLE);
 		swim3_action(fs, MOTOR_ON);
 		fs->write_prot = -1;
 		fs->cur_cyl = -1;
@@ -978,7 +1234,7 @@ static int floppy_open(struct gendisk *disk, blk_mode_t mode)
 	if (err) {
 		if (fs->ref_count == 0) {
 			swim3_action(fs, MOTOR_OFF);
-			out_8(&sw->control_bic, DRIVE_ENABLE | INTR_ENABLE);
+			swim3_out(fs, control_bic, DRIVE_ENABLE | INTR_ENABLE);
 			swim3_select(fs, RELAX);
 		}
 		return err;
@@ -1006,7 +1262,6 @@ static int floppy_unlocked_open(struct gendisk *disk, blk_mode_t mode)
 static void floppy_release(struct gendisk *disk)
 {
 	struct floppy_state *fs = disk->private_data;
-	struct swim3 __iomem *sw = fs->swim3;
 
 	mutex_lock(&swim3_mutex);
 	if (fs->ref_count > 0)
@@ -1015,7 +1270,7 @@ static void floppy_release(struct gendisk *disk)
 		fs->ref_count = 0;
 	if (fs->ref_count == 0) {
 		swim3_action(fs, MOTOR_OFF);
-		out_8(&sw->control_bic, 0xff);
+		swim3_out(fs, control_bic, 0xff);
 		swim3_select(fs, RELAX);
 	}
 	mutex_unlock(&swim3_mutex);
@@ -1031,17 +1286,15 @@ static unsigned int floppy_check_events(struct gendisk *disk,
 static int floppy_revalidate(struct gendisk *disk)
 {
 	struct floppy_state *fs = disk->private_data;
-	struct swim3 __iomem *sw;
 	int ret, n;
 
 	if (fs->mdev->media_bay &&
 	    check_media_bay(fs->mdev->media_bay) != MB_FD)
 		return -ENXIO;
 
-	sw = fs->swim3;
 	grab_drive(fs, revalidating, 0);
-	out_8(&sw->intr_enable, 0);
-	out_8(&sw->control_bis, DRIVE_ENABLE);
+	swim3_out(fs, intr_enable, 0);
+	swim3_out(fs, control_bis, DRIVE_ENABLE);
 	swim3_action(fs, MOTOR_ON);	/* necessary? */
 	fs->write_prot = -1;
 	fs->cur_cyl = -1;
@@ -1082,37 +1335,39 @@ static const struct blk_mq_ops swim3_mq_ops = {
 static void swim3_mb_event(struct macio_dev* mdev, int mb_state)
 {
 	struct floppy_state *fs = macio_get_drvdata(mdev);
-	struct swim3 __iomem *sw;
 
 	if (!fs)
 		return;
-
-	sw = fs->swim3;
 
 	if (mb_state != MB_FD)
 		return;
 
 	/* Clear state */
-	out_8(&sw->intr_enable, 0);
-	in_8(&sw->intr);
-	in_8(&sw->error);
+	swim3_out(fs, intr_enable, 0);
+	swim3_in(fs, intr);
+	swim3_in(fs, error);
 }
 
 static int swim3_add_device(struct macio_dev *mdev, int index)
 {
 	struct device_node *swim = mdev->ofdev.dev.of_node;
 	struct floppy_state *fs = &floppy_states[index];
+	bool is_amic = false;
 	int rc = -EBUSY;
 
 	fs->mdev = mdev;
 	fs->index = index;
+#ifdef CONFIG_NBPMAC
+	fs->amic = false;
+	is_amic = of_node_name_eq(swim, "swim3-amic");
+#endif
 
 	/* Check & Request resources */
 	if (macio_resource_count(mdev) < 2) {
 		swim3_err("%s", "No address in device-tree\n");
 		return -ENXIO;
 	}
-	if (macio_irq_count(mdev) < 1) {
+	if (macio_irq_count(mdev) < (is_amic ? 2 : 1)) {
 		swim3_err("%s", "No interrupt in device-tree\n");
 		return -ENXIO;
 	}
@@ -1131,20 +1386,43 @@ static int swim3_add_device(struct macio_dev *mdev, int index)
 		pmac_call_feature(PMAC_FTR_SWIM3_ENABLE, swim, 0, 1);
 	
 	fs->state = idle;
+	fs->reg_stride = 0x10;
 	fs->swim3 = (struct swim3 __iomem *)
-		ioremap(macio_resource_start(mdev, 0), 0x200);
+		ioremap(macio_resource_start(mdev, 0), is_amic ? 0x2000 : 0x200);
 	if (fs->swim3 == NULL) {
 		swim3_err("%s", "Couldn't map mmio registers\n");
 		rc = -ENOMEM;
-		goto out_release;
+		goto out_feature;
 	}
-	fs->dma = (struct dbdma_regs __iomem *)
-		ioremap(macio_resource_start(mdev, 1), 0x200);
-	if (fs->dma == NULL) {
-		swim3_err("%s", "Couldn't map dma registers\n");
-		iounmap(fs->swim3);
-		rc = -ENOMEM;
-		goto out_release;
+#ifdef CONFIG_NBPMAC
+	if (is_amic) {
+		u8 __iomem *arena;
+
+		fs->amic_regs = ioremap(macio_resource_start(mdev, 1), 0x10);
+		if (fs->amic_regs == NULL) {
+			swim3_err("%s", "Couldn't map AMIC registers\n");
+			rc = -ENOMEM;
+			goto out_unmap_swim3;
+		}
+		arena = nbpmac_pdm_dma_virt();
+		if (arena == NULL || nbpmac_pdm_dma_phys() == 0) {
+			swim3_err("%s", "PDM DMA buffer unavailable\n");
+			rc = -ENODEV;
+			goto out_unmap_amic;
+		}
+		fs->amic_buf = arena + NBPMAC_PDM_SWIM3_OFFSET;
+		fs->reg_stride = 0x200;
+		fs->amic = true;
+	} else
+#endif
+	{
+		fs->dma = (struct dbdma_regs __iomem *)
+			ioremap(macio_resource_start(mdev, 1), 0x200);
+		if (fs->dma == NULL) {
+			swim3_err("%s", "Couldn't map dma registers\n");
+			rc = -ENOMEM;
+			goto out_unmap_swim3;
+		}
 	}
 	fs->swim3_intr = macio_irq(mdev, 0);
 	fs->dma_intr = macio_irq(mdev, 1);
@@ -1164,9 +1442,18 @@ static int swim3_add_device(struct macio_dev *mdev, int index)
 
 	if (request_irq(fs->swim3_intr, swim3_interrupt, 0, "SWIM3", fs)) {
 		swim3_err("%s", "Couldn't request interrupt\n");
-		pmac_call_feature(PMAC_FTR_SWIM3_ENABLE, swim, 0, 0);
-		goto out_unmap;
+		rc = -EBUSY;
+		goto out_unmap_dma;
 	}
+#ifdef CONFIG_NBPMAC
+	if (fs->amic &&
+	    request_irq(fs->dma_intr, swim3_dma_interrupt, 0, "SWIM3-dma", fs)) {
+		swim3_err("%s", "Couldn't request DMA interrupt\n");
+		free_irq(fs->swim3_intr, fs);
+		rc = -EBUSY;
+		goto out_unmap_dma;
+	}
+#endif
 
 	timer_setup(&fs->timeout, NULL, 0);
 
@@ -1175,11 +1462,26 @@ static int swim3_add_device(struct macio_dev *mdev, int index)
 
 	return 0;
 
- out_unmap:
-	iounmap(fs->dma);
+ out_unmap_dma:
+#ifdef CONFIG_NBPMAC
+	if (fs->amic)
+		iounmap(fs->amic_regs);
+	else
+#endif
+		iounmap(fs->dma);
+	goto out_unmap_swim3;
+
+#ifdef CONFIG_NBPMAC
+ out_unmap_amic:
+	iounmap(fs->amic_regs);
+#endif
+ out_unmap_swim3:
 	iounmap(fs->swim3);
 
- out_release:
+ out_feature:
+	if (mdev->media_bay == NULL)
+		pmac_call_feature(PMAC_FTR_SWIM3_ENABLE, swim, 0, 0);
+
 	macio_release_resource(mdev, 0);
 	macio_release_resource(mdev, 1);
 
@@ -1251,6 +1553,11 @@ out_unregister:
 
 static const struct of_device_id swim3_match[] =
 {
+#ifdef CONFIG_NBPMAC
+	{
+	.name		= "swim3-amic",
+	},
+#endif
 	{
 	.name		= "swim3",
 	},
