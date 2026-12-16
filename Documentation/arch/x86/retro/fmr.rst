@@ -9,20 +9,20 @@ Fujitsu FMR (FMR-60, FMR-70, FMR-80)
 ``X86_PC9800``, ``X86_TOWNS`` and ``X86_XBOX``.
 
 This is a **bring-up port**.  What works today is the boot path, the
-interrupt controllers and the interval timer: a loader can hand a bzImage
-to the kernel, the 16-bit setup stage programs the machine and prints to
-the 8251 serial port at 0xa00, the 8259 pair and the interval timer
-deliver IRQ0, timekeeping runs on the 8253 clocksource, and every
-``__initcall`` returns.  The boot then stops where a machine without a
-block driver has to stop::
+interrupt controllers and the interval timer, the battery-backed clock,
+the SCSI host and the text console: a loader can hand a bzImage to the
+kernel, the 16-bit setup stage programs the machine and prints to the
+8251 serial port at 0xa00, the 8259 pair and the interval timer deliver
+IRQ0, timekeeping runs on the 8253 clocksource, the MSM58321 supplies the
+wall clock as ``/dev/rtc0``, a SCSI disk carries a root filesystem, and
+the character and attribute planes carry a normal virtual terminal::
 
-	VFS: Cannot open root device "" or unknown-block(0,0): error -19
-	Kernel panic - not syncing: VFS: Unable to mount root fs
+	VFS: Mounted root (iso9660 filesystem) readonly on device 8:1.
+	devtmpfs: mounted
+	Run /init as init process
 
-The screen carries the same log once ``CONFIG_FMR_CONSOLE`` has
-registered, the battery-backed clock supplies the wall clock and appears
-as ``/dev/rtc0``, but there is still no VT, no SCSI host and no keyboard,
-so the kernel does not reach ``init``.
+There is still no floppy driver and no SCSI DMA, and nothing here has
+been tried on real hardware.
 
 A working configuration is ``arch/x86/configs/fmr_defconfig``.  Three
 options in it are not optional on this machine:
@@ -299,17 +299,33 @@ configuration has no ext2.
 
 Still missing: DMA for the data phase (``CONFIG_SCSI_FMR_DMA`` is off
 because the emulated controller reads the data register faster than the
-emulated target refills it), interrupts instead of polling, and a tty
-console - ``/dev/console`` has no write path here, so a program that
-writes to stdout shows nothing and has to go through ``/dev/kmsg``.
+emulated target refills it), interrupts instead of polling, and the
+floppy.
 
 Text console
 ============
 
-``CONFIG_FMR_CONSOLE`` (on by default) registers a printk console that
-draws on the character and attribute planes, so the boot log appears on
-the machine's own screen.  It is a console, not a VT: no virtual
-terminals, no keyboard, no selection, ``console=ttyFMR`` selects it.
+``CONFIG_FMR_CONSOLE`` (on by default, and only offered when ``VT`` is
+on) drives the character and attribute planes as the system console: a
+``struct consw`` driver, so the planes carry the boot log, the virtual
+terminals, selection and the usual console escape sequences, and
+``/dev/console`` has a write path.  Glyphs come from the machine's
+character generator ROM, so ``KD_FONT_OP_*`` returns ``-ENOSYS`` and
+there is nothing to load.
+
+The driver takes over ``conswitchp`` from a ``console_initcall`` in
+``arch/x86/platform/fmr/``.  ``arch/x86/`` is linked into ``core-y`` and
+``drivers/tty/vt`` into ``drivers-y``, which comes later, so that
+initcall runs before the VT's own ``con_init()`` and the VT binds this
+driver to every virtual console.  The console the VT registers then
+replays the log buffer, which is why there is no separate printk console
+any more: two consoles drawing into the same planes would interleave two
+cursors and two renderings of the same text.
+
+``CONFIG_VGA_CONSOLE`` must stay off here.  It defaults to ``y``,
+``setup_arch()`` would install it as ``conswitchp``, and its ``no_vga``
+path would leave a dummy console behind, so ``VGA_CONSOLE`` now depends
+on ``!X86_FMR`` as well.
 
 The planes live at 0xf8000 (characters) and 0xfa000 (attributes), two
 bytes per cell and 80x25 visible.  The first character byte is the code
@@ -321,24 +337,42 @@ bit 5 of the machine control register at 0x20 is clear, so the driver
 writes 0x10 there - the 32-bit address mask the loader selected, minus
 the RAM window - and leaves it that way.
 
+The driver stores one attribute byte per cell in the VT's 16 bit cell,
+laid out as the palette entry in bits 0-3, blink in bit 4 and reverse in
+bit 5, which is also the mask ``con_invert_region`` flips (``0x2000`` of
+the cell).  The console colour nibble counts blue, green, red from bit 0
+up while the FMR palette counts blue, red, green, so red and green are
+swapped when the attribute is built; the plane has no separate
+background attribute, so a coloured background with black text becomes
+that colour with reversed video.  Underline and italic have no bit in
+the cell format and are dropped.  A cell is written as four bytes: code,
+zero, palette, reverse and blink.  No kanji cell is ever written, which
+is what keeps ``vc_kanji_flag`` clear.
+
 Geometry and cursor come from the HD46505 CRT controller at 0x500
 (register select) and 0x502 (data): register 6 holds the displayed rows,
 register 9 the scan lines per row minus one, registers 12/13 the start
 address and 14/15 the cursor address, both in cells.  The driver sets
-the first three groups and leaves the timing registers alone, because
-the firmware has already programmed them.
+those and leaves the timing registers alone, because the firmware has
+already programmed them.  The cursor shape in registers 10/11 is a
+steady block over rasters 0x10-0x12, inside the 24 dot band the glyphs
+occupy (rasters 3-26 of a 30 line row); hiding it writes an end raster
+below the start raster rather than using the emulator's "cursor off"
+encoding in register 8, because on a real HD46505 those two bits select
+an interlace mode.  The emulator never draws a cursor on the FMR-60,
+-70 and -80 - the cursor block in its ``draw_text()`` is commented out -
+so the shape can only be checked on real hardware.
 
-Verified in the emulator: ``printk: legacy console [ttyFMR0] enabled``,
-port 0x20 written once with 0x10, 838 CRT controller register writes,
-and the screen holds the last 25 lines of the boot log - including
-``VFS: Cannot open root device`` and the closing panic.  The screenshot
-in that check used an ``ANK24.ROM`` synthesised from the kernel's own
-``lib/fonts/font_8x16.c`` (256 glyphs of 24 rows by two bytes), because
-no FMR font ROM is available here; the glyph shapes on the screen are
-therefore not the machine's, only the cell contents are.
+Scrolling copies both planes and returns ``false``, which makes the VT
+scroll its own shadow as well; the CRT controller start address stays at
+zero instead of being used to scroll, because that would need
+``con_scrolldelta()`` and ``con_set_origin()`` to keep the shadow in
+step.
 
-Not done: a ``consw`` driver so that a VT can use the planes, the ANK
-and kanji fonts, the cursor shape registers and the keyboard.
+The screen font in the emulator is an ``ANK24.ROM`` synthesised from the
+kernel's own ``lib/fonts/font_8x16.c`` (256 glyphs of 24 rows by two
+bytes), because no FMR font ROM is available here; the glyph shapes on
+the screen are therefore not the machine's, but the cell contents are.
 
 Memory size
 ===========
@@ -372,7 +406,13 @@ setup block with ``int 0x93`` per the contract above:
   protocol on 0x70/0x80 is limited to the four command bytes and digit
   transfers, and no CMOS code ran.;
 * the SCSI host: the disk is found, the MBR is parsed, and an ISO9660
-  filesystem on it is mounted as root with ``init`` running from it.
+  filesystem on it is mounted as root with ``init`` running from it;
+* the text console: ``Console: colour FMR-TEXT 80x25`` and ``printk:
+  legacy console [tty0] enabled``, port 0x20 written once with 0x10, and
+  a user space write to file descriptor 1, that is ``/dev/console``,
+  landing in the character plane - read back out of the emulator with
+  ``--dump-mem`` on 0xff8000/0xffa000 - with the attribute plane holding
+  0x07 for exactly the 2000 visible cells and 80 column wrapping working.
 
 Not verified, and not implemented:
 

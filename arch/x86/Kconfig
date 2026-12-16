@@ -750,15 +750,21 @@ config X86_FMR
 
 config FMR_CONSOLE
 	bool "FMR text plane console"
-	depends on X86_FMR
+	depends on X86_FMR && VT
 	default y
 	help
-	  Use the FMR's character and attribute planes as a printk console,
-	  so the boot log appears on the machine's own screen instead of only
-	  on the built-in serial port.
+	  Use the FMR's character and attribute planes as the system console,
+	  so the boot log and the virtual terminals appear on the machine's
+	  own screen instead of only on the built-in serial port.
 
-	  This is a plain console, not a VT: it shows what printk writes and
-	  has no cursor keys, no selection and no virtual terminals.
+	  The planes are driven as a text console: the driver writes character
+	  codes and the machine's character generator ROM supplies the glyphs,
+	  so nothing here depends on a framebuffer or on a font in memory.
+	  Say N only for a headless build, which leaves the serial port as the
+	  sole console.
+
+	  This covers the 32-bit FMR-60, FMR-70 and FMR-80; the FMR-50 uses a
+	  different text layout and is not supported.
 
 config X86_XBOX
 	bool "Microsoft Xbox (original)"
