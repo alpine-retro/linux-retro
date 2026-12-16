@@ -209,10 +209,29 @@ ret_from_syscall:
  * have read it.
  */
 ENTRY(kernel_thread_helper)
+	/*
+	 * task_pt_regs() lives just below the top of the kernel stack, and
+	 * kernel_execve() fills it in when a kernel thread execs a user
+	 * program.  Kernel threads run with SP at the very top, so their call
+	 * frames would sit right on top of that area and be overwritten by
+	 * the exec; step over it before doing anything else.  0x80 is more
+	 * than sizeof(struct new_thread_stack).
+	 */
+	subl2	$0x80, %sp
+
 	pushl %r1			/* argument */
 	pushl %r0			/* function */
 	calls $2, do_kernel_thread
-	halt
+	/*
+	 * The function may have turned us into a user process through
+	 * kernel_execve().  If so it hands back the pt_regs to return to;
+	 * otherwise it does not return at all.
+	 */
+	tstl %r0
+	beql 1f
+	movl %r0, %sp
+	brb ret_from_syscall
+1:	halt
 
 ENTRY(ret_from_fork)
 	/*

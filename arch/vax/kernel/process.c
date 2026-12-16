@@ -104,14 +104,47 @@ extern void ret_from_fork(void);
  * REI at the end of the frame built by copy_thread() releases them.
  */
 
-void do_kernel_thread(unsigned long fn, unsigned long arg)
+void *do_kernel_thread(unsigned long fn, unsigned long arg)
 {
 	WARN_ON_ONCE(!fn);
 
 	((int (*)(void *))fn)((void *)arg);
 
-	/* A kernel thread must not return; it has no user context. */
+	/*
+	 * A kernel thread normally has no user context to go back to and must
+	 * not return.  There is one exception: the function may have become a
+	 * user process through kernel_execve() (this is how kernel_init()
+	 * starts /init).  Exec has then filled in the pt_regs at the top of
+	 * this very stack, and all that is left to do is to return to user
+	 * mode from it, which kernel_thread_helper() in entry.S does.
+	 */
+	if (current->mm) {
+		struct new_thread_stack *frame =
+			(struct new_thread_stack *)task_pt_regs(current);
+
+		/*
+		 * The first pass through ret_from_syscall() overwrote the
+		 * exception info slot with the function pointer it loaded into
+		 * R0, and that slot is what the code dereferences to find the
+		 * size of the exception info.  Put the kernel thread frame back
+		 * into shape before going through it a second time.
+		 */
+		frame->excep_info = 1;
+
+		/*
+		 * ret_from_syscall() is not re-entrant: it dismantles the frame
+		 * in place, so nothing may interrupt it between the first write
+		 * and the REI.  It sets IPL 31 just before the REI itself; keep
+		 * interrupts out for the whole sequence.  REI restores the
+		 * user PSL (and with it IPL 0) a few instructions later.
+		 */
+		local_irq_disable();
+
+		return &frame->regs;
+	}
+
 	do_exit(0);
+	return NULL;
 }
 
 int copy_thread(struct task_struct *p, const struct kernel_clone_args *args)
@@ -162,7 +195,15 @@ int copy_thread(struct task_struct *p, const struct kernel_clone_args *args)
 	p->thread.pcb.ksp = (unsigned long)child_stack;
 	p->thread.pcb.usp = usp;
 	p->thread.pcb.pc = (unsigned long)ret_from_fork;
+	/*
+	 * A new task always starts on its own kernel stack, never on the
+	 * interrupt stack, so PSL<IS> must be clear: REI refuses to *enter*
+	 * the interrupt stack (it may only stay on it), so a PCB that
+	 * inherited IS from an interrupt-context parent faults in
+	 * __switch_to() with "rule 2".
+	 */
 	p->thread.pcb.psl = __psl;
+	p->thread.pcb.psl.is = 0;
 
 	/*
 	 * New thread must start with IPL 31 to prevent any interrupts

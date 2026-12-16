@@ -569,7 +569,16 @@ void __init init_IRQ(void)
 		vec->excep_info_size = 0;
 		vec->excep_handler = NULL;
 
-		install_scb_vector(i, vec, 1);
+		/*
+		 * Run interrupt handlers on the current kernel stack, not on
+		 * the interrupt stack.  A task must never be switched out
+		 * while PSL<IS> is set: svpctx() would store that PSL in the
+		 * PCB and the REI in __switch_to() would then fault with
+		 * "rule 2" when the task is resumed, because REI may stay on
+		 * the interrupt stack but may not enter it.  Handlers run at
+		 * IPL 31, so nothing can nest anyway.
+		 */
+		install_scb_vector(i, vec, 0);
 
 		irq_set_chip_and_handler(i, &vax_irq_chip, handle_simple_irq);
 		irq_clear_status_flags(i, IRQ_NOREQUEST | IRQ_NOPROBE);
