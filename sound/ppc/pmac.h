@@ -21,6 +21,7 @@
 #include <linux/pmu.h>
 #endif
 #include <linux/nvram.h>
+#include <linux/io.h>
 #include <linux/tty.h>
 #include <linux/vt_kern.h>
 #include <asm/dbdma.h>
@@ -65,6 +66,12 @@ struct pmac_stream {
 
 	unsigned int cur_freqs;		/* currently available frequencies */
 	unsigned int cur_formats;	/* currently available formats */
+
+	unsigned int pdm_slot_valid[2];
+	unsigned int pdm_slot_len[2];
+	unsigned int pdm_fetch_offset;
+	unsigned int pdm_pos;
+	unsigned int pdm_period_pos;
 };
 
 
@@ -92,6 +99,7 @@ struct snd_pmac {
 	unsigned int is_pbook_3400 : 1;
 	unsigned int is_pbook_G3 : 1;
 	unsigned int is_k2 : 1;
+	unsigned int is_pdm : 1;
 
 	unsigned int can_byte_swap : 1;
 	unsigned int can_duplex : 1;
@@ -114,6 +122,9 @@ struct snd_pmac {
 
 	spinlock_t reg_lock;
 	volatile struct awacs_regs __iomem *awacs;
+	struct awacs_pdm_regs __iomem *pdm_regs;
+	unsigned char __iomem *pdm_dma_base;
+	unsigned short pdm_sound_control;
 	int awacs_reg[8]; /* register cache */
 	unsigned int hp_stat_mask;
 
@@ -153,6 +164,13 @@ struct snd_pmac {
 
 };
 
+
+static inline void snd_pmac_pdm_write_sound(struct snd_pmac *chip)
+{
+	out_8(&chip->pdm_regs->sound_ctrl[0], chip->pdm_sound_control >> 8);
+	out_8(&chip->pdm_regs->sound_ctrl[1], chip->pdm_sound_control & 0xff);
+	eieio();
+}
 
 /* exported functions */
 int snd_pmac_new(struct snd_card *card, struct snd_pmac **chip_return);

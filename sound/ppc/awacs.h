@@ -25,6 +25,42 @@ struct awacs_regs {
     unsigned	byteswap;	/* Data is little-endian if 1 */
 };
 
+/*
+ * PDM/AMIC AWACS register layout, byte-wide big-endian accesses.
+ */
+struct awacs_pdm_regs {
+    unsigned char codec_ctrl[3];
+    unsigned char pad0;
+    unsigned char codec_stat[3];
+    unsigned char pad1;
+    unsigned char buf_size[2];
+    unsigned char pad2[2];
+    unsigned char phase[4];
+    unsigned char sound_ctrl[2];
+    unsigned char pad3[2];
+    unsigned char dma_in;
+    unsigned char pad4[3];
+    unsigned char dma_out;
+    unsigned char pad5[3];
+};
+
+#define AWACS_PDM_OUT_SUBFRAME0		0x0004
+#define AWACS_PDM_RATE_MASK		0x0600
+#define AWACS_PDM_RATE_SHIFT		9
+#define AWACS_PDM_DMA_OUT_EN		0x0100
+
+#define AWACS_PDM_DMA_IF0		0x80
+#define AWACS_PDM_DMA_IF1		0x40
+#define AWACS_PDM_DMA_ERR		0x20
+#define AWACS_PDM_DMA_STAT		0x10
+#define AWACS_PDM_DMA_IE0		0x08
+#define AWACS_PDM_DMA_IE1		0x04
+#define AWACS_PDM_DMA_IER		0x02
+
+#define AWACS_PDM_AUDIO_OUT0_OFFSET	0x10000
+#define AWACS_PDM_AUDIO_OUT1_OFFSET	0x12000
+#define AWACS_PDM_AUDIO_BUFSIZE		0x2000
+
 /*******************/
 /* Audio Bit Masks */
 /*******************/

@@ -114,7 +114,7 @@ static int snd_pmac_probe(struct platform_device *devptr)
 		goto __error;
 
 	chip->initialized = 1;
-	if (enable_beep)
+	if (enable_beep && !chip->is_pdm)
 		snd_pmac_attach_beep(chip);
 
 	err = snd_card_register(card);

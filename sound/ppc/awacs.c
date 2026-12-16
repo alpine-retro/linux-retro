@@ -45,6 +45,18 @@ static void snd_pmac_screamer_wait(struct snd_pmac *chip)
 	}
 }
 
+static u32 snd_pmac_awacs_read_codec_stat(struct snd_pmac *chip)
+{
+	if (chip->is_pdm) {
+		struct awacs_pdm_regs __iomem *regs = chip->pdm_regs;
+
+		return (in_8(&regs->codec_stat[0]) << 16) |
+		       (in_8(&regs->codec_stat[1]) << 8) |
+		       in_8(&regs->codec_stat[2]);
+	}
+	return in_le32(&chip->awacs->codec_stat);
+}
+
 /*
  * write AWACS register
  */
@@ -53,6 +65,15 @@ snd_pmac_awacs_write(struct snd_pmac *chip, int val)
 {
 	long timeout = 5000000;
 
+	if (chip->is_pdm) {
+		struct awacs_pdm_regs __iomem *regs = chip->pdm_regs;
+
+		out_8(&regs->codec_ctrl[0], 0xc0);
+		out_8(&regs->codec_ctrl[1], (val >> 8) & 0xff);
+		out_8(&regs->codec_ctrl[2], val & 0xff);
+		eieio();
+		return;
+	}
 	if (chip->model == PMAC_SCREAMER)
 		snd_pmac_screamer_wait(chip);
 	out_le32(&chip->awacs->codec_ctrl, val | (chip->subframe << 22));
@@ -108,6 +129,15 @@ static void screamer_recalibrate(struct snd_pmac *chip)
  */
 static void snd_pmac_awacs_set_format(struct snd_pmac *chip)
 {
+	if (chip->is_pdm) {
+		unsigned int rate = chip->num_freqs - 1 - chip->rate_index;
+
+		chip->pdm_sound_control &= ~AWACS_PDM_RATE_MASK;
+		chip->pdm_sound_control |= (rate << AWACS_PDM_RATE_SHIFT) &
+					   AWACS_PDM_RATE_MASK;
+		snd_pmac_pdm_write_sound(chip);
+		return;
+	}
 	chip->awacs_reg[1] &= ~MASK_SAMPLERATE;
 	chip->awacs_reg[1] |= chip->rate_index << 3;
 	snd_pmac_awacs_write_reg(chip, 1, chip->awacs_reg[1]);
@@ -787,7 +817,7 @@ static int imac1, imac2;
  */
 static int snd_pmac_awacs_detect_headphone(struct snd_pmac *chip)
 {
-	return (in_le32(&chip->awacs->codec_stat) & chip->hp_stat_mask) ? 1 : 0;
+	return (snd_pmac_awacs_read_codec_stat(chip) & chip->hp_stat_mask) ? 1 : 0;
 }
 
 #ifdef PMAC_AMP_AVAIL
@@ -881,6 +911,10 @@ snd_pmac_awacs_init(struct snd_pmac *chip)
 	 */
 	chip->awacs_reg[0] = MASK_MUX_CD | 0xff | MASK_GAINLINE;
 	chip->awacs_reg[1] = MASK_CMUTE | MASK_AMUTE;
+	if (chip->is_pdm) {
+		chip->awacs_reg[0] = MASK_MUX_CD | 0xbb;
+		chip->awacs_reg[1] |= MASK_LOOPTHRU | MASK_PAROUT0;
+	}
 	/* FIXME: Only machines with external SRS module need MASK_PAROUT */
 	if (chip->has_iic || chip->device_id == 0x5 ||
 	    /* chip->_device_id == 0x8 || */
@@ -889,7 +923,10 @@ snd_pmac_awacs_init(struct snd_pmac *chip)
 	/* get default volume from nvram */
 	// vol = (~nvram_read_byte(0x1308) & 7) << 1;
 	// vol = ((pmac_xpram_read( 8 ) & 7 ) << 1 );
-	vol = 0x0f; /* no, on alsa, muted as default */
+	if (chip->is_pdm)
+		vol = 0x06; /* matches MkLinux PDM 67% volume */
+	else
+		vol = 0x0f; /* no, on alsa, muted as default */
 	vol = vol + (vol << 6);
 	chip->awacs_reg[2] = vol;
 	chip->awacs_reg[4] = vol;
@@ -902,10 +939,10 @@ snd_pmac_awacs_init(struct snd_pmac *chip)
 	}
 
 	awacs_restore_all_regs(chip);
-	chip->manufacturer = (in_le32(&chip->awacs->codec_stat) >> 8) & 0xf;
+	chip->manufacturer = (snd_pmac_awacs_read_codec_stat(chip) >> 8) & 0xf;
 	screamer_recalibrate(chip);
 
-	chip->revision = (in_le32(&chip->awacs->codec_stat) >> 12) & 0xf;
+	chip->revision = (snd_pmac_awacs_read_codec_stat(chip) >> 12) & 0xf;
 #ifdef PMAC_AMP_AVAIL
 	if (chip->revision == 3 && chip->has_iic && CHECK_CUDA_AMP()) {
 		struct awacs_amp *amp = kzalloc(sizeof(*amp), GFP_KERNEL);
