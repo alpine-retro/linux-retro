@@ -43,6 +43,7 @@
 #include <linux/bitops.h>
 #include <linux/sysrq.h>
 #include <linux/mutex.h>
+#include <linux/of.h>
 #include <linux/of_address.h>
 #include <linux/of_irq.h>
 #include <asm/sections.h>
@@ -53,6 +54,9 @@
 #include <asm/machdep.h>
 #include <asm/pmac_feature.h>
 #include <asm/macio.h>
+#ifdef CONFIG_NBPMAC
+#include <asm/nbpmac.h>
+#endif
 #else
 #include <linux/platform_device.h>
 #define of_machine_is_compatible(x) (0)
@@ -193,14 +197,543 @@ static void pmz_maybe_update_regs(struct uart_pmac_port *uap)
 	}
 }
 
+/*
+ * PDM AMIC SCC DMA support.
+ *
+ * The AMIC DMA register blocks are wired crosswise relative to the SCC
+ * channels: channel A uses the block and buffer area named channel B in
+ * the register map, and channel B uses the block named channel A. This
+ * matches the MkLinux PDM driver and the NuBus PowerMac device tree.
+ */
+#define PMZ_DMA_TX_ADDR3	0x00
+#define PMZ_DMA_TX_ADDR2	0x01
+#define PMZ_DMA_TX_ADDR1	0x02
+#define PMZ_DMA_TX_ADDR0	0x03
+#define PMZ_DMA_TX_COUNT1	0x04
+#define PMZ_DMA_TX_COUNT0	0x05
+#define PMZ_DMA_TX_CONTROL	0x08
+#define PMZ_DMA_RX_ADDR3	0x10
+#define PMZ_DMA_RX_ADDR2	0x11
+#define PMZ_DMA_RX_ADDR1	0x12
+#define PMZ_DMA_RX_ADDR0	0x13
+#define PMZ_DMA_RX_COUNT1	0x14
+#define PMZ_DMA_RX_COUNT0	0x15
+#define PMZ_DMA_RX_CONTROL	0x18
+
+#define PMZ_DMA_IF		0x80
+#define PMZ_DMA_RELOAD		0x40
+#define PMZ_DMA_FROZEN		0x20
+#define PMZ_DMA_PAUSE		0x10
+#define PMZ_DMA_ENABLE_INT	0x08
+#define PMZ_DMA_CONTINUE	0x04
+#define PMZ_DMA_RUN		0x02
+#define PMZ_DMA_RESET		0x01
+
+#define PMZ_DMA_BUFF_SIZE	8192
+#define PMZ_DMA_RX_COUNT	1
+#define PMZ_DMA_TX_MAX		(PMZ_DMA_BUFF_SIZE - 1)
+#define PMZ_DMA_WAIT_LOOPS	10000
+#define PMZ_DMA_R1_MODE_MASK	(WT_RDY_ENAB | WT_FN_RDYFN | WT_RDY_RT)
+
+static inline u8 pmz_dma_read(struct uart_pmac_port *uap, unsigned int reg)
+{
+	return readb(uap->dma.regs + reg);
+}
+
+static inline void pmz_dma_write(struct uart_pmac_port *uap,
+				 unsigned int reg, u8 val)
+{
+	writeb(val, uap->dma.regs + reg);
+}
+
+static void pmz_dma_tx_reset(struct uart_pmac_port *uap)
+{
+	int i;
+
+	pmz_dma_write(uap, PMZ_DMA_TX_CONTROL, PMZ_DMA_RESET);
+	mb();
+	for (i = 0; i < PMZ_DMA_WAIT_LOOPS; i++) {
+		if (!(pmz_dma_read(uap, PMZ_DMA_TX_CONTROL) & PMZ_DMA_RUN))
+			break;
+		cpu_relax();
+	}
+	pmz_dma_write(uap, PMZ_DMA_TX_CONTROL, 0);
+	mb();
+}
+
+static void pmz_dma_rx_reset(struct uart_pmac_port *uap)
+{
+	int i;
+
+	pmz_dma_write(uap, PMZ_DMA_RX_CONTROL, PMZ_DMA_RESET);
+	mb();
+	for (i = 0; i < PMZ_DMA_WAIT_LOOPS; i++) {
+		if (!(pmz_dma_read(uap, PMZ_DMA_RX_CONTROL) & PMZ_DMA_RUN))
+			break;
+		cpu_relax();
+	}
+	pmz_dma_write(uap, PMZ_DMA_RX_CONTROL, 0);
+	mb();
+	uap->dma.rx_active = 0;
+}
+
+static void pmz_dma_rx_start(struct uart_pmac_port *uap)
+{
+	pmz_dma_rx_reset(uap);
+	uap->dma.rx_prev_index = 0;
+	uap->dma.rx_dma_count = PMZ_DMA_RX_COUNT;
+	pmz_dma_write(uap, PMZ_DMA_RX_COUNT1,
+		      (PMZ_DMA_RX_COUNT >> 8) & 0x1f);
+	pmz_dma_write(uap, PMZ_DMA_RX_COUNT0, PMZ_DMA_RX_COUNT & 0xff);
+	mb();
+	pmz_dma_write(uap, PMZ_DMA_RX_CONTROL,
+		      PMZ_DMA_RUN | PMZ_DMA_ENABLE_INT | PMZ_DMA_CONTINUE);
+	mb();
+	uap->dma.rx_active = 1;
+}
+
+static void pmz_dma_rx_pause(struct uart_pmac_port *uap)
+{
+	int i;
+
+	pmz_dma_write(uap, PMZ_DMA_RX_CONTROL,
+		      PMZ_DMA_PAUSE | PMZ_DMA_ENABLE_INT |
+		      PMZ_DMA_CONTINUE | PMZ_DMA_RUN);
+	mb();
+	for (i = 0; i < PMZ_DMA_WAIT_LOOPS; i++) {
+		if (pmz_dma_read(uap, PMZ_DMA_RX_CONTROL) & PMZ_DMA_FROZEN)
+			break;
+		cpu_relax();
+	}
+}
+
+static void pmz_dma_tx_pause(struct uart_pmac_port *uap)
+{
+	u8 ctl;
+	int i;
+
+	if (!uap->dma.tx_active || uap->dma.tx_paused)
+		return;
+	ctl = pmz_dma_read(uap, PMZ_DMA_TX_CONTROL);
+	if (ctl & PMZ_DMA_IF)
+		return;
+	pmz_dma_write(uap, PMZ_DMA_TX_CONTROL,
+		      (ctl & ~PMZ_DMA_IF) | PMZ_DMA_PAUSE);
+	mb();
+	for (i = 0; i < PMZ_DMA_WAIT_LOOPS; i++) {
+		if (pmz_dma_read(uap, PMZ_DMA_TX_CONTROL) & PMZ_DMA_FROZEN) {
+			uap->dma.tx_paused = 1;
+			break;
+		}
+		cpu_relax();
+	}
+}
+
+static void pmz_dma_tx_continue(struct uart_pmac_port *uap)
+{
+	u8 ctl;
+
+	if (!uap->dma.tx_active || !uap->dma.tx_paused)
+		return;
+	ctl = pmz_dma_read(uap, PMZ_DMA_TX_CONTROL);
+	pmz_dma_write(uap, PMZ_DMA_TX_CONTROL,
+		      ctl & ~(PMZ_DMA_IF | PMZ_DMA_PAUSE));
+	mb();
+	uap->dma.tx_paused = 0;
+}
+
+static void pmz_dma_tx_start_chunk(struct uart_pmac_port *uap)
+{
+	struct tty_port *tport;
+	unsigned int bytes = 0;
+	unsigned char ch;
+
+	if (!ZS_DMA_ACTIVE(uap) || uap->dma.tx_active || uap->dma.tx_paused)
+		return;
+	if (uap->port.state == NULL || uart_tx_stopped(&uap->port))
+		return;
+	tport = &uap->port.state->port;
+	if (!uap->port.x_char && kfifo_is_empty(&tport->xmit_fifo))
+		return;
+
+	pmz_dma_tx_reset(uap);
+
+	if (uap->port.x_char) {
+		writeb(uap->port.x_char, uap->dma.tx_buf);
+		bytes++;
+		uap->port.icount.tx++;
+		uap->port.x_char = 0;
+	}
+	while (bytes < PMZ_DMA_TX_MAX && uart_fifo_get(&uap->port, &ch)) {
+		writeb(ch, uap->dma.tx_buf + bytes);
+		bytes++;
+	}
+	if (!bytes)
+		return;
+	mb();
+	pmz_dma_write(uap, PMZ_DMA_TX_COUNT1, (bytes >> 8) & 0x1f);
+	pmz_dma_write(uap, PMZ_DMA_TX_COUNT0, bytes & 0xff);
+	mb();
+	uap->dma.tx_active = 1;
+	uap->dma.tx_paused = 0;
+	uap->flags |= PMACZILOG_FLAG_TX_ACTIVE;
+	pmz_dma_write(uap, PMZ_DMA_TX_CONTROL,
+		      PMZ_DMA_ENABLE_INT | PMZ_DMA_RUN);
+	mb();
+
+	if (kfifo_len(&tport->xmit_fifo) < WAKEUP_CHARS)
+		uart_write_wakeup(&uap->port);
+}
+
+static bool pmz_dma_insert_char(struct uart_pmac_port *uap, u8 ch,
+				bool allow_sysrq)
+{
+	struct tty_port *port = &uap->port.state->port;
+
+	ch &= uap->parity_mask;
+	if (ch == 0 && (uap->flags & PMACZILOG_FLAG_BREAK))
+		uap->flags &= ~PMACZILOG_FLAG_BREAK;
+	if (allow_sysrq && uart_prepare_sysrq_char(&uap->port, ch))
+		return false;
+	uap->port.icount.rx++;
+	tty_insert_flip_char(port, ch, TTY_NORMAL);
+	return true;
+}
+
+static bool pmz_dma_rx_drain(struct uart_pmac_port *uap, bool allow_sysrq)
+{
+	unsigned int prev = uap->dma.rx_prev_index;
+	unsigned int index, bytes, i, pos;
+	bool push = false;
+
+	if (!ZS_DMA_ACTIVE(uap) || !uap->dma.rx_active ||
+	    uap->port.state == NULL)
+		return false;
+
+	for (;;) {
+		pmz_dma_rx_pause(uap);
+		index = ((pmz_dma_read(uap, PMZ_DMA_RX_ADDR1) << 8) & 0x1f00) |
+			pmz_dma_read(uap, PMZ_DMA_RX_ADDR0);
+		index &= PMZ_DMA_BUFF_SIZE - 1;
+		if (index >= prev)
+			bytes = index - prev;
+		else
+			bytes = (PMZ_DMA_BUFF_SIZE - prev) + index;
+
+		uap->dma.rx_dma_count -= bytes;
+		if (uap->dma.rx_dma_count <= 0) {
+			pmz_dma_rx_pause(uap);
+			uap->dma.rx_dma_count = PMZ_DMA_RX_COUNT;
+			pmz_dma_write(uap, PMZ_DMA_RX_COUNT1,
+				      (PMZ_DMA_RX_COUNT >> 8) & 0x1f);
+			pmz_dma_write(uap, PMZ_DMA_RX_COUNT0,
+				      PMZ_DMA_RX_COUNT & 0xff);
+			mb();
+			pmz_dma_write(uap, PMZ_DMA_RX_CONTROL,
+				      PMZ_DMA_IF | PMZ_DMA_RUN |
+				      PMZ_DMA_CONTINUE | PMZ_DMA_ENABLE_INT);
+			mb();
+		}
+		pmz_dma_write(uap, PMZ_DMA_RX_CONTROL,
+			      PMZ_DMA_IF | PMZ_DMA_ENABLE_INT |
+			      PMZ_DMA_CONTINUE | PMZ_DMA_RUN);
+		mb();
+		if (!bytes)
+			break;
+		for (i = 0; i < bytes; i++) {
+			pos = prev + i;
+			if (pos >= PMZ_DMA_BUFF_SIZE)
+				pos -= PMZ_DMA_BUFF_SIZE;
+			if (pmz_dma_insert_char(uap,
+						readb(uap->dma.rx_buf + pos),
+						allow_sysrq))
+				push = true;
+		}
+		prev = index;
+		uap->dma.rx_prev_index = index;
+	}
+	return push;
+}
+
+static irqreturn_t pmz_dma_tx_intr(int irq, void *dev_id)
+{
+	struct uart_pmac_port *uap = dev_id;
+	struct tty_port *tport;
+	unsigned long flags;
+
+	uart_port_lock_irqsave(&uap->port, &flags);
+	if (!ZS_DMA_ACTIVE(uap) || !uap->dma.tx_active) {
+		if (ZS_DMA_ACTIVE(uap) &&
+		    (pmz_dma_read(uap, PMZ_DMA_TX_CONTROL) & PMZ_DMA_IF)) {
+			pmz_dma_write(uap, PMZ_DMA_TX_CONTROL, 0);
+			mb();
+			uart_port_unlock_irqrestore(&uap->port, flags);
+			return IRQ_HANDLED;
+		}
+		uart_port_unlock_irqrestore(&uap->port, flags);
+		return IRQ_NONE;
+	}
+	if (!(pmz_dma_read(uap, PMZ_DMA_TX_CONTROL) & PMZ_DMA_IF)) {
+		uart_port_unlock_irqrestore(&uap->port, flags);
+		return IRQ_NONE;
+	}
+	pmz_dma_write(uap, PMZ_DMA_TX_CONTROL, 0);
+	mb();
+	uap->dma.tx_active = 0;
+	uap->dma.tx_paused = 0;
+	uap->flags &= ~PMACZILOG_FLAG_TX_ACTIVE;
+
+	if (ZS_REGS_HELD(uap)) {
+		pmz_load_zsregs(uap, uap->curregs);
+		uap->flags &= ~PMACZILOG_FLAG_REGS_HELD;
+	}
+	if (ZS_TX_STOPPED(uap)) {
+		uap->flags &= ~PMACZILOG_FLAG_TX_STOPPED;
+		goto out;
+	}
+	if (!ZS_IS_OPEN(uap) || uap->port.state == NULL)
+		goto out;
+	tport = &uap->port.state->port;
+	if (uap->port.x_char || !kfifo_is_empty(&tport->xmit_fifo)) {
+		if (!uart_tx_stopped(&uap->port))
+			pmz_dma_tx_start_chunk(uap);
+	} else {
+		uart_write_wakeup(&uap->port);
+	}
+out:
+	uart_port_unlock_irqrestore(&uap->port, flags);
+	return IRQ_HANDLED;
+}
+
+static irqreturn_t pmz_dma_rx_intr(int irq, void *dev_id)
+{
+	struct uart_pmac_port *uap = dev_id;
+	unsigned long flags;
+	bool push;
+
+	uart_port_lock_irqsave(&uap->port, &flags);
+	if (!ZS_DMA_ACTIVE(uap) || !uap->dma.rx_active ||
+	    uap->port.state == NULL) {
+		if (pmz_dma_read(uap, PMZ_DMA_RX_CONTROL) & PMZ_DMA_IF) {
+			pmz_dma_write(uap, PMZ_DMA_RX_CONTROL, 0);
+			mb();
+			uart_port_unlock_irqrestore(&uap->port, flags);
+			return IRQ_HANDLED;
+		}
+		uart_port_unlock_irqrestore(&uap->port, flags);
+		return IRQ_NONE;
+	}
+	push = pmz_dma_rx_drain(uap, true);
+	uart_unlock_and_check_sysrq_irqrestore(&uap->port, flags);
+	if (push)
+		tty_flip_buffer_push(&uap->port.state->port);
+	return IRQ_HANDLED;
+}
+
+static bool pmz_dma_rx_special(struct uart_pmac_port *uap)
+	__must_hold(&uap->port.lock)
+{
+	struct uart_port *port = &uap->port;
+	struct tty_port *tport;
+	u8 r1, flag = TTY_NORMAL;
+	bool push;
+
+	if (!ZS_DMA_ACTIVE(uap))
+		return false;
+	if (!uap->dma.rx_active || port->state == NULL) {
+		r1 = read_zsreg(uap, R1);
+		if (r1 & (PAR_ERR | Rx_OVR | CRC_ERR)) {
+			write_zsreg(uap, R0, ERR_RES);
+			zssync(uap);
+		}
+		return false;
+	}
+	tport = &port->state->port;
+
+	r1 = read_zsreg(uap, R1);
+	push = pmz_dma_rx_drain(uap, false);
+	pmz_dma_rx_start(uap);
+	if (r1 & (PAR_ERR | Rx_OVR | CRC_ERR | BRK_ABRT)) {
+		write_zsreg(uap, R0, ERR_RES);
+		zssync(uap);
+	}
+	write_zsreg(uap, R0, RES_H_IUS);
+	zssync(uap);
+
+	if (r1 & (PAR_ERR | Rx_OVR | CRC_ERR | BRK_ABRT)) {
+		if (r1 & BRK_ABRT) {
+			r1 &= ~(PAR_ERR | CRC_ERR);
+			port->icount.brk++;
+			if (uart_handle_break(port))
+				return push;
+		} else if (r1 & PAR_ERR) {
+			port->icount.parity++;
+		} else if (r1 & CRC_ERR) {
+			port->icount.frame++;
+		}
+		if (r1 & Rx_OVR)
+			port->icount.overrun++;
+		r1 &= port->read_status_mask;
+		if (r1 & BRK_ABRT)
+			flag = TTY_BREAK;
+		else if (r1 & PAR_ERR)
+			flag = TTY_PARITY;
+		else if (r1 & CRC_ERR)
+			flag = TTY_FRAME;
+		if (port->ignore_status_mask == 0xff ||
+		    (r1 & port->ignore_status_mask) == 0) {
+			tty_insert_flip_char(tport, 0, flag);
+			push = true;
+		}
+		if (r1 & Rx_OVR) {
+			tty_insert_flip_char(tport, 0, TTY_OVERRUN);
+			push = true;
+		}
+	}
+	return push;
+}
+
+static void pmz_dma_setup_wr1(struct uart_pmac_port *uap)
+{
+	u8 wr1;
+
+	wr1 = uap->curregs[R1] & ~(RxINT_MASK | TxINT_ENAB | EXT_INT_ENAB);
+	wr1 &= ~PMZ_DMA_R1_MODE_MASK;
+	wr1 |= WT_FN_RDYFN | WT_RDY_RT;
+	write_zsreg(uap, R1, wr1);
+	zssync(uap);
+	wr1 |= WT_RDY_ENAB;
+	write_zsreg(uap, R1, wr1);
+	zssync(uap);
+	wr1 &= ~RxINT_MASK;
+	wr1 |= INT_ERR_Rx;
+	if (!ZS_IS_EXTCLK(uap))
+		wr1 |= EXT_INT_ENAB;
+	write_zsreg(uap, R1, wr1);
+	zssync(uap);
+	uap->curregs[R1] = wr1;
+}
+
+static void pmz_dma_reset_hw(struct uart_pmac_port *uap)
+{
+	pmz_dma_tx_reset(uap);
+	pmz_dma_rx_reset(uap);
+	uap->dma.tx_active = 0;
+	uap->dma.tx_paused = 0;
+	uap->dma.rx_prev_index = 0;
+	uap->dma.rx_dma_count = 0;
+	uap->flags &= ~PMACZILOG_FLAG_TX_ACTIVE;
+}
+
+static void pmz_dma_stop(struct uart_pmac_port *uap)
+{
+	pmz_dma_reset_hw(uap);
+	uap->curregs[R1] &= ~(PMZ_DMA_R1_MODE_MASK | RxINT_MASK |
+			      TxINT_ENAB | EXT_INT_ENAB);
+}
+
+static bool pmz_dma_request_irqs(struct uart_pmac_port *uap)
+{
+	if (!ZS_HAS_PDM_DMA(uap))
+		return false;
+
+	snprintf(uap->dma_tx_irq_name, sizeof(uap->dma_tx_irq_name),
+		 PMACZILOG_NAME "%d-dma-tx", uap->port.line);
+	snprintf(uap->dma_rx_irq_name, sizeof(uap->dma_rx_irq_name),
+		 PMACZILOG_NAME "%d-dma-rx", uap->port.line);
+	if (request_irq(uap->dma.tx_irq, pmz_dma_tx_intr, 0,
+			uap->dma_tx_irq_name, uap)) {
+		pmz_info("PDM DMA TX IRQ unavailable, using PIO\n");
+		return false;
+	}
+	if (request_irq(uap->dma.rx_irq, pmz_dma_rx_intr, 0,
+			uap->dma_rx_irq_name, uap)) {
+		free_irq(uap->dma.tx_irq, uap);
+		pmz_info("PDM DMA RX IRQ unavailable, using PIO\n");
+		return false;
+	}
+	return true;
+}
+
+static void pmz_dma_free_irqs(struct uart_pmac_port *uap)
+{
+	free_irq(uap->dma.tx_irq, uap);
+	free_irq(uap->dma.rx_irq, uap);
+}
+
+#ifdef CONFIG_NBPMAC
+static void __init pmz_init_pdm_dma(struct uart_pmac_port *uap)
+{
+	struct device_node *np = uap->node;
+	struct resource r_dma;
+	void __iomem *arena;
+	phys_addr_t arena_phys;
+	unsigned int tx_off, rx_off;
+	unsigned int tx_irq, rx_irq;
+
+	if (!np || !of_machine_is_compatible("PDM"))
+		return;
+	if (!of_device_is_compatible(np, "pre_pci"))
+		return;
+	if (of_address_to_resource(np, 1, &r_dma))
+		return;
+	if (resource_size(&r_dma) < 0x20)
+		return;
+	arena_phys = nbpmac_pdm_dma_phys();
+	arena = nbpmac_pdm_dma_virt();
+	if (!arena_phys || !arena)
+		return;
+
+	if (ZS_IS_CHANNEL_A(uap)) {
+		tx_off = NBPMAC_PDM_SCC_B_TX_OFFSET;
+		rx_off = NBPMAC_PDM_SCC_B_RX_OFFSET;
+	} else {
+		tx_off = NBPMAC_PDM_SCC_A_TX_OFFSET;
+		rx_off = NBPMAC_PDM_SCC_A_RX_OFFSET;
+	}
+
+	tx_irq = irq_of_parse_and_map(np, 1);
+	if (!tx_irq)
+		return;
+	rx_irq = irq_of_parse_and_map(np, 2);
+	if (!rx_irq)
+		return;
+
+	uap->dma.regs = ioremap(r_dma.start, 0x20);
+	if (!uap->dma.regs)
+		return;
+	uap->dma.tx_buf = (u8 __iomem *)arena + tx_off;
+	uap->dma.rx_buf = (u8 __iomem *)arena + rx_off;
+	uap->dma.tx_irq = tx_irq;
+	uap->dma.rx_irq = rx_irq;
+	uap->flags |= PMACZILOG_FLAG_HAS_PDM_DMA;
+	pmz_info("PDM AMIC SCC DMA enabled on IRQs %u/%u\n", tx_irq, rx_irq);
+}
+#else
+static void __init pmz_init_pdm_dma(struct uart_pmac_port *uap)
+{
+}
+#endif
+
 static void pmz_interrupt_control(struct uart_pmac_port *uap, int enable)
 {
+	u8 mask = EXT_INT_ENAB | TxINT_ENAB | RxINT_MASK;
+
 	if (enable) {
-		uap->curregs[1] |= INT_ALL_Rx | TxINT_ENAB;
+		uap->curregs[1] &= ~mask;
+		uap->curregs[1] &= ~PMZ_DMA_R1_MODE_MASK;
+		if (ZS_DMA_ACTIVE(uap)) {
+			uap->curregs[1] |= PMZ_DMA_R1_MODE_MASK |
+					   INT_ERR_Rx;
+		} else {
+			uap->curregs[1] |= INT_ALL_Rx | TxINT_ENAB;
+		}
 		if (!ZS_IS_EXTCLK(uap))
 			uap->curregs[1] |= EXT_INT_ENAB;
 	} else {
-		uap->curregs[1] &= ~(EXT_INT_ENAB | TxINT_ENAB | RxINT_MASK);
+		uap->curregs[1] &= ~mask;
+		if (!ZS_DMA_ACTIVE(uap))
+			uap->curregs[1] &= ~PMZ_DMA_R1_MODE_MASK;
 	}
 	write_zsreg(uap, R1, uap->curregs[1]);
 }
@@ -435,10 +968,20 @@ static irqreturn_t pmz_interrupt(int irq, void *dev_id)
 		zssync(uap_a);		
 		if (r3 & CHAEXT)
 			pmz_status_handle(uap_a);
-		if (r3 & CHARxIP)
-			push = pmz_receive_chars(uap_a);
-		if (r3 & CHATxIP)
-			pmz_transmit_chars(uap_a);
+		if (r3 & CHARxIP) {
+			if (ZS_DMA_ACTIVE(uap_a))
+				push = pmz_dma_rx_special(uap_a);
+			else
+				push = pmz_receive_chars(uap_a);
+		}
+		if (r3 & CHATxIP) {
+			if (ZS_DMA_ACTIVE(uap_a)) {
+				write_zsreg(uap_a, R0, RES_Tx_P);
+				zssync(uap_a);
+			} else {
+				pmz_transmit_chars(uap_a);
+			}
+		}
 		rc = IRQ_HANDLED;
 	}
  skip_a:
@@ -460,10 +1003,20 @@ static irqreturn_t pmz_interrupt(int irq, void *dev_id)
 		zssync(uap_b);
 		if (r3 & CHBEXT)
 			pmz_status_handle(uap_b);
-		if (r3 & CHBRxIP)
-			push = pmz_receive_chars(uap_b);
-		if (r3 & CHBTxIP)
-			pmz_transmit_chars(uap_b);
+		if (r3 & CHBRxIP) {
+			if (ZS_DMA_ACTIVE(uap_b))
+				push = pmz_dma_rx_special(uap_b);
+			else
+				push = pmz_receive_chars(uap_b);
+		}
+		if (r3 & CHBTxIP) {
+			if (ZS_DMA_ACTIVE(uap_b)) {
+				write_zsreg(uap_b, R0, RES_Tx_P);
+				zssync(uap_b);
+			} else {
+				pmz_transmit_chars(uap_b);
+			}
+		}
 		rc = IRQ_HANDLED;
 	}
  skip_b:
@@ -475,31 +1028,24 @@ static irqreturn_t pmz_interrupt(int irq, void *dev_id)
 	return rc;
 }
 
-/*
- * Peek the status register, lock not held by caller
- */
-static inline u8 pmz_peek_status(struct uart_pmac_port *uap)
-{
-	unsigned long flags;
-	u8 status;
-	
-	uart_port_lock_irqsave(&uap->port, &flags);
-	status = read_zsreg(uap, R0);
-	uart_port_unlock_irqrestore(&uap->port, flags);
-
-	return status;
-}
-
 /* 
  * Check if transmitter is empty
  * The port lock is not held.
  */
 static unsigned int pmz_tx_empty(struct uart_port *port)
 {
+	struct uart_pmac_port *uap = to_pmz(port);
+	unsigned long flags;
 	unsigned char status;
+	bool busy;
 
-	status = pmz_peek_status(to_pmz(port));
-	if (status & Tx_BUF_EMP)
+	uart_port_lock_irqsave(port, &flags);
+	status = read_zsreg(uap, R0);
+	busy = ZS_DMA_ACTIVE(uap) &&
+	       (uap->dma.tx_active || uap->dma.tx_paused);
+	uart_port_unlock_irqrestore(port, flags);
+
+	if (!busy && (status & Tx_BUF_EMP))
 		return TIOCSER_TEMT;
 	return 0;
 }
@@ -576,7 +1122,11 @@ static unsigned int pmz_get_mctrl(struct uart_port *port)
  */
 static void pmz_stop_tx(struct uart_port *port)
 {
-	to_pmz(port)->flags |= PMACZILOG_FLAG_TX_STOPPED;
+	struct uart_pmac_port *uap = to_pmz(port);
+
+	uap->flags |= PMACZILOG_FLAG_TX_STOPPED;
+	if (ZS_DMA_ACTIVE(uap))
+		pmz_dma_tx_pause(uap);
 }
 
 /* 
@@ -587,6 +1137,17 @@ static void pmz_start_tx(struct uart_port *port)
 {
 	struct uart_pmac_port *uap = to_pmz(port);
 	unsigned char status;
+
+	if (ZS_DMA_ACTIVE(uap)) {
+		uap->flags &= ~PMACZILOG_FLAG_TX_STOPPED;
+		if (uap->dma.tx_paused) {
+			if (!uart_tx_stopped(&uap->port))
+				pmz_dma_tx_continue(uap);
+		} else if (!uap->dma.tx_active) {
+			pmz_dma_tx_start_chunk(uap);
+		}
+		return;
+	}
 
 	uap->flags |= PMACZILOG_FLAG_TX_ACTIVE;
 	uap->flags &= ~PMACZILOG_FLAG_TX_STOPPED;
@@ -628,6 +1189,14 @@ static void pmz_start_tx(struct uart_port *port)
 static void pmz_stop_rx(struct uart_port *port)
 {
 	struct uart_pmac_port *uap = to_pmz(port);
+
+	if (ZS_DMA_ACTIVE(uap)) {
+		if (uap->dma.rx_active)
+			pmz_dma_rx_reset(uap);
+		uap->curregs[R1] &= ~RxINT_MASK;
+		write_zsreg(uap, R1, uap->curregs[R1]);
+		return;
+	}
 
 	/* Disable all RX interrupts.  */
 	uap->curregs[R1] &= ~RxINT_MASK;
@@ -875,6 +1444,7 @@ static int pmz_startup(struct uart_port *port)
 	struct uart_pmac_port *uap = to_pmz(port);
 	unsigned long flags;
 	int pwr_delay = 0;
+	bool dma_started = false;
 
 	uap->flags |= PMACZILOG_FLAG_IS_OPEN;
 
@@ -906,9 +1476,20 @@ static int pmz_startup(struct uart_port *port)
 	if (ZS_IS_IRDA(uap))
 		pmz_irda_reset(uap);
 
+	if (ZS_HAS_PDM_DMA(uap))
+		dma_started = pmz_dma_request_irqs(uap);
+
 	/* Enable interrupt requests for the channel */
 	uart_port_lock_irqsave(port, &flags);
-	pmz_interrupt_control(uap, 1);
+	if (dma_started) {
+		uap->flags |= PMACZILOG_FLAG_DMA_ACTIVE;
+		pmz_dma_reset_hw(uap);
+		pmz_dma_rx_start(uap);
+		pmz_dma_setup_wr1(uap);
+	} else {
+		uap->flags &= ~PMACZILOG_FLAG_DMA_ACTIVE;
+		pmz_interrupt_control(uap, 1);
+	}
 	uart_port_unlock_irqrestore(port, flags);
 
 	return 0;
@@ -918,8 +1499,15 @@ static void pmz_shutdown(struct uart_port *port)
 {
 	struct uart_pmac_port *uap = to_pmz(port);
 	unsigned long flags;
+	bool dma_active = ZS_DMA_ACTIVE(uap);
 
 	uart_port_lock_irqsave(port, &flags);
+
+	if (dma_active) {
+		pmz_dma_stop(uap);
+		uap->flags &= ~(PMACZILOG_FLAG_DMA_ACTIVE |
+				PMACZILOG_FLAG_REGS_HELD);
+	}
 
 	/* Disable interrupt requests for the channel */
 	pmz_interrupt_control(uap, 0);
@@ -938,6 +1526,8 @@ static void pmz_shutdown(struct uart_port *port)
 
 	/* Release interrupt handler */
 	free_irq(uap->port.irq, uap);
+	if (dma_active)
+		pmz_dma_free_irqs(uap);
 
 	uart_port_lock_irqsave(port, &flags);
 
@@ -1232,8 +1822,17 @@ static void pmz_set_termios(struct uart_port *port, struct ktermios *termios,
 {
 	struct uart_pmac_port *uap = to_pmz(port);
 	unsigned long flags;
+	bool dma_active, restart_rx = false;
 
 	uart_port_lock_irqsave(port, &flags);	
+
+	dma_active = ZS_DMA_ACTIVE(uap);
+	if (dma_active) {
+		restart_rx = uap->dma.rx_active;
+		if (restart_rx)
+			pmz_dma_rx_reset(uap);
+		uap->curregs[R1] &= ~PMZ_DMA_R1_MODE_MASK;
+	}
 
 	/* Disable IRQs on the port */
 	pmz_interrupt_control(uap, 0);
@@ -1242,8 +1841,15 @@ static void pmz_set_termios(struct uart_port *port, struct ktermios *termios,
 	__pmz_set_termios(port, termios, old);
 
 	/* Re-enable IRQs on the port */
-	if (ZS_IS_OPEN(uap))
-		pmz_interrupt_control(uap, 1);
+	if (ZS_IS_OPEN(uap)) {
+		if (dma_active) {
+			if (restart_rx)
+				pmz_dma_rx_start(uap);
+			pmz_dma_setup_wr1(uap);
+		} else {
+			pmz_interrupt_control(uap, 1);
+		}
+	}
 
 	uart_port_unlock_irqrestore(port, flags);
 }
@@ -1420,6 +2026,7 @@ static int __init pmz_init_port(struct uart_pmac_port *uap)
 	uap->port.ops = &pmz_pops;
 	uap->port.type = PORT_PMAC_ZILOG;
 	uap->port.flags = 0;
+	uap->port.has_sysrq = IS_ENABLED(CONFIG_SERIAL_PMACZILOG_CONSOLE);
 
 	/*
 	 * Fixup for the port on Gatwick for which the device-tree has
@@ -1440,6 +2047,8 @@ static int __init pmz_init_port(struct uart_pmac_port *uap)
 	 */
 	pmz_convert_to_zs(uap, CS8, 0, 9600);
 
+	pmz_init_pdm_dma(uap);
+
 	return 0;
 }
 
@@ -1452,6 +2061,9 @@ static void pmz_dispose_port(struct uart_pmac_port *uap)
 
 	np = uap->node;
 	iounmap(uap->control_reg);
+	if (uap->dma.regs)
+		iounmap(uap->dma.regs);
+	uap->dma.regs = NULL;
 	uap->node = NULL;
 	of_node_put(np);
 	memset(uap, 0, sizeof(struct uart_pmac_port));

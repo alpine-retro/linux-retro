@@ -12,6 +12,19 @@
  */
 #define NUM_ZSREGS    17
 
+struct pmz_dma_state {
+	u8 __iomem		*regs;
+	u8 __iomem		*tx_buf;
+	u8 __iomem		*rx_buf;
+	unsigned int		tx_irq;
+	unsigned int		rx_irq;
+	unsigned int		rx_prev_index;
+	int			rx_dma_count;
+	u8			tx_active;
+	u8			tx_paused;
+	u8			rx_active;
+};
+
 struct uart_pmac_port {
 	struct uart_port		port;
 	struct uart_pmac_port		*mate;
@@ -43,7 +56,9 @@ struct uart_pmac_port {
 #define PMACZILOG_FLAG_TX_ACTIVE	0x00000040
 #define PMACZILOG_FLAG_IS_IRDA		0x00000100
 #define PMACZILOG_FLAG_IS_INTMODEM	0x00000200
+#define PMACZILOG_FLAG_HAS_PDM_DMA	0x00000400
 #define PMACZILOG_FLAG_RSRC_REQUESTED	0x00000800
+#define PMACZILOG_FLAG_DMA_ACTIVE	0x00001000
 #define PMACZILOG_FLAG_IS_OPEN		0x00002000
 #define PMACZILOG_FLAG_IS_EXTCLK	0x00008000
 #define PMACZILOG_FLAG_BREAK		0x00010000
@@ -55,6 +70,10 @@ struct uart_pmac_port {
 	volatile u8			__iomem *data_reg;
 
 	unsigned char			irq_name[8];
+
+	struct pmz_dma_state		dma;
+	char				dma_tx_irq_name[16];
+	char				dma_rx_irq_name[16];
 };
 
 #define to_pmz(p) ((struct uart_pmac_port *)(p))
@@ -369,5 +388,7 @@ static inline void zssync(struct uart_pmac_port *port)
 #define ZS_IS_INTMODEM(UP)		((UP)->flags & PMACZILOG_FLAG_IS_INTMODEM)
 #define ZS_IS_OPEN(UP)			((UP)->flags & PMACZILOG_FLAG_IS_OPEN)
 #define ZS_IS_EXTCLK(UP)		((UP)->flags & PMACZILOG_FLAG_IS_EXTCLK)
+#define ZS_HAS_PDM_DMA(UP)		((UP)->flags & PMACZILOG_FLAG_HAS_PDM_DMA)
+#define ZS_DMA_ACTIVE(UP)		((UP)->flags & PMACZILOG_FLAG_DMA_ACTIVE)
 
 #endif /* __PMAC_ZILOG_H__ */
