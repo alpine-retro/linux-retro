@@ -16,14 +16,18 @@
 #include <linux/tty.h>
 #include <linux/tty_driver.h>
 #include <linux/tty_port.h>
+#include <linux/tty_flip.h>
+#include <linux/jiffies.h>
 
 #include <asm/mv.h>
+#include <asm/mtpr.h>
 
 /* in early_printk.c */
 extern void disable_early_printk(void);
 
 static struct tty_driver *vaxcons_driver;
 static struct tty_port vaxcons_port;
+static struct timer_list vaxcons_timer;
 
 /*
  * The tty layer has already expanded newlines (OPOST/ONLCR) by the time it
@@ -91,6 +95,27 @@ static const struct tty_port_operations vaxcons_port_ops = {
 	.carrier_raised	= vaxcons_carrier_raised,
 };
 
+/*
+ * The console receiver has no interrupt we can use here, so poll it.  The
+ * hardware clears the ready bit when RXDB is read, which makes this a
+ * straightforward "read one character if there is one" loop.
+ */
+static void vaxcons_poll(struct timer_list *t)
+{
+	if (vaxcons_port.tty) {
+		unsigned long csr = __mfpr(PR_RXCS);
+
+		if (csr & PR_RXCS_READY) {
+			unsigned char ch = __mfpr(PR_RXDB) & 0xff;
+
+			tty_insert_flip_char(&vaxcons_port, ch, TTY_NORMAL);
+			tty_flip_buffer_push(&vaxcons_port);
+		}
+	}
+
+	mod_timer(&vaxcons_timer, jiffies + msecs_to_jiffies(10));
+}
+
 /* console side */
 
 static void vaxcons_console_write(struct console *con, const char *s,
@@ -146,6 +171,10 @@ static int __init vaxcons_init(void)
 	}
 
 	vaxcons_driver = driver;
+
+	/* Start looking for keyboard input. */
+	timer_setup(&vaxcons_timer, vaxcons_poll, 0);
+	mod_timer(&vaxcons_timer, jiffies + msecs_to_jiffies(10));
 
 	/*
 	 * One console on the wire is enough: hand stdout over instead of
