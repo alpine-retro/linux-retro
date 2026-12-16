@@ -56,7 +56,7 @@ static void copy_boot_params(void)
 	}
 }
 
-#ifndef CONFIG_X86_TOWNS
+#if !defined(CONFIG_X86_TOWNS) && !defined(CONFIG_X86_FMR)
 /*
  * Query the keyboard lock status as given by the BIOS, and
  * set the keyboard repeat rate to maximum.  Unclear why the latter
@@ -75,9 +75,9 @@ static void keyboard_init(void)
 	ireg.ax = 0x0305;	/* Set keyboard repeat rate */
 	intcall(0x16, &ireg, NULL);
 }
-#endif /* CONFIG_X86_TOWNS */
+#endif /* CONFIG_X86_TOWNS || CONFIG_X86_FMR */
 
-#ifndef CONFIG_X86_TOWNS
+#if !defined(CONFIG_X86_TOWNS) && !defined(CONFIG_X86_FMR)
 /*
  * Get Intel SpeedStep (IST) information.
  */
@@ -102,7 +102,7 @@ static void query_ist(void)
 	boot_params.ist_info.event      = oreg.ecx;
 	boot_params.ist_info.perf_level = oreg.edx;
 }
-#endif /* CONFIG_X86_TOWNS */
+#endif /* CONFIG_X86_TOWNS || CONFIG_X86_FMR */
 
 /*
  * Tell the BIOS what CPU mode we intend to run in.
@@ -138,6 +138,15 @@ void main(void)
 {
 	init_default_io_ops();
 
+#ifdef CONFIG_X86_FMR
+	/*
+	 * Set the address mask so that memory above 1 MiB is reachable, and
+	 * bring the interrupt controllers to a known state.  Nothing below
+	 * depends on it, but everything above 1 MiB does.
+	 */
+	fmr_prepare_boot();
+#endif /* CONFIG_X86_FMR */
+
 	/* First, copy the boot header into the "zeropage" */
 	copy_boot_params();
 
@@ -149,13 +158,13 @@ void main(void)
 	/* End of heap check */
 	init_heap();
 
-#ifndef CONFIG_X86_TOWNS
+#if !defined(CONFIG_X86_TOWNS) && !defined(CONFIG_X86_FMR)
 	/* Make sure we have all the proper CPU support */
 	if (validate_cpu()) {
 		puts("Unable to boot - please use a kernel appropriate for your CPU.\n");
 		die();
 	}
-#endif /* CONFIG_X86_TOWNS */
+#endif /* CONFIG_X86_TOWNS || CONFIG_X86_FMR */
 
 #ifdef CONFIG_X86_TOWNS
 	towns_cyrix_hack();
@@ -167,15 +176,15 @@ void main(void)
 	/* Detect memory layout */
 	detect_memory();
 
-#ifndef CONFIG_X86_TOWNS
+#if !defined(CONFIG_X86_TOWNS) && !defined(CONFIG_X86_FMR)
 	/* Set keyboard repeat rate (why?) and query the lock flags */
 	keyboard_init();
-#endif /* CONFIG_X86_TOWNS */
+#endif /* CONFIG_X86_TOWNS || CONFIG_X86_FMR */
 
-#ifndef CONFIG_X86_TOWNS
+#if !defined(CONFIG_X86_TOWNS) && !defined(CONFIG_X86_FMR)
 	/* Query Intel SpeedStep (IST) information */
 	query_ist();
-#endif /* CONFIG_X86_TOWNS */
+#endif /* CONFIG_X86_TOWNS || CONFIG_X86_FMR */
 
 	/* Query APM information */
 #if defined(CONFIG_APM) || defined(CONFIG_APM_MODULE)

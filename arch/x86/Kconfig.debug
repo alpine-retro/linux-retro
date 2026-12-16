@@ -123,8 +123,9 @@ config X86_DECODER_SELFTEST
 choice
 	prompt "IO delay type"
 	default IO_DELAY_PC9800 if X86_PC9800
-	default IO_DELAY_0X80 if !X86_TOWNS && !X86_PC9800
+	default IO_DELAY_0X80 if !X86_TOWNS && !X86_PC9800 && !X86_FMR
 	default IO_DELAY_TOWNS if X86_TOWNS
+	default IO_DELAY_FMR if X86_FMR
 
 config IO_DELAY_PC9800
 	bool "PC-9800 port 0x5f based port-IO delay"
@@ -138,14 +139,14 @@ config IO_DELAY_PC9800
 
 config IO_DELAY_0X80
 	bool "port 0x80 based port-IO delay [recommended]"
-	depends on !X86_TOWNS && !X86_PC9800
+	depends on !X86_TOWNS && !X86_PC9800 && !X86_FMR
 	help
 	  This is the traditional Linux IO delay used for in/out_p.
 	  It is the most tested hence safest selection here.
 
 config IO_DELAY_0XED
 	bool "port 0xed based port-IO delay"
-	depends on !X86_TOWNS && !X86_PC9800
+	depends on !X86_TOWNS && !X86_PC9800 && !X86_FMR
 	help
 	  Use port 0xed as the IO delay. This frees up port 0x80 which is
 	  often used as a hardware-debug port.
@@ -156,6 +157,16 @@ config IO_DELAY_TOWNS
 	help
 	  This is the traditional TOWNS IO delay used for in/out_p.
 	  It is the most tested hence safest selection here.
+
+config IO_DELAY_FMR
+	bool "FMR port 0x60 based port-IO delay"
+	depends on X86_FMR
+	help
+	  The FMR does not implement the PC/AT port 0x80 I/O delay: on this
+	  machine 0x80 is the chip select of the battery-backed clock, so
+	  using it from inb_p() and outb_p() deselects the RTC thousands of
+	  times per second.  Read the interval timer status register at 0x60
+	  instead, as the FM-TOWNS port does.
 
 config IO_DELAY_UDELAY
 	bool "udelay based port-IO delay"

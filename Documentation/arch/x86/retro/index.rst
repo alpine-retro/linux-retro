@@ -1,19 +1,20 @@
 .. SPDX-License-Identifier: GPL-2.0
 
 =================================================
-Retro x86 platforms: NEC PC-9800 and FM-TOWNS
-=================================================
+Retro x86 platforms: NEC PC-9800, FM-TOWNS and FMR
+===================================================
 
-This section documents the two Japanese x86 platforms supported by
-the kernel next to the IBM PC/AT architecture: the NEC PC-9800
-series and the Fujitsu FM-TOWNS.  Both are compile-time platform
-choices and neither boots on PC/AT hardware.
+This section documents the Japanese x86 platforms supported by the
+kernel next to the IBM PC/AT architecture: the NEC PC-9800 series,
+the Fujitsu FM-TOWNS and the 32-bit Fujitsu FMR series.  All are
+compile-time platform choices and none boots on PC/AT hardware.
 
 .. toctree::
    :maxdepth: 1
 
    pc98
    fmtowns
+   fmr
    boot-protocol
    serial-debug
    hardware-matrix

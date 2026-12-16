@@ -13,7 +13,18 @@
 
 #include <uapi/asm/boot.h>
 
-#ifdef CONFIG_X86_TOWNS
+#ifdef CONFIG_X86_FMR
+#include "boot.h"
+
+/*
+ * The FMR has no VGA and no BIOS video service.  Leave screen_info alone
+ * (orig_video_isVGA stays 0, so the console falls back to dummy_con) until
+ * there is an FMR text-plane console.
+ */
+void set_video(void)
+{
+}
+#elif defined(CONFIG_X86_TOWNS)
 #include "boot.h"
 
 static u8 palette_table[] = {

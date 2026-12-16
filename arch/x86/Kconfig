@@ -721,6 +721,51 @@ config X86_TOWNS
 	  Choose this option if your computer is one of the FM-TOWNS series,
 	  and browse the material available in Documentation/TOWNS.
 
+config X86_FMR
+	bool "Fujitsu FMR (32-bit models)"
+	depends on X86_32
+	depends on X86_EXTENDED_PLATFORM
+	depends on !X86_PC9800 && !X86_TOWNS && !X86_XBOX
+	help
+	  Enable support for the 32-bit Fujitsu FMR series (FMR-60, FMR-70
+	  and FMR-80).
+
+	  The FMR is not PC/AT compatible.  It has its own interrupt
+	  controllers, interval timer, DMA controller, floppy controller,
+	  text plane and boot protocol, and the battery-backed RAM is a
+	  memory window instead of an I/O port.  Its battery-backed clock
+	  is an MSM58321 behind the interval timer interface, not an
+	  MC146818 at 0x70/0x71.  Many of those devices are
+	  register-compatible with the ones the FM-TOWNS port drives, but
+	  the boot protocol is not: an FMR IPL loads an image to 0xb0000 and
+	  enters it at b000:0004 with the pseudo-BIOS disk service as the
+	  only way to read more of the medium.
+
+	  This is a compile-time platform choice: an FMR kernel does not
+	  boot on a PC/AT, a PC-9800, an FM-TOWNS or an Xbox.
+
+	  Support is bring-up only: the kernel reaches the end of its
+	  initcalls and stops because there is no block device yet.  See
+	  Documentation/arch/x86/retro/fmr.rst.
+
+config FMR_CONSOLE
+	bool "FMR text plane console"
+	depends on X86_FMR && VT
+	default y
+	help
+	  Use the FMR's character and attribute planes as the system console,
+	  so the boot log and the virtual terminals appear on the machine's
+	  own screen instead of only on the built-in serial port.
+
+	  The planes are driven as a text console: the driver writes character
+	  codes and the machine's character generator ROM supplies the glyphs,
+	  so nothing here depends on a framebuffer or on a font in memory.
+	  Say N only for a headless build, which leaves the serial port as the
+	  sole console.
+
+	  This covers the 32-bit FMR-60, FMR-70 and FMR-80; the FMR-50 uses a
+	  different text layout and is not supported.
+
 config X86_XBOX
 	bool "Microsoft Xbox (original)"
 	depends on X86_32 && X86_EXTENDED_PLATFORM && PCI && !SMP

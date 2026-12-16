@@ -544,7 +544,7 @@ start_of_setup:
 	movw	%ax, %es
 	cld
 
-#ifndef CONFIG_X86_TOWNS
+#if !defined(CONFIG_X86_TOWNS) && !defined(CONFIG_X86_FMR)
 # Apparently some ancient versions of LILO invoked the kernel with %ss != %ds,
 # which happened to work by accident for the old code.  Recalculate the stack
 # pointer if %ss is invalid.  Otherwise leave it alone, LOADLIN sets up the
@@ -571,7 +571,7 @@ start_of_setup:
 3:	movw	%ax, %ss
 	movzwl	%dx, %esp	# Clear upper half of %esp
 	sti			# Now we should have a working stack
-#endif /* CONFIG_X86_TOWNS */
+#endif /* CONFIG_X86_TOWNS || CONFIG_X86_FMR */
 
 # We will have entered with %cs = %ds+0x20, normalize %cs so
 # it is on par with the other segments.

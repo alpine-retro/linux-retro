@@ -13,7 +13,46 @@
 
 #include "boot.h"
 
-#ifdef CONFIG_X86_TOWNS
+#ifdef CONFIG_X86_FMR
+/*
+ * The FMR has no memory size register this port knows of: the FM-TOWNS
+ * reads port 0x5e8 and a battery RAM window, the FMR decodes neither (its
+ * battery RAM is a memory window, not an I/O port), and a loader cannot
+ * fill screen_info because that sits in the zero page which start_of_setup
+ * clears.  The FMR loader contract therefore puts the size where
+ * copy_boot_params() does pick it up: the obsolete *ram_size* field of the
+ * setup header, in MiB, 0 if the loader does not know.  Without it the
+ * kernel assumes the 4 MiB of the smallest FMR-50 that cscp-linux models.
+ *
+ * Note that BLK_DEV_RAM has historically read the same field as the start
+ * of a root ramdisk; an FMR kernel does not use that path, and
+ * "ramdisk_start=" overrides it if a configuration ever does.
+ */
+#define FMR_RAM_MB	4
+
+void detect_memory(void)
+{
+	unsigned int mem = boot_params.hdr.ram_size;
+
+	if (mem < 1)
+		mem = FMR_RAM_MB;
+	/* ext_mem_k holds KiB in 16 bits, so it cannot describe more than 64 MiB */
+	if (mem > 64)
+		mem = 64;
+
+	/*
+	 * ext_mem_k is in KiB and counts memory above 1 MiB: an FMR kernel has
+	 * no E820 provider, so it falls back to
+	 * e820__memory_setup_default()'s generic path, which maps
+	 * [1 MiB, 1 MiB + ext_mem_k).  (The FM-TOWNS branch of that function is
+	 * compiled out for FMR and stores MiB in the same field - do not copy
+	 * that.)  Anything below 1 MiB is reported as a single 640 KiB region
+	 * by the same code, which matches the FMR, whose 0xa0000-0xbffff is the
+	 * only RAM there.
+	 */
+	boot_params.screen_info.ext_mem_k = (mem - 1) * 1024;
+}
+#elif defined(CONFIG_X86_TOWNS)
 void detect_memory(void)
 {
     u8 temp, high, low;

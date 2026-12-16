@@ -191,18 +191,24 @@ static int pit_set_periodic(struct clock_event_device *evt)
 {
 	raw_spin_lock(&i8253_lock);
 
-#ifdef	CONFIG_X86_TOWNS
+#if defined(CONFIG_X86_TOWNS) || defined(CONFIG_X86_FMR)
 	/* binary, mode 3, LSB/MSB, ch 0 */
 	outb_p(0x36, PIT_MODE);
 #else
 	/* binary, mode 2, LSB/MSB, ch 0 */
 	outb_p(0x34, PIT_MODE);
-#endif /* CONFIG_X86_TOWNS */
+#endif
 	outb_p(PIT_LATCH & 0xff, PIT_CH0);	/* LSB */
 	outb_p(PIT_LATCH >> 8, PIT_CH0);	/* MSB */
-#ifdef	CONFIG_X86_TOWNS
-	outb_p(0x81,0x60);                /* timer-0 enable */
-#endif /* CONFIG_X86_TOWNS */
+#if defined(CONFIG_X86_TOWNS) || defined(CONFIG_X86_FMR)
+	/*
+	 * The FM-TOWNS and the FMR gate the counter outputs through the
+	 * timer interrupt register at 0x60: bit 0 enables channel 0, bit 7
+	 * clears the latched timeout.  Without this the counter runs but
+	 * IR0 is never asserted.
+	 */
+	outb_p(0x81, 0x60);		/* enable ch0, clear a stale timeout */
+#endif
 
 	raw_spin_unlock(&i8253_lock);
 	return 0;

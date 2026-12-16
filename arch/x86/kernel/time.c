@@ -45,6 +45,17 @@ static irqreturn_t timer_interrupt(int irq, void *dev_id)
 	outb(LATCH_TOWNS & 0xff , 0x42);	/* LSB */
 	outb(LATCH_TOWNS >> 8 , 0x42);	/* MSB */
 #endif /* CONFIG_X86_TOWNS */
+#ifdef CONFIG_X86_FMR
+	/*
+	 * The FMR gates the counter outputs through the timer interrupt
+	 * register at 0x60.  The latched timeout keeps IR0 asserted until
+	 * bit 7 is written, and the next terminal count on channel 0 (which
+	 * runs in mode 3 and reloads by itself) raises the line again.
+	 * Bits 2..4 of a read are register bits 0..2, so this writes the
+	 * channel enables back unchanged.
+	 */
+	outb(0x80 | ((inb(0x60) >> 2) & 0x07), 0x60);
+#endif /* CONFIG_X86_FMR */
 
 	global_clock_event->event_handler(global_clock_event);
 	return IRQ_HANDLED;

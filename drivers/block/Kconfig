@@ -18,6 +18,20 @@ if BLK_DEV
 
 source "drivers/block/null_blk/Kconfig"
 
+config BLK_DEV_FMRFD
+	bool "Fujitsu FMR floppy disk"
+	depends on X86_FMR
+	help
+	  Support the built-in 2HD floppy drive of the Fujitsu FMR-60/70/80:
+	  an MB8877 controller at 0x200-0x206, drive control at 0x208, drive
+	  select at 0x20c, data on DMA channel 0 and interrupts on IRQ6.  The
+	  driver hands each 1024 byte sector to the DMA controller and polls
+	  the controller for completion, so it needs no interrupt at all.
+
+	  Say Y to use the drive as /dev/fd0.  The media has to be the
+	  machine's own 2HD format, 77 tracks of two sides and eight 1024
+	  byte sectors.
+
 config BLK_DEV_FD
 	tristate "Normal floppy disk support"
 	depends on ARCH_MAY_HAVE_PC_FDC

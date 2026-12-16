@@ -188,11 +188,12 @@ static struct console early_pc98serial_console = {
 };
 #endif
 
-#ifdef CONFIG_X86_TOWNS
+#if defined(CONFIG_X86_TOWNS) || defined(CONFIG_X86_FMR)
 /*
- * FM-TOWNS built-in UART.  Not 8250 compatible: the line status is
- * read at the mode-register offset and the baud rate is derived from
- * PIT channel 4.
+ * FM-TOWNS built-in UART, which is the same 8251 at 0xa00/0xa02 with the
+ * baud rate clocked by PIT #1 that the 32-bit FMR has.  Not 8250
+ * compatible: the line status is read at the mode-register offset and the
+ * baud rate is derived from PIT channel 4.
  */
 static void early_towns_serial_init(unsigned int port, int baud)
 {
@@ -542,11 +543,19 @@ static int __init setup_early_printk(char *buf)
 			if (!strncmp(buf, ",ttyS", 5))
 				buf += 5;
 		}
-#ifdef CONFIG_X86_TOWNS
+#if defined(CONFIG_X86_TOWNS) || defined(CONFIG_X86_FMR)
 		if (!strncmp(buf, "towns", 5)) {
 			early_towns_serial_init(0xa00, 9600);
 			early_console_register(&early_towns_console, keep);
 			buf += 5;
+		}
+#endif
+#ifdef CONFIG_X86_FMR
+		if (!strncmp(buf, "fmr", 3)) {
+			/* the FMR's built-in 8251, the same port and PIT clock */
+			early_towns_serial_init(0xa00, 9600);
+			early_console_register(&early_towns_console, keep);
+			buf += 3;
 		}
 #endif
 		if (!strncmp(buf, "ttyS", 4)) {

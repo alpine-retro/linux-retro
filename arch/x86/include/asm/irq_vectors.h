@@ -41,7 +41,11 @@
  * Vectors 0x30-0x3f are used for ISA interrupts.
  *   round up to the next 16-vector boundary
  */
-#ifdef CONFIG_X86_TOWNS
+#if defined(CONFIG_X86_TOWNS) || defined(CONFIG_X86_FMR)
+/*
+ * The FM-TOWNS and FMR BIOSes leave the 8259s programmed with vector base
+ * 0x20.  Use it: on these machines nothing else lives in 0x20-0x2f.
+ */
 #define ISA_IRQ_VECTOR(irq)		((FIRST_EXTERNAL_VECTOR) + irq)
 #else
 #define ISA_IRQ_VECTOR(irq)		(((FIRST_EXTERNAL_VECTOR + 16) & ~15) + irq)

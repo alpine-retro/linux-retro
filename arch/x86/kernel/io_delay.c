@@ -19,8 +19,11 @@
 #define IO_DELAY_TYPE_NONE	3
 #define IO_DELAY_TYPE_TOWNS	4
 #define IO_DELAY_TYPE_PC9800	5
+#define IO_DELAY_TYPE_FMR	6
 
-#if defined(CONFIG_IO_DELAY_PC9800)
+#if defined(CONFIG_IO_DELAY_FMR)
+#define DEFAULT_IO_DELAY_TYPE	IO_DELAY_TYPE_FMR
+#elif defined(CONFIG_IO_DELAY_PC9800)
 #define DEFAULT_IO_DELAY_TYPE	IO_DELAY_TYPE_PC9800
 #elif defined(CONFIG_IO_DELAY_0X80)
 #define DEFAULT_IO_DELAY_TYPE	IO_DELAY_TYPE_0X80
@@ -54,8 +57,13 @@ void native_io_delay(void)
 	case IO_DELAY_TYPE_PC9800:
 		asm volatile ("outb %al, $0x5f");
 		break;
-#ifdef CONFIG_X86_TOWNS
+#if defined(CONFIG_X86_TOWNS) || defined(CONFIG_X86_FMR)
 	case IO_DELAY_TYPE_TOWNS:
+		asm volatile("inb $0x60,%%al" : : : "ax");
+		break;
+#endif
+#ifdef CONFIG_X86_FMR
+	case IO_DELAY_TYPE_FMR:
 		asm volatile("inb $0x60,%%al" : : : "ax");
 		break;
 #endif

@@ -147,6 +147,7 @@ obj-$(CONFIG_XEN_SCSI_FRONTEND)	+= xen-scsifront.o
 obj-$(CONFIG_HYPERV_STORAGE)	+= hv_storvsc.o
 obj-$(CONFIG_SCSI_WD719X)	+= wd719x.o
 obj-$(CONFIG_SCSI_FM)           += fmdscsi.o
+obj-$(CONFIG_SCSI_FMR)          += fmrscsi.o
 
 obj-$(CONFIG_ARM)		+= arm/
 

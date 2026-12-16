@@ -38,13 +38,13 @@ extern struct boot_params boot_params;
 
 static inline void io_delay(void)
 {
-#ifdef	CONFIG_X86_TOWNS
+#if defined(CONFIG_X86_TOWNS) || defined(CONFIG_X86_FMR)
 	const u16 DELAY_PORT = 0x60;
 	asm volatile("inb %0,%%al" : : "dN" (DELAY_PORT) : "ax");
 #else
 	const u16 DELAY_PORT = 0x80;
 	outb(0, DELAY_PORT);
-#endif /* CONFIG_X86_TOWNS */
+#endif /* CONFIG_X86_TOWNS || CONFIG_X86_FMR */
 }
 
 /* These functions are used to reference data in other segments. */
@@ -318,11 +318,11 @@ char *strchr(const char *s, int c);
 /* tty.c */
 void puts(const char *);
 void putchar(int);
-#ifndef CONFIG_X86_TOWNS
+#if !defined(CONFIG_X86_TOWNS) && !defined(CONFIG_X86_FMR)
 int getchar(void);
 void kbd_flush(void);
 int getchar_timeout(void);
-#endif /* CONFIG_X86_TOWNS */
+#endif /* CONFIG_X86_TOWNS || CONFIG_X86_FMR */
 
 /* video.c */
 void set_video(void);
@@ -336,6 +336,11 @@ void probe_cards(int unsafe);
 /* cpu.c */
 void towns_cyrix_hack(void);
 #endif /* CONFIG_X86_TOWNS */
+
+#ifdef CONFIG_X86_FMR
+/* fmr.c */
+void fmr_prepare_boot(void);
+#endif /* CONFIG_X86_FMR */
 
 /* video-vesa.c */
 void vesa_store_edid(void);

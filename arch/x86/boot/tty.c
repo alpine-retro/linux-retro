@@ -20,7 +20,7 @@ int early_serial_base;
 
 #define TXR             0       /*  Transmit register (WRITE) */
 #define LSR             2       /*  Status / command          */
-#elif defined(CONFIG_X86_TOWNS)
+#elif defined(CONFIG_X86_TOWNS) || defined(CONFIG_X86_FMR)
 #define XMTRDY          0x01
 
 #define TXR             0       /*  Transmit register (WRITE) */
@@ -30,7 +30,7 @@ int early_serial_base;
 
 #define TXR             0       /*  Transmit register (WRITE) */
 #define LSR             5       /*  Line Status               */
-#endif /* CONFIG_X86_PC9800 || CONFIG_X86_TOWNS */
+#endif /* CONFIG_X86_PC9800 || CONFIG_X86_TOWNS || CONFIG_X86_FMR */
 
 /*
  * These functions are in .inittext so they can be used to signal
@@ -49,11 +49,14 @@ static void __section(".inittext") serial_putchar(int ch)
 
 static void __section(".inittext") bios_putchar(int ch)
 {
-#if !defined(CONFIG_X86_TOWNS) || defined(DEBUG_TOWNS)
+#if !defined(CONFIG_X86_TOWNS) && !defined(CONFIG_X86_FMR)
 	struct biosregs ireg;
-#endif /* CONFIG_X86_TOWNS */
+#endif /* CONFIG_X86_TOWNS || CONFIG_X86_FMR */
 
-#ifdef CONFIG_X86_TOWNS
+#ifdef CONFIG_X86_FMR
+	/* No BIOS teletype service: the console is the serial port. */
+	return;
+#elif defined(CONFIG_X86_TOWNS)
 #ifndef DEBUG_TOWNS
 	/* print nothing # Dummy routine */
 	return;
@@ -96,7 +99,7 @@ void __section(".inittext") puts(const char *str)
 		putchar(*str++);
 }
 
-#ifndef CONFIG_X86_TOWNS
+#if !defined(CONFIG_X86_TOWNS) && !defined(CONFIG_X86_FMR)
 /*
  * Read the CMOS clock through the BIOS, and return the
  * seconds in BCD.
@@ -167,4 +170,4 @@ int getchar_timeout(void)
 
 	return 0;		/* Timeout! */
 }
-#endif /* CONFIG_X86_TOWNS */
+#endif /* CONFIG_X86_TOWNS || CONFIG_X86_FMR */
