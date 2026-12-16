@@ -2,6 +2,15 @@
 #define USE_SPINLOCK
 #undef DEBUG
 #undef HANDLE_BABOON
+
+/*
+ * TODO: Baboon support is incomplete.  The ATA driver uses the Baboon
+ * IFR register and pmac_m2_init() maps/clears it, but HANDLE_BABOON
+ * IRQ dispatch is disabled and there is no media-bay or PCMCIA driver.
+ * Historical PPC drivers/macintosh/baboon.c and asm-ppc/baboon.h were
+ * not found in the NuBus PowerMac SourceForge trees; only the m68k
+ * Baboon driver exists in this tree.
+ */
 /*
  *
  *  Interrupt handling routines for PPC-capable NuBus PowerBooks.

@@ -1165,6 +1165,11 @@ static int snd_pmac_detect(struct snd_pmac *chip)
 	else if (of_machine_is_compatible("PowerBook1,1")
 		 || of_machine_is_compatible("AAPL,PowerBook1998"))
 		chip->is_pbook_G3 = 1;
+	/*
+	 * TODO: NuBus PowerMac audio gaps: PDM AMIC capture is not
+	 * implemented; Performa DFAC2 and PowerBook Singer codecs have
+	 * no Linux driver yet.
+	 */
 #ifdef CONFIG_NBPMAC
 	if (of_machine_is_compatible("PDM"))
 		chip->node = of_find_node_by_name(NULL, "awacs-amic");
@@ -1172,6 +1177,7 @@ static int snd_pmac_detect(struct snd_pmac *chip)
 		chip->is_pdm = 1;
 		chip->can_byte_swap = 0;
 		chip->can_duplex = 0;
+		/* TODO: PDM AMIC playback only; capture is unimplemented. */
 		chip->can_capture = 0;
 		chip->num_freqs = ARRAY_SIZE(awacs_pdm_freqs);
 		chip->freq_table = awacs_pdm_freqs;

@@ -178,6 +178,10 @@ static int __init nbpmac_scsi_probe(void)
 		return -ENODEV;
 	}
 
+	/*
+	 * TODO: the DT node also describes a third register range and a
+	 * second interrupt; neither is mapped or requested here.
+	 */
 	mem = of_iomap(dp, 0);
 	if (!mem) {
 		of_node_put(dp);
