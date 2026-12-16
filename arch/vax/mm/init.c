@@ -89,6 +89,29 @@ void __init paging_init(void)
 	__mtpr(SPT_LEN, PR_SLR);
 	flush_tlb();
 
+	/*
+	 * The system page table *is* the kernel's page table: every PTE for
+	 * the S0 range already lives in it at a fixed address, and there is no
+	 * way to allocate (or free) kernel page tables afterwards.  Point the
+	 * kernel pmd entries straight at those SPT blocks, so that the generic
+	 * vmalloc/ioremap code finds the PTEs where it expects them rather
+	 * than calling pte_alloc_one_kernel(), which we cannot support.
+	 */
+	{
+		unsigned long npmds = (SPT_LEN << PAGE_SHIFT) / PMD_SIZE;
+		unsigned long i;
+
+		if (npmds > PTRS_PER_PMD)
+			npmds = PTRS_PER_PMD;
+
+		for (i = 0; i < npmds; i++)
+			swapper_pm_dir[i] =
+				__pmd(GET_SPTE_VIRT(PAGE_OFFSET + (i << PMD_SHIFT)));
+
+		printk("VAXMM: %lu kernel pmd entries from %p\n", npmds,
+				GET_SPTE_VIRT(PAGE_OFFSET));
+	}
+
 	printk("VAXMM: system page table base %8lx, length (bytes) %8lx length (PTEs) %8lx\n",
 			SPT_BASE, SPT_SIZE, SPT_LEN);
 }
