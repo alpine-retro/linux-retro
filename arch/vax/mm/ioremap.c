@@ -153,8 +153,8 @@ void iounmap(void *addr)
 
 	iomap_sizes[p - iomap_base] = 0;
 
-	printk("IO unmapping 0x%04x pages at PTE index 0x%04Zx\n",
-			num_ptes, p - iomap_base);
+	printk("IO unmapping 0x%04x pages at PTE index 0x%04x\n",
+			num_ptes, (unsigned int)(p - iomap_base));
 
 	while (num_ptes--) {
 		pte_val(*p) = 0;
