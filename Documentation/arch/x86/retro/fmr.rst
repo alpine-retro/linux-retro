@@ -295,9 +295,10 @@ boot with ``root=/dev/sda1 rootfstype=iso9660 init=/init`` ends with
 	reboot: Power off not available: System halted instead
 
 so user space runs from the SCSI disk.  The test ``/init`` is a
-freestanding i386 binary built for this bring-up, not part of the tree,
-and the filesystem is an ISO9660 image made with xorriso because the
-configuration has no ext2.
+freestanding i386 binary built for this bring-up, not part of the tree.
+The first filesystem on that disk was an ISO9660 image made with
+xorriso, because it needs no write path; ``CONFIG_EXT2_FS`` is on now and
+the same disk carries a writable ext2, see `Writable root`_.
 
 Data phase DMA
 --------------
@@ -383,6 +384,48 @@ Verified in the emulator: ``fmrfd: 77 tracks, 2 heads, 8 sectors of
 1024 bytes``, and a user space read of the whole ``/dev/fd0`` comes back
 with the FNV-1a hash the image generator computed
 (``1261568 bytes, 0x1aa512a1``), over all 77 tracks and both sides.
+
+Writable root
+=============
+
+``CONFIG_EXT2_FS`` is part of the defconfig, and the SCSI driver moves a
+data phase in either direction: the phase the target asks for decides
+whether the uPD71071 runs I/O to memory or memory to I/O, and the bounce
+buffer is filled or read back on either side of the transfer.  Nothing
+in the write path is separate from the read path, which is why a
+``WRITE(10)`` works without a driver of its own.
+
+A 16 MiB ext2 filesystem with 1024 byte blocks is what fits the
+partition the loader carves out.  Mounted ``rw`` from the command line
+of the boot loader, it is the root::
+
+	ext2 filesystem being mounted at /root supports timestamps until 2038-01-19
+	VFS: Mounted root (ext2 filesystem) on device 8:1.
+	Run /init as init process
+
+Two details about the 16-bit setup path are worth knowing before
+replacing the loader, because both cost a debugging round here:
+
+* the loader is entered at ``b000:0004`` and its data references are
+  absolute, so it has to be *linked* at offset 4 (``-Ttext=4``) - an
+  object file converted to a flat binary still carries the assembler's
+  addends, which are 4 bytes low, and every parameter the patcher
+  writes then lands in the command line instead of in the parameter
+  block.  The symptom is a read of a random block number and a loader
+  parked in its ``hlt`` loop;
+* the block service refuses a range that leaves the medium, and answers
+  ``AH=0x80`` with the reason in ``CX``; a loader that only checks the
+  carry flag cannot tell a bad block number from a missing disk.
+
+Verified in the emulator: a user space program writes 64 KiB to
+``/data.bin`` on the ext2 root, syncs, drops the caches, reads the file
+back and hashes it, then renames it.  The image the machine left behind
+was taken out of the emulator's private copy afterwards: ``e2fsck -fn``
+reports it clean, the directory holds ``moved.bin`` with 65536 bytes,
+and those bytes are identical to the sequence a host side generator
+produces from the same seeds.  A raw ``O_DIRECT`` read of ``/dev/sda1``
+finds the written pattern on the medium after the caches were dropped,
+so the data went through the controller and back.
 
 Text console
 ============
@@ -540,7 +583,10 @@ setup block with ``int 0x93`` per the contract above:
   arrives on ``/dev/tty0`` as ``a`` plus a newline in canonical mode, and
   the tty echo of the key appears on the screen;
 * the floppy: ``/dev/fd0`` reads back a whole 2HD image, over the FDC and
-  DMA channel 0, with the hash of the generator's image.
+  DMA channel 0, with the hash of the generator's image;
+* a writable ext2 root on the SCSI disk: a file is written, synced, read
+  back after the caches were dropped and renamed, and the image the
+  machine left behind passes ``e2fsck`` with the file byte for byte.
 
 Not verified, and not implemented:
 
