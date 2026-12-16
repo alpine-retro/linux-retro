@@ -85,6 +85,18 @@ config TS11
 	  The tape is addressed through the Q-bus map registers, so this
 	  needs a bus adapter that implements them.
 
+config TQ
+	bool "TQK50 TK50 tape controller"
+	depends on QBUS
+	help
+	  Support for the TQK50 Q-bus tape controller, which drives the TK50
+	  cartridge tape drive.  It speaks TMSCP, the tape variant of the
+	  MSCP protocol that the RQDX3 uses, so the controller is brought on
+	  line with the same handshake and the same rings.
+
+	  The tape is a character device that moves one record per read and
+	  per write.
+
 config SERIAL_IPR
 	bool "CPU register based serial console"
 	select SERIAL_CORE

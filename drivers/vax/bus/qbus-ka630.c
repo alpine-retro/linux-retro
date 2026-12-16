@@ -67,6 +67,9 @@ static const struct ka630_qbus_device ka630_qbus_devices[] = {
 #ifdef CONFIG_TS11
 	{ 0x1550, 0x094 },	/* TS11 at 0o772520, vector 0o224 */
 #endif
+#ifdef CONFIG_TQ
+	{ 0x1940, 0x000 },	/* TQK50 at 0o774500, vector is programmable */
+#endif
 #ifdef CONFIG_BLK_DEV_RL11
 	{ 0x1900, 0x070 },	/* RL11 at 0o774400, vector 0o160 */
 #endif
