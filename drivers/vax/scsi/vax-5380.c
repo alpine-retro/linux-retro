@@ -1,149 +1,144 @@
+// SPDX-License-Identifier: GPL-2.0
 /*
- * Driver for NCR5380 SCSI controller on KA42 and KA43 CPU boards.
+ * NCR 53C80 SCSI controller on the VAXstation and MicroVAX 3100 family.
+ *
+ * The chip is an NCR 5380 wired to the VAXstation system bus, so the
+ * eight registers sit four bytes apart in the bus address space and the
+ * driver can use the generic 5380 core in drivers/scsi to talk to it.
+ * Transfers are done by polling the chip: the DMA engine of the 3100
+ * needs the disk data buffer and the scattered transfer list that go
+ * with it, which none of the 5380 code knows about, and the machines
+ * this runs on are slow enough that programmed I/O is not the bottleneck.
  *
  * Copyright 2000, 2004 Kenn Humborg <kenn@linux.ie>
- *
- * Based on ARM SCSI drivers by Russell King
  */
 
-#include <linux/device.h>
 #include <linux/init.h>
-#include <linux/blkdev.h>
-#include <linux/delay.h>
+#include <linux/interrupt.h>
+#include <linux/io.h>
+#include <linux/kernel.h>
+#include <linux/module.h>
+
+#include <scsi/scsi_host.h>
 
 #include <asm/bus/vsbus.h>
 
-#include "../../scsi/scsi.h"
-#include <scsi/scsi_host.h>
+/* The registers are four bytes apart on the VAXstation bus */
+#define NCR5380_read(reg)		\
+	readb((void __iomem *)(hostdata->base + ((reg) << 2)))
+#define NCR5380_write(reg, value)	\
+	writeb(value, (void __iomem *)(hostdata->base + ((reg) << 2)))
 
-/* See NCR5380.c for the options that can be set */
-#define AUTOSENSE
+#define NCR5380_dma_xfer_len		NCR5380_dma_xfer_none
+#define NCR5380_dma_recv_setup		NCR5380_dma_setup_none
+#define NCR5380_dma_send_setup		NCR5380_dma_setup_none
+#define NCR5380_dma_residual		NCR5380_dma_residual_none
 
-#define NCR5380_implementation_fields \
-	unsigned volatile char *base
-
-#define NCR5380_local_declare() \
-	unsigned volatile char *base
-
-#define NCR5380_setup(instance) \
-	base = (unsigned volatile char *)((instance)->base)
-
-#define VAX_5380_address(reg) (base + ((reg) * 0x04))
-
-#if !(VDEBUG & VDEBUG_TRANSFER)
-#define NCR5380_read(reg) (*(VAX_5380_address(reg)))
-#define NCR5380_write(reg, value) (*(VAX_5380_address(reg)) = (value))
-#else
-#define NCR5380_read(reg)                                               \
-	(((unsigned char) printk("scsi%d : read register %d at address %08x\n"\
-	, instance->hostno, (reg), VAX_5380_address(reg))), *(VAX_5380_address(reg)))
-
-#define NCR5380_write(reg, value) {                                     \
-	printk("scsi%d : write %02x to register %d at address %08x\n",      \
-		instance->hostno, (value), (reg), VAX_5380_address(reg));   \
-	*(VAX_5380_address(reg)) = (value);                                 \
-}
-#endif
-
+#define NCR5380_implementation_fields	/* none */
 
 #include "../../scsi/NCR5380.h"
 #include "../../scsi/NCR5380.c"
 
+#define VAX_5380_NAME	"vax-5380"
 
-const char *vax_5380_info (struct Scsi_Host *spnt)
-{
-        return "";
-}
+/* The adapter is SCSI ID 6 on the machines that have it */
+#define VAX_5380_ID	6
 
-static Scsi_Host_Template vax_5380_template = {
-	.name				= "VAXstation 3100/MicroVAX 3100 NCR5380 SCSI",
-	.info				= vax_5380_info,
-	.queuecommand			= NCR5380_queue_command,
-	.eh_abort_handler		= NCR5380_abort,
-	.eh_bus_reset_handler		= NCR5380_bus_reset,
-	.eh_device_reset_handler	= NCR5380_device_reset,
-	.eh_host_reset_handler		= NCR5380_host_reset,
-	.can_queue			= 32,
-	.this_id			= 6,
-	.sg_tablesize			= SG_ALL,
-	.cmd_per_lun			= 2,
-	.use_clustering			= DISABLE_CLUSTERING,
-	.proc_name			= "vax-5380",
-	.proc_info			= NCR5380_proc_info,
+static const struct scsi_host_template vax_5380_template = {
+	.module			= THIS_MODULE,
+	.proc_name		= VAX_5380_NAME,
+	.name			= "VAXstation 3100 SCSI",
+	.info			= NCR5380_info,
+	.queuecommand		= NCR5380_queue_command,
+	.eh_abort_handler	= NCR5380_abort,
+	.eh_host_reset_handler	= NCR5380_host_reset,
+	.can_queue		= 32,
+	.this_id		= VAX_5380_ID,
+	.sg_tablesize		= SG_ALL,
+	.cmd_per_lun		= 2,
+	.dma_boundary		= PAGE_SIZE - 1,
+	.cmd_size		= sizeof(struct NCR5380_cmd),
 };
 
-static int __init
-vax_5380_probe(struct vsbus_device *vsbus_dev)
+static int vax_5380_probe(struct vsbus_device *vsbus_dev)
 {
-	struct Scsi_Host *host;
-	int retval = -ENOMEM;
+	struct Scsi_Host *shost;
+	struct NCR5380_hostdata *hostdata;
+	void __iomem *regs;
+	int error;
 
-	printk("vax_5380_probe: name = %s, base = 0x%08x, irqindex = %d\n",
-		vsbus_dev->dev.bus_id, vsbus_dev->phys_base, vsbus_dev->vsbus_irq);
+	regs = ioremap(vsbus_dev->phys_base, 0x20);
+	if (!regs)
+		return -ENOMEM;
 
-	host = scsi_host_alloc(&vax_5380_template, sizeof(struct NCR5380_hostdata));
-	if (!host)
-		goto out;
-
-	host->base = (unsigned long) ioremap(vsbus_dev->phys_base, 0x80);
-	if (!host->base)
-		goto out_unreg;
-
-	NCR5380_init(host, 0);
-
-	host->irq = vsbus_dev->vsbus_irq;
-
-	retval = vsbus_request_irq(host->irq, NCR5380_intr, SA_INTERRUPT, "vax-5380", host);
-	if (retval) {
-                printk("scsi%d: IRQ%d not free: %d\n",
-                    host->host_no, host->irq, retval);
-                goto out_iounmap;
+	shost = scsi_host_alloc(&vax_5380_template,
+				sizeof(struct NCR5380_hostdata));
+	if (!shost) {
+		error = -ENOMEM;
+		goto out_unmap;
 	}
 
-	printk("scsi%d: at virt 0x%08lx VSBUS irq %d",
-		host->host_no, host->base, host->irq);
-	printk(" options CAN_QUEUE=%d  CMD_PER_LUN=%d",
-		host->can_queue, host->cmd_per_lun);
-	printk("\nscsi%d:", host->host_no);
-	NCR5380_print_options(host);
-	printk("\n");
+	hostdata = shost_priv(shost);
+	hostdata->base = (unsigned long)regs;
 
-	retval = scsi_add_host(host, &vsbus_dev->dev);
-	if (retval)
+	shost->irq = vsbus_irqindex_to_irq(vsbus_dev->vsbus_irq);
+
+	error = NCR5380_init(shost, 0);
+	if (error)
+		goto out_host_put;
+
+	/*
+	 * The interrupt is shared by all the devices behind the adapter,
+	 * so the core gets it and works out what to do from the chip.
+	 */
+	error = vsbus_request_irq(vsbus_dev->vsbus_irq, NCR5380_intr, 0,
+				  VAX_5380_NAME, shost);
+	if (error) {
+		pr_err("vax-5380: unable to get irq %d\n", shost->irq);
+		goto out_exit;
+	}
+
+	NCR5380_maybe_reset_bus(shost);
+
+	dev_set_drvdata(&vsbus_dev->dev, shost);
+
+	error = scsi_add_host(shost, &vsbus_dev->dev);
+	if (error)
 		goto out_free_irq;
 
-	scsi_scan_host(host);
-	goto out;
+	scsi_scan_host(shost);
+
+	return 0;
 
 out_free_irq:
-	vsbus_free_irq(host->irq);
-out_iounmap:
-	iounmap((void *)host->base);
-out_unreg:
-	scsi_host_put(host);
-out:
-	return retval;
+	vsbus_free_irq(vsbus_dev->vsbus_irq);
+out_exit:
+	NCR5380_exit(shost);
+out_host_put:
+	scsi_host_put(shost);
+out_unmap:
+	iounmap(regs);
+	return error;
 }
 
-static void __devexit vax_5380_remove(struct vsbus_device *vsbus_dev)
+static void vax_5380_remove(struct vsbus_device *vsbus_dev)
 {
-	struct Scsi_Host *host = dev_get_drvdata(&vsbus_dev->dev);
+	struct Scsi_Host *shost = dev_get_drvdata(&vsbus_dev->dev);
+	struct NCR5380_hostdata *hostdata = shost_priv(shost);
 
-	scsi_remove_host(host);
-
-	vsbus_free_irq(host->irq);
-	NCR5380_exit(host);
-	iounmap((void *)host->base);
-
-	scsi_host_put(host);
+	scsi_remove_host(shost);
+	vsbus_free_irq(vsbus_dev->vsbus_irq);
+	NCR5380_exit(shost);
+	iounmap((void __iomem *)hostdata->base);
+	scsi_host_put(shost);
 }
 
 static struct vsbus_driver vax_5380_driver = {
-	.probe          = vax_5380_probe,
-	.remove		= __devexit_p(vax_5380_remove),
-	.drv = {
-                .name   = "vax-5380",
-        },
+	.probe	= vax_5380_probe,
+	.remove	= vax_5380_remove,
+	.drv	= {
+		.name	= VAX_5380_NAME,
+	},
 };
 
 static int __init vax_5380_init(void)
@@ -160,6 +155,5 @@ module_init(vax_5380_init);
 module_exit(vax_5380_exit);
 
 MODULE_AUTHOR("Kenn Humborg");
-MODULE_DESCRIPTION("VAX NCR5380 SCSI driver for KA42,KA43");
+MODULE_DESCRIPTION("NCR 53C80 SCSI driver for the VAXstation 3100");
 MODULE_LICENSE("GPL");
-

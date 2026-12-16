@@ -54,9 +54,13 @@ config BLK_DEV_RQ
 config SCSI_VAX_5380
 	bool "NCR53C80 SCSI controller"
 	depends on SCSI
+	select SCSI_SPI_ATTRS
 	help
 	  Support for the NCR53C80 SCSI controller used by the
-	  VAXstation and MicroVAX 3100 family.
+	  VAXstation and MicroVAX 3100 family.  It is an NCR 5380 on the
+	  VAXstation bus, so the driver is a thin front end for the
+	  generic 5380 code in drivers/scsi and does its transfers by
+	  polling the chip.
 
 config SCSI_VAX_53C94
 	bool "NCR53C94 SCSI controller (NOT WORKING)"
