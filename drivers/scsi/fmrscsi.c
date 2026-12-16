@@ -39,6 +39,8 @@
 #include <linux/module.h>
 #include <linux/scatterlist.h>
 #include <linux/spinlock.h>
+#include <linux/completion.h>
+#include <linux/interrupt.h>
 #include <linux/workqueue.h>
 
 #include <scsi/scsi.h>
@@ -68,12 +70,16 @@
 /* The adapter's request line is wired to DMA channel 1. */
 #define FMR_SCSI_DMA_CHANNEL	1
 #define FMR_SCSI_DMA_MAX	(64 * 1024)
+#define FMR_SCSI_IRQ		8
 
 /* A seek on an FMR-era disk is not fast; the midlayer allows 30 s. */
 #define FMR_SCSI_PHASE_TIMEOUT_MS	10000
 
 /* A target that is there answers the selection well inside 200 ms. */
 #define FMR_SCSI_SELECT_TIMEOUT_MS	200
+
+/* How long a byte wait trusts the interrupt before it polls. */
+#define FMR_SCSI_BYTE_SLICE_MS		20
 
 /* Gap after a byte, so REQ is high for the next one and not the last. */
 #define FMR_SCSI_BYTE_US	2
@@ -85,7 +91,10 @@ struct fmr_scsi {
 	struct Scsi_Host *shost;
 	struct work_struct work;
 	struct scsi_cmnd *cmd;
-	spinlock_t lock;		/* protects cmd */
+	spinlock_t lock;		/* protects cmd and the pumped byte */
+	struct completion byte_done;
+	u8 byte;			/* status or message byte, one at a time */
+	bool byte_valid;
 	void *dma_buf;			/* bounce buffer below 16 MiB */
 	dma_addr_t dma_addr;
 	unsigned int dma_size;
@@ -113,6 +122,19 @@ static inline void fmr_scsi_ctrl(u8 value)
 static inline void fmr_scsi_ctrl_enable(void)
 {
 	fmr_scsi_ctrl(FMR_SCSI_CTRL_WEN | FMR_SCSI_CTRL_DMAE);
+}
+
+/*
+ * Same, with the adapter's interrupt let through.  Only the status and
+ * message phases raise it - a data phase asserts DRQ instead - so the line
+ * is armed for exactly the stretch that ends a command.  The command phase
+ * stays muted: its request wants a byte *written*, which the handler has no
+ * state to do.
+ */
+static inline void fmr_scsi_ctrl_armed(void)
+{
+	fmr_scsi_ctrl(FMR_SCSI_CTRL_WEN | FMR_SCSI_CTRL_DMAE |
+		      FMR_SCSI_CTRL_IMSK);
 }
 
 static inline u8 fmr_scsi_data_in(void)
@@ -320,9 +342,9 @@ static int fmr_scsi_dma_data(struct fmr_scsi *host, struct scsi_cmnd *cmd,
 	if (err)
 		return -EAGAIN;
 
-	fmr_scsi_ctrl(FMR_SCSI_CTRL_WEN | FMR_SCSI_CTRL_DMAE);
+	fmr_scsi_ctrl_armed();
 	err = fmr_dma_wait(FMR_SCSI_DMA_CHANNEL);
-	fmr_scsi_ctrl_enable();
+	fmr_scsi_ctrl_armed();
 
 	if (err) {
 		remaining = fmr_dma_remaining(FMR_SCSI_DMA_CHANNEL);
@@ -352,27 +374,92 @@ static int fmr_scsi_data_phase(struct fmr_scsi *host, struct scsi_cmnd *cmd,
 	return fmr_scsi_pio_data(cmd, moved, status);
 }
 
-static int fmr_scsi_status_phase(u8 *status)
+static irqreturn_t fmr_scsi_irq(int irq, void *dev)
 {
+	struct fmr_scsi *host = dev;
+	unsigned long flags;
 	u8 st;
 
-	/* Either the data phase ended on its own or it stopped early. */
-	if (fmr_scsi_wait(FMR_SCSI_PHASE_TIMEOUT_MS, FMR_SCSI_STATUS_REQ | FMR_SCSI_STATUS_CD,
-			  FMR_SCSI_STATUS_MSG, &st))
-		return -ETIMEDOUT;
-	if (!(st & FMR_SCSI_STATUS_IO))
-		return -EPROTO;
+	/*
+	 * The acknowledge is the handshake itself: reading the data register
+	 * pulses ACK, the target drops REQ and with it the request line.  A
+	 * byte that is not ours to take - a data phase hands out DRQ instead,
+	 * and the command phase wants a byte written - is left alone, which is
+	 * why the line is only armed after the CDB is out.
+	 */
+	spin_lock_irqsave(&host->lock, flags);
+	st = fmr_scsi_status();
+	if ((st & (FMR_SCSI_STATUS_REQ | FMR_SCSI_STATUS_CD | FMR_SCSI_STATUS_IO)) ==
+		  (FMR_SCSI_STATUS_REQ | FMR_SCSI_STATUS_CD | FMR_SCSI_STATUS_IO) &&
+	    !host->byte_valid) {
+		host->byte = fmr_scsi_data_in();
+		host->byte_valid = true;
+		complete(&host->byte_done);
+	}
+	spin_unlock_irqrestore(&host->lock, flags);
 
-	*status = fmr_scsi_data_in();
-	fmr_scsi_byte_gap();
+	return IRQ_HANDLED;
+}
+
+/*
+ * Take the one byte the target offers in the status or message phase.  The
+ * handler is the fast path; the poll behind it is the same handshake under
+ * the same lock, so whichever gets there first takes the byte and the other
+ * finds REQ gone or the slot already full.  A wait that trusted only the
+ * interrupt would hang on a request that rose while the line was muted.
+ */
+static int fmr_scsi_get_byte(struct fmr_scsi *host, u8 *out)
+{
+	unsigned long deadline = jiffies + msecs_to_jiffies(FMR_SCSI_PHASE_TIMEOUT_MS);
+
+	for (;;) {
+		unsigned long flags;
+
+		wait_for_completion_timeout(&host->byte_done,
+					    msecs_to_jiffies(FMR_SCSI_BYTE_SLICE_MS));
+
+		spin_lock_irqsave(&host->lock, flags);
+		if (!host->byte_valid) {
+			u8 st = fmr_scsi_status();
+
+			if ((st & (FMR_SCSI_STATUS_REQ | FMR_SCSI_STATUS_CD |
+				   FMR_SCSI_STATUS_IO)) ==
+			    (FMR_SCSI_STATUS_REQ | FMR_SCSI_STATUS_CD |
+			     FMR_SCSI_STATUS_IO)) {
+				host->byte = fmr_scsi_data_in();
+				host->byte_valid = true;
+			}
+		}
+		if (host->byte_valid) {
+			*out = host->byte;
+			host->byte_valid = false;
+			reinit_completion(&host->byte_done);
+			spin_unlock_irqrestore(&host->lock, flags);
+			return 0;
+		}
+		spin_unlock_irqrestore(&host->lock, flags);
+
+		if (time_after_eq(jiffies, deadline))
+			return -ETIMEDOUT;
+	}
+}
+
+static int fmr_scsi_status_phase(struct fmr_scsi *host, u8 *status)
+{
+	u8 st, msg;
+	int err;
+
+	/* Arm the line before the target can ask to be read out. */
+	fmr_scsi_ctrl_armed();
+
+	err = fmr_scsi_get_byte(host, status);
+	if (err)
+		return err;
 
 	/* Command complete message, then the bus goes free. */
-	if (fmr_scsi_wait(FMR_SCSI_PHASE_TIMEOUT_MS, FMR_SCSI_STATUS_REQ | FMR_SCSI_STATUS_CD |
-			  FMR_SCSI_STATUS_MSG, 0, &st))
-		return -ETIMEDOUT;
-	if (!(st & FMR_SCSI_STATUS_IO))
-		return -EPROTO;
-	fmr_scsi_data_in();
+	err = fmr_scsi_get_byte(host, &msg);
+	if (err)
+		return err;
 	fmr_scsi_byte_gap();
 
 	if (fmr_scsi_wait(FMR_SCSI_PHASE_TIMEOUT_MS, 0, FMR_SCSI_STATUS_BSY, &st))
@@ -407,7 +494,7 @@ static void fmr_scsi_run_command(struct fmr_scsi *host, struct scsi_cmnd *cmd)
 		goto stuck;
 
 	phase = "status";
-	err = fmr_scsi_status_phase(&status);
+	err = fmr_scsi_status_phase(host, &status);
 	if (err)
 		goto stuck;
 
@@ -505,6 +592,7 @@ static int __init fmr_scsi_init(void)
 {
 	struct fmr_scsi *host;
 	struct Scsi_Host *shost;
+	int error;
 
 	shost = scsi_host_alloc(&fmr_scsi_template, sizeof(*host));
 	if (!shost)
@@ -512,6 +600,7 @@ static int __init fmr_scsi_init(void)
 
 	host = shost_priv(shost);
 	spin_lock_init(&host->lock);
+	init_completion(&host->byte_done);
 	INIT_WORK(&host->work, fmr_scsi_work);
 	host->shost = shost;
 
@@ -521,7 +610,12 @@ static int __init fmr_scsi_init(void)
 		return -ENOMEM;
 	}
 
-	/* Mask the interrupt: this driver polls instead. */
+	/*
+	 * Start muted.  The line is armed per command, once the CDB is out:
+	 * the command phase's request wants a byte written and the data phase
+	 * hands out DRQ, so an interrupt before that would be one the handler
+	 * could not take.
+	 */
 	fmr_scsi_reset_bus();
 	fmr_scsi_ctrl_enable();
 
@@ -537,7 +631,15 @@ static int __init fmr_scsi_init(void)
 			 host->dma_size);
 	}
 
-	shost->irq = 0;
+	error = request_irq(FMR_SCSI_IRQ, fmr_scsi_irq, IRQF_SHARED,
+			   FMR_SCSI_DRIVER_NAME, host);
+	if (error) {
+		dev_err(&shost->shost_gendev, "IRQ %d is busy: %d\n",
+			FMR_SCSI_IRQ, error);
+		goto err_wq;
+	}
+
+	shost->irq = FMR_SCSI_IRQ;
 	shost->max_lun = 1;
 	shost->max_id = 7;
 
@@ -550,6 +652,14 @@ static int __init fmr_scsi_init(void)
 	scsi_scan_host(shost);
 
 	return 0;
+
+err_wq:
+	if (host->dma_buf)
+		fmr_dma_free(host->dma_buf, host->dma_size);
+	destroy_workqueue(fmr_scsi_wq);
+	scsi_host_put(shost);
+
+	return error;
 }
 
 device_initcall(fmr_scsi_init);

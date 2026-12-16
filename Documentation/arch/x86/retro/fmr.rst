@@ -148,9 +148,8 @@ What separates the two devices is what clearing the line takes:
 * the SCSI adapter is on IRQ8, and its acknowledge is a byte handshake:
   the line is the REQ line itself and only drops when the initiator's ACK
   pulse makes the target hand over the next byte.  ``fmrscsi`` therefore
-  keeps the line masked and stays polled - using the interrupt means
-  moving a byte inside the handler, a byte pump, which is a redesign of
-  the driver and not a change of its wake-up path.
+  moves that byte in the handler and arms the line only for the status
+  and message phases - see the SCSI section.
 
 The emulated 8259 mirrors the input line into its request register
 instead of latching an edge, so a service routine that does not clear its
@@ -297,13 +296,22 @@ per phase.  The adapter's interrupt on IRQ8 is that same REQ line: it
 goes up when REQ rises during a command, status or message phase and
 drops when REQ falls, which happens when the initiator's ACK pulse makes
 the target hand over the next byte.  There is therefore no acknowledge
-register, the acknowledge is the byte handshake itself, and the request
-bit of the control register at 0xc32 only gates the line to the PIC -
-clearing it does not clear what the 8259 already latched.  That is why
-``CONFIG_SCSI_FMR`` keeps the line masked and stays polled: using it
-means moving one byte inside the handler, a byte pump, and not merely
-waking the worker.  See `Interrupts`_ for the floppy, which has a real
-acknowledge in the status register.  A target that does not
+register - the acknowledge is the byte handshake itself - and the request
+bit of the control register at 0xc32 only gates the line to the PIC;
+clearing it does not clear what the 8259 already latched.
+
+That shapes the driver.  The status and message bytes are taken by the
+handler: it reads the status register, and if the target is offering a
+byte it reads the data register, which is the handshake and the
+acknowledge in one, then hands the byte to the waiter.  The line is
+armed only for that stretch (bit 6 of 0xc32 set from the end of the CDB
+phase onward), because the command phase wants a byte *written* and the
+data phase asserts DRQ - neither is something a handler can serve
+without a phase state machine.  The waiter keeps a poll behind the
+interrupt, the same handshake under the same lock, so a request that
+rose while the line was muted is picked up instead of hanging: which of
+the two takes the byte does not matter, the other finds REQ gone.
+See `Interrupts`_.  A target that does not
 answer the selection within 200 ms is reported as ``DID_NO_CONNECT`` -
 ids 1 to 6 are simply empty - and a phase that stops moving is reported
 with its status byte before the bus is reset.
