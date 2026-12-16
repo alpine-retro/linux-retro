@@ -13,6 +13,7 @@
 #include <linux/delay.h>
 #include <linux/errno.h>
 #include <linux/adb.h>
+#include <linux/cuda.h>
 #include <linux/pmu.h>
 #include <linux/memblock.h>
 #include <linux/completion.h>
@@ -34,6 +35,7 @@
 #endif
 
 #define NVRAM_SIZE		0x2000	/* 8kB of non-volatile RAM */
+#define PRAM_SIZE		0x100	/* 256 bytes of parameter RAM */
 
 #define CORE99_SIGNATURE	0x5a
 #define CORE99_ADLER_START	0x14
@@ -73,6 +75,7 @@ static volatile unsigned char __iomem *nvram_data;
 static int is_core_99;
 static int core99_bank;
 static int nvram_partitions[3] = {-1, -1, -1};
+static bool nvram_is_pram;
 // XXX Turn that into a sem
 static DEFINE_RAW_SPINLOCK(nv_lock);
 
@@ -148,6 +151,13 @@ static ssize_t ppc32_nvram_size(void)
 	return NVRAM_SIZE;
 }
 
+#if defined(CONFIG_ADB_CUDA) || defined(CONFIG_ADB_PMU)
+static ssize_t pram_nvram_size(void)
+{
+	return PRAM_SIZE;
+}
+#endif
+
 static unsigned char direct_nvram_read_byte(int addr)
 {
 	return in_8(&nvram_data[(addr & (NVRAM_SIZE - 1)) * nvram_mult]);
@@ -183,7 +193,61 @@ static void indirect_nvram_write_byte(int addr, unsigned char val)
 }
 
 
+#ifdef CONFIG_ADB_CUDA
+static unsigned char cuda_pram_read_byte(int addr)
+{
+	struct adb_request req;
+
+	if (addr < 0 || addr >= PRAM_SIZE)
+		return 0xff;
+	if (cuda_request(&req, NULL, 4, CUDA_PACKET, CUDA_GET_PRAM,
+			 (addr >> 8) & 0xff, addr & 0xff) < 0)
+		return 0xff;
+	while (!req.complete)
+		cuda_poll();
+	return req.reply[3];
+}
+
+static void cuda_pram_write_byte(int addr, unsigned char val)
+{
+	struct adb_request req;
+
+	if (addr < 0 || addr >= PRAM_SIZE)
+		return;
+	if (cuda_request(&req, NULL, 5, CUDA_PACKET, CUDA_SET_PRAM,
+			 (addr >> 8) & 0xff, addr & 0xff, val) < 0)
+		return;
+	while (!req.complete)
+		cuda_poll();
+}
+#endif /* CONFIG_ADB_CUDA */
+
 #ifdef CONFIG_ADB_PMU
+
+static unsigned char pmu_xpram_read_byte(int addr)
+{
+	struct adb_request req;
+
+	if (addr < 0 || addr >= PRAM_SIZE)
+		return 0xff;
+	if (pmu_request(&req, NULL, 3, PMU_READ_XPRAM,
+			addr & 0xff, 1) < 0)
+		return 0xff;
+	pmu_wait_complete(&req);
+	return req.reply[0];
+}
+
+static void pmu_xpram_write_byte(int addr, unsigned char val)
+{
+	struct adb_request req;
+
+	if (addr < 0 || addr >= PRAM_SIZE)
+		return;
+	if (pmu_request(&req, NULL, 4, PMU_WRITE_XPRAM,
+			addr & 0xff, 1, val) < 0)
+		return;
+	pmu_wait_complete(&req);
+}
 
 static void pmu_nvram_complete(struct adb_request *req)
 {
@@ -439,7 +503,11 @@ static void __init lookup_partitions(void)
 	int i, offset;
 	struct chrp_header* hdr;
 
-	if (pmac_newworld) {
+	if (nvram_is_pram) {
+		nvram_partitions[pmac_nvram_OF] = -1;
+		nvram_partitions[pmac_nvram_XPRAM] = 0;
+		nvram_partitions[pmac_nvram_NR] = -1;
+	} else if (pmac_newworld) {
 		nvram_partitions[pmac_nvram_OF] = -1;
 		nvram_partitions[pmac_nvram_XPRAM] = -1;
 		nvram_partitions[pmac_nvram_NR] = -1;
@@ -565,9 +633,36 @@ int __init pmac_nvram_init(void)
 	int err = 0;
 
 	nvram_naddrs = 0;
+	nvram_is_pram = false;
 
 	dp = of_find_node_by_name(NULL, "nvram");
 	if (dp == NULL) {
+#ifdef CONFIG_PPC32
+		dp = of_find_node_by_name(NULL, "xpram");
+		if (dp != NULL) {
+			nvram_is_pram = true;
+			if (sys_ctrler == SYS_CTRLER_CUDA) {
+#ifdef CONFIG_ADB_CUDA
+				ppc_md.nvram_read_val = cuda_pram_read_byte;
+				ppc_md.nvram_write_val = cuda_pram_write_byte;
+				ppc_md.nvram_size = pram_nvram_size;
+#else
+				err = -ENXIO;
+#endif
+			} else if (sys_ctrler == SYS_CTRLER_PMU) {
+#ifdef CONFIG_ADB_PMU
+				ppc_md.nvram_read_val = pmu_xpram_read_byte;
+				ppc_md.nvram_write_val = pmu_xpram_write_byte;
+				ppc_md.nvram_size = pram_nvram_size;
+#else
+				err = -ENXIO;
+#endif
+			} else {
+				err = -ENXIO;
+			}
+			goto bail;
+		}
+#endif
 		printk(KERN_ERR "Can't find NVRAM device\n");
 		return -ENODEV;
 	}
@@ -635,20 +730,20 @@ u8 pmac_xpram_read(int xpaddr)
 {
 	int offset = pmac_get_partition(pmac_nvram_XPRAM);
 
-	if (offset < 0 || xpaddr < 0 || xpaddr > 0x100)
+	if (offset < 0 || xpaddr < 0 || xpaddr >= PRAM_SIZE)
 		return 0xff;
 
-	return ppc_md.nvram_read_val(xpaddr + offset);
+	return ppc_md.nvram_read_val(offset + xpaddr);
 }
 
 void pmac_xpram_write(int xpaddr, u8 data)
 {
 	int offset = pmac_get_partition(pmac_nvram_XPRAM);
 
-	if (offset < 0 || xpaddr < 0 || xpaddr > 0x100)
+	if (offset < 0 || xpaddr < 0 || xpaddr >= PRAM_SIZE)
 		return;
 
-	ppc_md.nvram_write_val(xpaddr + offset, data);
+	ppc_md.nvram_write_val(offset + xpaddr, data);
 }
 
 EXPORT_SYMBOL(pmac_get_partition);
