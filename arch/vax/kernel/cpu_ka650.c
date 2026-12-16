@@ -100,6 +100,23 @@ static struct cpu_match __CPU_MATCH cpumatch_ka655 = {
 			(CVAX_Q22_SUBTYPE_KA655 << CVAX_Q22_SUBTYPE_SHIFT),
 };
 
+/*
+ * Any other CVAX.  This has to come after the SIDEX based matches
+ * above, which tell the members of the family apart.  It catches
+ * machines that either have no System ID Extension register at all,
+ * or that leave an unrecognisable value in it.  The Q-bus CVAX
+ * systems emulated by simh are an example of the first kind.  With
+ * no SIDEX to look at there is no sidex_addr either, and idcpu()
+ * takes this vector as it stands.
+ */
+static struct cpu_match __CPU_MATCH cpumatch_cvax = {
+	.mv = &mv_ka650,
+	.sid_mask = VAX_SID_FAMILY_MASK,
+	.sid_match = VAX_CVAX << VAX_SID_FAMILY_SHIFT,
+
+	.sidex_addr = 0,
+};
+
 static int __init ka650_platform_device_init(void)
 {
 	if (!is_ka650())
@@ -110,6 +127,9 @@ static int __init ka650_platform_device_init(void)
 
 	if (IS_ERR(platform_device_register_simple("iprcons", -1, NULL, 0)))
 		pr_warn("KA650: unable to register the IPR console device\n");
+
+	if (IS_ERR(platform_device_register_simple("todr", -1, NULL, 0)))
+		pr_warn("KA650: unable to register the TODR device\n");
 
 	return 0;
 }
