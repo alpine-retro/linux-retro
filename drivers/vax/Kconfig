@@ -72,6 +72,19 @@ config DZ
 	  Support for the DZ11 compatible serial ports, including the
 	  serial console of most VAXstations.
 
+config TS11
+	bool "TS11/TSV05 tape controller"
+	depends on QBUS
+	help
+	  Support for the TS11 and TSV05 Q-bus tape controllers, which
+	  drive TU80 and TS05 tape drives.  The controller takes a
+	  command packet in memory rather than registers, and the driver
+	  exposes the tape as a character device that moves one record
+	  per read and per write.
+
+	  The tape is addressed through the Q-bus map registers, so this
+	  needs a bus adapter that implements them.
+
 config SERIAL_IPR
 	bool "CPU register based serial console"
 	select SERIAL_CORE

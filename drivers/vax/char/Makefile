@@ -3,4 +3,4 @@
 #
 
 obj-$(CONFIG_DZ) += dz.o
-
+obj-$(CONFIG_TS11) += ts11.o

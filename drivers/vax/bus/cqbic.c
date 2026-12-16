@@ -297,6 +297,7 @@ static const struct {
 } cqbic_device_table[] = {
 	{ 0x0040, 0300 },	/* DZ11 at 0o760100, vectors 0o300/0o304 */
 	{ 0x1468, 0 },		/* RQDX3 at 0o772150, vector is programmable */
+	{ 0x1550, 0224 },	/* TS11 at 0o772520, vector 0o224 */
 	{ 0x1900, 0160 },	/* RL11 at 0o774400, vector 0o160 */
 	{ 0x1920, 0 },		/* DELQA at 0o774440, vector is programmable */
 };
