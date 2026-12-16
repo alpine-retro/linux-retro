@@ -69,11 +69,11 @@
 #define FMR_SCSI_DMA_CHANNEL	1
 #define FMR_SCSI_DMA_MAX	(64 * 1024)
 
-/* Polls of the status register before a phase is declared stuck. */
-#define FMR_SCSI_POLLS		200000
+/* A seek on an FMR-era disk is not fast; the midlayer allows 30 s. */
+#define FMR_SCSI_PHASE_TIMEOUT_MS	10000
 
-/* A target that is there answers the selection well inside 100 ms. */
-#define FMR_SCSI_SELECT_POLLS	50000
+/* A target that is there answers the selection well inside 200 ms. */
+#define FMR_SCSI_SELECT_TIMEOUT_MS	200
 
 /* Gap after a byte, so REQ is high for the next one and not the last. */
 #define FMR_SCSI_BYTE_US	2
@@ -128,12 +128,17 @@ static inline void fmr_scsi_data_out(u8 value)
 /*
  * Wait until the status register matches: @set bits must be set and @clear
  * bits must be clear.  Returns 0 and the last status read, or -ETIMEDOUT.
+ *
+ * The timeout is wall time, not a poll count: a data phase starts only after
+ * the drive has finished seeking, and the emulated drive models a few
+ * milliseconds per cylinder.
  */
-static int fmr_scsi_wait_polls(int polls, u8 set, u8 clear, u8 *status)
+static int fmr_scsi_wait(unsigned long timeout_ms, u8 set, u8 clear,
+			 u8 *status)
 {
-	int i;
+	unsigned long deadline = jiffies + msecs_to_jiffies(timeout_ms);
 
-	for (i = 0; i < polls; i++) {
+	for (;;) {
 		u8 st = fmr_scsi_status();
 
 		if ((st & set) == set && (st & clear) == 0) {
@@ -141,17 +146,14 @@ static int fmr_scsi_wait_polls(int polls, u8 set, u8 clear, u8 *status)
 				*status = st;
 			return 0;
 		}
+		if (time_after_eq(jiffies, deadline))
+			break;
 		cpu_relax();
 	}
 
 	if (status)
 		*status = fmr_scsi_status();
 	return -ETIMEDOUT;
-}
-
-static int fmr_scsi_wait(u8 set, u8 clear, u8 *status)
-{
-	return fmr_scsi_wait_polls(FMR_SCSI_POLLS, set, clear, status);
 }
 
 /*
@@ -190,8 +192,8 @@ static int fmr_scsi_select(struct scsi_cmnd *cmd)
 		      FMR_SCSI_CTRL_SEL);
 
 	udelay(FMR_SCSI_SELECT_US);
-	if (fmr_scsi_wait_polls(FMR_SCSI_SELECT_POLLS, FMR_SCSI_STATUS_BSY, 0,
-				&status))
+	if (fmr_scsi_wait(FMR_SCSI_SELECT_TIMEOUT_MS, FMR_SCSI_STATUS_BSY, 0,
+			  &status))
 		return -ENODEV;
 
 	/* Dropping SEL starts the command phase. */
@@ -207,7 +209,7 @@ static int fmr_scsi_send_cdb(struct scsi_cmnd *cmd)
 	for (i = 0; i < cmd->cmd_len; i++) {
 		u8 status;
 
-		if (fmr_scsi_wait(FMR_SCSI_STATUS_REQ | FMR_SCSI_STATUS_CD,
+		if (fmr_scsi_wait(FMR_SCSI_PHASE_TIMEOUT_MS, FMR_SCSI_STATUS_REQ | FMR_SCSI_STATUS_CD,
 				  FMR_SCSI_STATUS_IO, &status))
 			return -ETIMEDOUT;
 		fmr_scsi_data_out(cmd->cmnd[i]);
@@ -246,7 +248,8 @@ static int fmr_scsi_pio_data(struct scsi_cmnd *cmd, unsigned int *moved,
 		while (len--) {
 			u8 st;
 
-			if (fmr_scsi_wait(FMR_SCSI_STATUS_REQ, 0, &st)) {
+			if (fmr_scsi_wait(FMR_SCSI_PHASE_TIMEOUT_MS, FMR_SCSI_STATUS_REQ, 0,
+				  &st)) {
 				kunmap_local(base);
 				*moved = done;
 				return -ETIMEDOUT;
@@ -301,7 +304,7 @@ static int fmr_scsi_dma_data(struct fmr_scsi *host, struct scsi_cmnd *cmd,
 		return -EAGAIN;
 
 	/* The direction comes from the phase the target is asking for. */
-	if (fmr_scsi_wait(FMR_SCSI_STATUS_REQ, 0, &st))
+	if (fmr_scsi_wait(FMR_SCSI_PHASE_TIMEOUT_MS, FMR_SCSI_STATUS_REQ, 0, &st))
 		return -ETIMEDOUT;
 	if (st & FMR_SCSI_STATUS_CD)
 		return -EAGAIN;		/* no data phase after all */
@@ -354,7 +357,7 @@ static int fmr_scsi_status_phase(u8 *status)
 	u8 st;
 
 	/* Either the data phase ended on its own or it stopped early. */
-	if (fmr_scsi_wait(FMR_SCSI_STATUS_REQ | FMR_SCSI_STATUS_CD,
+	if (fmr_scsi_wait(FMR_SCSI_PHASE_TIMEOUT_MS, FMR_SCSI_STATUS_REQ | FMR_SCSI_STATUS_CD,
 			  FMR_SCSI_STATUS_MSG, &st))
 		return -ETIMEDOUT;
 	if (!(st & FMR_SCSI_STATUS_IO))
@@ -364,7 +367,7 @@ static int fmr_scsi_status_phase(u8 *status)
 	fmr_scsi_byte_gap();
 
 	/* Command complete message, then the bus goes free. */
-	if (fmr_scsi_wait(FMR_SCSI_STATUS_REQ | FMR_SCSI_STATUS_CD |
+	if (fmr_scsi_wait(FMR_SCSI_PHASE_TIMEOUT_MS, FMR_SCSI_STATUS_REQ | FMR_SCSI_STATUS_CD |
 			  FMR_SCSI_STATUS_MSG, 0, &st))
 		return -ETIMEDOUT;
 	if (!(st & FMR_SCSI_STATUS_IO))
@@ -372,7 +375,7 @@ static int fmr_scsi_status_phase(u8 *status)
 	fmr_scsi_data_in();
 	fmr_scsi_byte_gap();
 
-	if (fmr_scsi_wait(0, FMR_SCSI_STATUS_BSY, &st))
+	if (fmr_scsi_wait(FMR_SCSI_PHASE_TIMEOUT_MS, 0, FMR_SCSI_STATUS_BSY, &st))
 		return -ETIMEDOUT;
 
 	return 0;

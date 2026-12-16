@@ -252,6 +252,57 @@ included, ``fmr_set_wallclock()`` of 1234567890 read back as 2009-02-13
 Not done: nothing about the real chip, the century boundary, the
 1024 Hz and 1 s/1 min/1 h status registers 14 and 15, and alarm support.
 
+SCSI
+====
+
+The adapter is an initiator at 0xc30 (eight bit data register) and 0xc32
+(control when written, bus status when read): chip enable, interrupt
+mask, ATN, SEL, DMA enable and reset go out through the first, and REQ,
+IO, MSG, C/D, BSY, interrupt and parity error come back through the
+second.  Every access to the data register pulses ACK for the byte just
+moved, so a command is run by polling for REQ and handshaking one byte
+per phase.  There is no acknowledge register for IRQ8, which is raised
+on every REQ edge of the command, status and message phases, so
+``CONFIG_SCSI_FMR`` masks it and stays polled.  A target that does not
+answer the selection within 200 ms is reported as ``DID_NO_CONNECT`` -
+ids 1 to 6 are simply empty - and a phase that stops moving is reported
+with its status byte before the bus is reset.
+
+Two timing details matter more than they look:
+
+* REQ drops for about one clock after the acknowledge and rises again a
+  microsecond later, so polling for the low level cannot see it; the
+  driver spaces its bytes with ``udelay(2)`` instead.  Without that,
+  ten byte CDBs lose bytes and the phase desynchronises;
+* a data phase only starts after the drive has finished seeking, and
+  the emulated drive charges milliseconds per cylinder, so the phase
+  timeout is wall time (10 s), not a poll count.  A count that seemed
+  generous measured about 100 ms and made every read beyond the first
+  cylinders look like a hang.
+
+Verified in the emulator: the scan finds the disk
+(``Direct-Access NECITSU NECITSU 1.0``), ``READ CAPACITY`` reports
+49152 blocks, the MBR in the boot image is parsed into ``sda1``, and a
+boot with ``root=/dev/sda1 rootfstype=iso9660 init=/init`` ends with
+
+	VFS: Mounted root (iso9660 filesystem) readonly on device 8:1.
+	devtmpfs: mounted
+	Run /init as init process
+	fmr-initramfs: init is running as pid 1 from /dev/sda1
+	fmr-initramfs: powering off
+	reboot: Power off not available: System halted instead
+
+so user space runs from the SCSI disk.  The test ``/init`` is a
+freestanding i386 binary built for this bring-up, not part of the tree,
+and the filesystem is an ISO9660 image made with xorriso because the
+configuration has no ext2.
+
+Still missing: DMA for the data phase (``CONFIG_SCSI_FMR_DMA`` is off
+because the emulated controller reads the data register faster than the
+emulated target refills it), interrupts instead of polling, and a tty
+console - ``/dev/console`` has no write path here, so a program that
+writes to stdout shows nothing and has to go through ``/dev/kmsg``.
+
 Text console
 ============
 
@@ -319,13 +370,14 @@ setup block with ``int 0x93`` per the contract above:
 * the MSM58321 through the FMR timer interface: the boot reads the
   host's date and time, ``rtc-fmr`` probes and publishes ``rtc0``, the
   protocol on 0x70/0x80 is limited to the four command bytes and digit
-  transfers, and no CMOS code ran.
+  transfers, and no CMOS code ran.;
+* the SCSI host: the disk is found, the MBR is parsed, and an ISO9660
+  filesystem on it is mounted as root with ``init`` running from it.
 
 Not verified, and not implemented:
 
-* the SCSI host, the floppy, the DMA controller, the keyboard, the
-  framebuffer and the battery-backed RAM - so there is no root
-  filesystem and no ``init``;
+* the floppy, SCSI DMA, the keyboard, the framebuffer and the
+  battery-backed RAM;
 * the FPU: ``CONFIG_MATH_EMULATION`` lets the kernel boot without an
   x87, it does not make floating point fast, and no floating point has
   been exercised from user space here;
