@@ -526,11 +526,15 @@ static int __init fmr_scsi_init(void)
 	fmr_scsi_ctrl_enable();
 
 	host->dma_size = FMR_SCSI_DMA_MAX;
-	host->dma_buf = fmr_dma_alloc(host->dma_size, &host->dma_addr);
+	host->dma_buf = fmr_dma_alloc(&host->dma_size, &host->dma_addr);
 	if (!host->dma_buf) {
 		dev_info(&shost->shost_gendev,
 			 "no buffer below 16 MiB, transfers stay polled\n");
 		host->dma_size = 0;
+	} else if (host->dma_size < FMR_SCSI_DMA_MAX) {
+		dev_info(&shost->shost_gendev,
+			 "only %u bytes of DMA buffer below 16 MiB\n",
+			 host->dma_size);
 	}
 
 	shost->irq = 0;

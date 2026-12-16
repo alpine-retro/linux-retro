@@ -117,7 +117,7 @@ int fmr_dma_start(unsigned int channel, unsigned long phys,
 void fmr_dma_stop(unsigned int channel);
 int fmr_dma_wait(unsigned int channel);
 unsigned int fmr_dma_remaining(unsigned int channel);
-void *fmr_dma_alloc(size_t size, dma_addr_t *addr);
+void *fmr_dma_alloc(size_t *size, dma_addr_t *addr);
 void fmr_dma_free(void *buf, size_t size);
 #else
 static inline void __init fmr_init_platform(void) { }

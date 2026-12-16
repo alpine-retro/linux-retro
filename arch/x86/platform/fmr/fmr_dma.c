@@ -158,10 +158,15 @@ void __init fmr_dma_init(void)
  * 16 MiB.  dma_alloc_coherent() cannot be trusted here because fmr_defconfig
  * builds without ZONE_DMA, so the pages are found by hand and freed again
  * when they are out of reach.
+ *
+ * A smaller block is accepted when the requested size does not fit, and
+ * @size is updated to what was really allocated, so a caller that gets the
+ * buffer back cannot talk itself into moving more than it owns.  Returns
+ * NULL, with @size unchanged, when even a single page is out of reach.
  */
-void *fmr_dma_alloc(size_t size, dma_addr_t *addr)
+void *fmr_dma_alloc(size_t *size, dma_addr_t *addr)
 {
-	unsigned int order = get_order(size);
+	unsigned int order = get_order(*size);
 	int i;
 
 	for (i = order; i >= 0; i--) {
@@ -172,6 +177,7 @@ void *fmr_dma_alloc(size_t size, dma_addr_t *addr)
 			continue;
 		if (page_to_phys(page) + (PAGE_SIZE << i) <= 0x1000000) {
 			*addr = page_to_phys(page);
+			*size = PAGE_SIZE << i;
 			return page_address(page);
 		}
 		__free_pages(page, i);
