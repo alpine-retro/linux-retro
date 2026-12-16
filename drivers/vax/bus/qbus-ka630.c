@@ -64,6 +64,9 @@ static const struct ka630_qbus_device ka630_qbus_devices[] = {
 #ifdef CONFIG_BLK_DEV_RL11
 	{ 0x1900, 0x070 },	/* RL11 at 0o774400, vector 0o160 */
 #endif
+#ifdef CONFIG_DELQA
+	{ 0x1920, 0x000 },	/* DELQA at 0o774440, vector is programmable */
+#endif
 };
 
 /*
@@ -211,16 +214,18 @@ static unsigned int ka630_reserve_vector(struct device *busdev,
 
 /*
  * Locate an available interrupt vector, mark it reserved and return it.
- * Returns 0 when every vector is taken.
+ * Returns 0 when every vector is taken.  The low vectors belong to the
+ * CPU, so start looking at 0o100 like DEC's own software does.
  */
 static unsigned int ka630_alloc_vector(struct device *busdev)
 {
 	unsigned int vector;
 
 	do {
-		vector = 4 * find_first_zero_bit(ka630_qbus.vector_bitmap,
-						 QBUS_NUM_VECTORS);
-		if (!vector)
+		vector = 4 * find_next_zero_bit(ka630_qbus.vector_bitmap,
+						QBUS_NUM_VECTORS,
+						0100 / 4);
+		if (vector >= 4 * QBUS_NUM_VECTORS)
 			return 0;
 	} while (ka630_reserve_vector(busdev, vector));
 
