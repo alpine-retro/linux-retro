@@ -76,7 +76,8 @@ device_initcall(fmr_rtc_device_init);
 
 static int __init fmr_init(void)
 {
-	pr_info("Fujitsu FMR platform (bring-up, clock only)\n");
+	pr_info("Fujitsu FMR platform (clock, DMA, SCSI)\n");
+	fmr_dma_init();
 
 	return 0;
 }

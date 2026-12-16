@@ -65,6 +65,10 @@
 
 #define FMR_SCSI_DRIVER_NAME	"fmrscsi"
 
+/* The adapter's request line is wired to DMA channel 1. */
+#define FMR_SCSI_DMA_CHANNEL	1
+#define FMR_SCSI_DMA_MAX	(64 * 1024)
+
 /* Polls of the status register before a phase is declared stuck. */
 #define FMR_SCSI_POLLS		200000
 
@@ -79,6 +83,9 @@ struct fmr_scsi {
 	struct work_struct work;
 	struct scsi_cmnd *cmd;
 	spinlock_t lock;		/* protects cmd */
+	void *dma_buf;			/* bounce buffer below 16 MiB */
+	dma_addr_t dma_addr;
+	unsigned int dma_size;
 };
 
 static struct workqueue_struct *fmr_scsi_wq;
@@ -91,6 +98,18 @@ static inline u8 fmr_scsi_status(void)
 static inline void fmr_scsi_ctrl(u8 value)
 {
 	outb(value, FMR_SCSI_CTRL);
+}
+
+/*
+ * The adapter latches a request edge for the DMA controller and only passes
+ * it on while DMAE is set, so DMAE has to be on before a phase starts, not
+ * when the transfer is set up.  The controller's channel stays masked until
+ * fmr_dma_start() gives it a buffer, so an enabled request line does nothing
+ * while the driver is handshaking bytes itself.
+ */
+static inline void fmr_scsi_ctrl_enable(void)
+{
+	fmr_scsi_ctrl(FMR_SCSI_CTRL_WEN | FMR_SCSI_CTRL_DMAE);
 }
 
 static inline u8 fmr_scsi_data_in(void)
@@ -134,9 +153,10 @@ static int fmr_scsi_wait(u8 set, u8 clear, u8 *status)
 
 static void fmr_scsi_reset_bus(void)
 {
-	fmr_scsi_ctrl(FMR_SCSI_CTRL_WEN | FMR_SCSI_CTRL_RST);
+	fmr_scsi_ctrl(FMR_SCSI_CTRL_WEN | FMR_SCSI_CTRL_DMAE |
+		      FMR_SCSI_CTRL_RST);
 	udelay(10);
-	fmr_scsi_ctrl(FMR_SCSI_CTRL_WEN);
+	fmr_scsi_ctrl_enable();
 	udelay(10);
 }
 
@@ -149,9 +169,10 @@ static int fmr_scsi_select(struct scsi_cmnd *cmd)
 	 * data register only reaches the bus while WEN is set, so it has to
 	 * be turned on before the id byte, not with SEL.
 	 */
-	fmr_scsi_ctrl(FMR_SCSI_CTRL_WEN);
+	fmr_scsi_ctrl_enable();
 	fmr_scsi_data_out(1 << cmd->device->id);
-	fmr_scsi_ctrl(FMR_SCSI_CTRL_WEN | FMR_SCSI_CTRL_SEL);
+	fmr_scsi_ctrl(FMR_SCSI_CTRL_WEN | FMR_SCSI_CTRL_DMAE |
+		      FMR_SCSI_CTRL_SEL);
 
 	udelay(FMR_SCSI_SELECT_US);
 	if (fmr_scsi_wait_polls(FMR_SCSI_SELECT_POLLS, FMR_SCSI_STATUS_BSY, 0,
@@ -159,7 +180,7 @@ static int fmr_scsi_select(struct scsi_cmnd *cmd)
 		return -ENODEV;
 
 	/* Dropping SEL starts the command phase. */
-	fmr_scsi_ctrl(FMR_SCSI_CTRL_WEN);
+	fmr_scsi_ctrl_enable();
 
 	return 0;
 }
@@ -185,8 +206,8 @@ static int fmr_scsi_send_cdb(struct scsi_cmnd *cmd)
  * Returns the number of bytes moved and the status of the transition, or a
  * negative error if a byte never arrived.
  */
-static int fmr_scsi_data_phase(struct scsi_cmnd *cmd, unsigned int *moved,
-			       u8 *status)
+static int fmr_scsi_pio_data(struct scsi_cmnd *cmd, unsigned int *moved,
+			     u8 *status)
 {
 	unsigned int left = scsi_bufflen(cmd);
 	unsigned int done = 0;
@@ -239,6 +260,78 @@ static int fmr_scsi_data_phase(struct scsi_cmnd *cmd, unsigned int *moved,
 	return 0;
 }
 
+/*
+ * Move the data phase with the uPD71071: one chained setup, the adapter
+ * feeds REQ to the controller, and the bounce buffer keeps the 24 bit
+ * address limit out of the block layer.  Returns the number of bytes moved,
+ * or -EAGAIN when this is not a DMA shaped transfer.
+ */
+static int fmr_scsi_dma_data(struct fmr_scsi *host, struct scsi_cmnd *cmd,
+			     unsigned int *moved)
+{
+	if (!IS_ENABLED(CONFIG_SCSI_FMR_DMA))
+		return -EAGAIN;
+
+	unsigned int total = scsi_bufflen(cmd);
+	unsigned int remaining;
+	bool to_memory;
+	int err;
+	u8 st;
+
+	*moved = 0;
+
+	if (!host->dma_buf || !total || total > host->dma_size)
+		return -EAGAIN;
+
+	/* The direction comes from the phase the target is asking for. */
+	if (fmr_scsi_wait(FMR_SCSI_STATUS_REQ, 0, &st))
+		return -ETIMEDOUT;
+	if (st & FMR_SCSI_STATUS_CD)
+		return -EAGAIN;		/* no data phase after all */
+
+	to_memory = st & FMR_SCSI_STATUS_IO;
+
+	if (!to_memory)
+		sg_copy_to_buffer(scsi_sglist(cmd), scsi_sg_count(cmd),
+				  host->dma_buf, total);
+
+	err = fmr_dma_start(FMR_SCSI_DMA_CHANNEL, host->dma_addr, total,
+			    to_memory);
+	if (err)
+		return -EAGAIN;
+
+	fmr_scsi_ctrl(FMR_SCSI_CTRL_WEN | FMR_SCSI_CTRL_DMAE);
+	err = fmr_dma_wait(FMR_SCSI_DMA_CHANNEL);
+	fmr_scsi_ctrl_enable();
+
+	if (err) {
+		remaining = fmr_dma_remaining(FMR_SCSI_DMA_CHANNEL);
+		*moved = remaining > total ? 0 : total - remaining;
+	} else {
+		*moved = total;
+	}
+
+	fmr_dma_stop(FMR_SCSI_DMA_CHANNEL);
+
+	if (to_memory && *moved)
+		sg_copy_from_buffer(scsi_sglist(cmd), scsi_sg_count(cmd),
+				    host->dma_buf, *moved);
+
+	return err;
+}
+
+static int fmr_scsi_data_phase(struct fmr_scsi *host, struct scsi_cmnd *cmd,
+			       unsigned int *moved, u8 *status)
+{
+	int err;
+
+	err = fmr_scsi_dma_data(host, cmd, moved);
+	if (err != -EAGAIN)
+		return err;
+
+	return fmr_scsi_pio_data(cmd, moved, status);
+}
+
 static int fmr_scsi_status_phase(u8 *status)
 {
 	u8 st;
@@ -287,7 +380,7 @@ static void fmr_scsi_run_command(struct fmr_scsi *host, struct scsi_cmnd *cmd)
 		goto stuck;
 
 	phase = "data";
-	err = fmr_scsi_data_phase(cmd, &moved, &status);
+	err = fmr_scsi_data_phase(host, cmd, &moved, &status);
 	if (err)
 		goto stuck;
 
@@ -408,7 +501,15 @@ static int __init fmr_scsi_init(void)
 
 	/* Mask the interrupt: this driver polls instead. */
 	fmr_scsi_reset_bus();
-	fmr_scsi_ctrl(FMR_SCSI_CTRL_WEN);
+	fmr_scsi_ctrl_enable();
+
+	host->dma_size = FMR_SCSI_DMA_MAX;
+	host->dma_buf = fmr_dma_alloc(host->dma_size, &host->dma_addr);
+	if (!host->dma_buf) {
+		dev_info(&shost->shost_gendev,
+			 "no buffer below 16 MiB, transfers stay polled\n");
+		host->dma_size = 0;
+	}
 
 	shost->irq = 0;
 	shost->max_lun = 1;

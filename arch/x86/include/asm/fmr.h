@@ -93,7 +93,9 @@
 #define FMR_SCSI_CTRL		0xc32
 
 #ifndef __ASSEMBLY__
+#include <linux/dma-mapping.h>
 #include <linux/init.h>
+#include <linux/types.h>
 
 struct rtc_time;
 struct timespec64;
@@ -107,6 +109,16 @@ void fmr_get_wallclock(struct timespec64 *now);
 int fmr_set_wallclock(const struct timespec64 *now);
 int fmr_rtc_read_time(struct rtc_time *tm);
 int fmr_rtc_set_time(const struct rtc_time *tm);
+
+/* arch/x86/platform/fmr/fmr_dma.c */
+void __init fmr_dma_init(void);
+int fmr_dma_start(unsigned int channel, unsigned long phys,
+		  unsigned int count, bool to_memory);
+void fmr_dma_stop(unsigned int channel);
+int fmr_dma_wait(unsigned int channel);
+unsigned int fmr_dma_remaining(unsigned int channel);
+void *fmr_dma_alloc(size_t size, dma_addr_t *addr);
+void fmr_dma_free(void *buf, size_t size);
 #else
 static inline void __init fmr_init_platform(void) { }
 #endif

@@ -1540,6 +1540,23 @@ config SCSI_FMR
 	  The adapter is driven byte at a time through 0xc30/0xc32 and is
 	  polled, so transfers are slow: about 1 MB/s at best.
 
+config SCSI_FMR_DMA
+	bool "Move the FMR SCSI data phase with the uPD71071"
+	depends on SCSI_FMR
+	help
+	  Hand the data phase of each SCSI command to DMA channel 1 of the
+	  on-board uPD71071 instead of polling the data register.  This is
+	  what the machine's own firmware does and it is the only way to get
+	  more than about 1 MB/s out of the adapter.
+
+	  It is off by default because it could not be verified: the
+	  emulated target re-asserts the SCSI request line 1 us after each
+	  acknowledge and the emulated uPD71071 fetches a byte per machine
+	  cycle, so the controller reads the data register again before the
+	  target has refilled it.  The result is a corrupted first transfer
+	  and a phase that never finishes.  Say N unless you can test it on
+	  hardware.
+
 config SCSI_FM
 	bool "FM-TOWNS SCSI support"
 	depends on X86_TOWNS
