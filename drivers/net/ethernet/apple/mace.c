@@ -23,6 +23,9 @@
 #include <asm/dbdma.h>
 #include <asm/io.h>
 #include <asm/macio.h>
+#ifdef CONFIG_NBPMAC
+#include <asm/nbpmac.h>
+#endif
 
 #include "mace.h"
 
@@ -40,6 +43,31 @@ static int port_aaui = -1;
 
 /* Bits in transmit DMA status */
 #define TX_DMA_ERR	0x80
+
+#ifdef CONFIG_NBPMAC
+struct mace_pdm_dma {
+	volatile unsigned char	xmtcs;
+	unsigned char		pad0[1031];
+	volatile unsigned char	rcvcs;
+	unsigned char		pad1[7];
+	volatile unsigned char	rcvhp;
+	unsigned char		pad2[3];
+	volatile unsigned char	rcvtp;
+	unsigned char		pad3[15];
+	volatile unsigned char	xmtbch_0;
+	volatile unsigned char	xmtbcl_0;
+	unsigned char		pad4[14];
+	volatile unsigned char	xmtbch_1;
+	volatile unsigned char	xmtbcl_1;
+	unsigned char		pad5[15];
+};
+
+#define PDM_EDMA_IF	0x80
+#define PDM_EDMA_OVERRUN	0x40
+#define PDM_EDMA_IE	0x08
+#define PDM_EDMA_DMARUN	0x02
+#define PDM_EDMA_RST	0x01
+#endif
 
 struct mace_data {
     volatile struct mace __iomem *mace;
@@ -65,6 +93,12 @@ struct mace_data {
     int chipid;
     struct macio_dev *mdev;
     spinlock_t lock;
+#ifdef CONFIG_NBPMAC
+    volatile struct mace_pdm_dma __iomem *pdm_dma;
+    void __iomem *pdm_dma_virt;
+    struct sk_buff *pdm_tx_buf;
+    unsigned char pdm_tx_active;
+#endif
 };
 
 /*
@@ -90,6 +124,16 @@ static void mace_tx_timeout(struct timer_list *t);
 static inline void dbdma_reset(volatile struct dbdma_regs __iomem *dma);
 static inline void mace_clean_rings(struct mace_data *mp);
 static void __mace_set_address(struct net_device *dev, const void *addr);
+static void mace_handle_misc_intrs(struct mace_data *mp, int intr,
+				   struct net_device *dev);
+#ifdef CONFIG_NBPMAC
+static void mace_pdm_reset_recv(struct net_device *dev);
+static void mace_pdm_tx_timeout(struct net_device *dev, struct mace_data *mp);
+static netdev_tx_t mace_pdm_xmit_start(struct sk_buff *skb, struct net_device *dev);
+static void mace_pdm_interrupt(struct net_device *dev, struct mace_data *mp, int intr);
+static void mace_pdm_rx(struct net_device *dev, struct mace_data *mp, u8 dma_status);
+static void mace_pdm_tx_done(struct net_device *dev, struct mace_data *mp);
+#endif
 
 /*
  * If we can't get a skbuff when we need it, we use this area for DMA.
@@ -112,6 +156,7 @@ static int mace_probe(struct macio_dev *mdev, const struct of_device_id *match)
 	struct mace_data *mp;
 	const unsigned char *addr;
 	u8 macaddr[ETH_ALEN];
+	int amic = 0;
 	int j, rev, rc = -EBUSY;
 
 	if (macio_resource_count(mdev) != 3 || macio_irq_count(mdev) != 3) {
@@ -120,21 +165,43 @@ static int mace_probe(struct macio_dev *mdev, const struct of_device_id *match)
 		return -ENODEV;
 	}
 
+#ifdef CONFIG_NBPMAC
+	amic = of_node_name_eq(mace, "mace-amic");
+#endif
+
 	addr = of_get_property(mace, "mac-address", NULL);
-	if (addr == NULL) {
+	if (addr == NULL)
 		addr = of_get_property(mace, "local-mac-address", NULL);
-		if (addr == NULL) {
-			printk(KERN_ERR "Can't get mac-address for MACE %pOF\n",
-			       mace);
-			return -ENODEV;
+	if (addr != NULL) {
+		rev = addr[0] == 0 && addr[1] == 0xA0;
+		for (j = 0; j < 6; ++j)
+			macaddr[j] = rev ? bitrev8(addr[j]) : addr[j];
+	} else if (amic) {
+#ifdef CONFIG_NBPMAC
+		phys_addr_t prom_phys = macio_resource_start(mdev, 2);
+		void __iomem *prom = ioremap(prom_phys & PAGE_MASK, PAGE_SIZE);
+		unsigned long off = prom_phys & ~PAGE_MASK;
+
+		if (prom == NULL) {
+			printk(KERN_ERR "MACE: can't map PROM for %pOF\n", mace);
+			return -ENOMEM;
 		}
+		for (j = 0; j < 6; ++j)
+			macaddr[j] = bitrev8(readb(prom + off + j * 16));
+		iounmap(prom);
+#else
+		return -ENODEV;
+#endif
+	} else {
+		printk(KERN_ERR "Can't get mac-address for MACE %pOF\n", mace);
+		return -ENODEV;
 	}
 
 	/*
 	 * lazy allocate the driver-wide dummy buffer. (Note that we
 	 * never have more than one MACE in the system anyway)
 	 */
-	if (dummy_buf == NULL) {
+	if (!amic && dummy_buf == NULL) {
 		dummy_buf = kmalloc(RX_BUFLEN+2, GFP_KERNEL);
 		if (dummy_buf == NULL)
 			return -ENOMEM;
@@ -165,10 +232,6 @@ static int mace_probe(struct macio_dev *mdev, const struct of_device_id *match)
 	}
 	dev->irq = macio_irq(mdev, 0);
 
-	rev = addr[0] == 0 && addr[1] == 0xA0;
-	for (j = 0; j < 6; ++j) {
-		macaddr[j] = rev ? bitrev8(addr[j]): addr[j];
-	}
 	eth_hw_addr_set(dev, macaddr);
 	mp->chipid = (in_8(&mp->mace->chipid_hi) << 8) |
 			in_8(&mp->mace->chipid_lo);
@@ -177,21 +240,45 @@ static int mace_probe(struct macio_dev *mdev, const struct of_device_id *match)
 	mp = netdev_priv(dev);
 	mp->maccc = ENXMT | ENRCV;
 
-	mp->tx_dma = ioremap(macio_resource_start(mdev, 1), 0x1000);
-	if (mp->tx_dma == NULL) {
-		printk(KERN_ERR "MACE: can't map TX DMA resources !\n");
-		rc = -ENOMEM;
-		goto err_unmap_io;
-	}
-	mp->tx_dma_intr = macio_irq(mdev, 1);
+#ifdef CONFIG_NBPMAC
+	if (amic) {
+		unsigned int dmalen = macio_resource_len(mdev, 1);
 
-	mp->rx_dma = ioremap(macio_resource_start(mdev, 2), 0x1000);
-	if (mp->rx_dma == NULL) {
-		printk(KERN_ERR "MACE: can't map RX DMA resources !\n");
-		rc = -ENOMEM;
-		goto err_unmap_tx_dma;
+		if (!dmalen)
+			dmalen = 0x444;
+		mp->pdm_dma = ioremap(macio_resource_start(mdev, 1), dmalen);
+		if (mp->pdm_dma == NULL) {
+			printk(KERN_ERR "MACE: can't map AMIC DMA resources !\n");
+			rc = -ENOMEM;
+			goto err_unmap_io;
+		}
+		mp->pdm_dma_virt = nbpmac_pdm_dma_virt();
+		if (!mp->pdm_dma_virt || !nbpmac_pdm_dma_phys()) {
+			printk(KERN_ERR "MACE: PDM DMA buffer unavailable\n");
+			rc = -ENODEV;
+			goto err_unmap_rx_dma;
+		}
+		mp->tx_dma_intr = macio_irq(mdev, 1);
+		mp->rx_dma_intr = macio_irq(mdev, 2);
+	} else
+#endif
+	{
+		mp->tx_dma = ioremap(macio_resource_start(mdev, 1), 0x1000);
+		if (mp->tx_dma == NULL) {
+			printk(KERN_ERR "MACE: can't map TX DMA resources !\n");
+			rc = -ENOMEM;
+			goto err_unmap_io;
+		}
+		mp->tx_dma_intr = macio_irq(mdev, 1);
+
+		mp->rx_dma = ioremap(macio_resource_start(mdev, 2), 0x1000);
+		if (mp->rx_dma == NULL) {
+			printk(KERN_ERR "MACE: can't map RX DMA resources !\n");
+			rc = -ENOMEM;
+			goto err_unmap_tx_dma;
+		}
+		mp->rx_dma_intr = macio_irq(mdev, 2);
 	}
-	mp->rx_dma_intr = macio_irq(mdev, 2);
 
 	mp->tx_cmds = (volatile struct dbdma_cmd *) DBDMA_ALIGN(mp + 1);
 	mp->rx_cmds = mp->tx_cmds + NCMDS_TX * N_TX_RING + 1;
@@ -229,15 +316,39 @@ static int mace_probe(struct macio_dev *mdev, const struct of_device_id *match)
 		printk(KERN_ERR "MACE: can't get irq %d\n", dev->irq);
 		goto err_unmap_rx_dma;
 	}
-	rc = request_irq(mp->tx_dma_intr, mace_txdma_intr, 0, "MACE-txdma", dev);
-	if (rc) {
-		printk(KERN_ERR "MACE: can't get irq %d\n", mp->tx_dma_intr);
-		goto err_free_irq;
-	}
-	rc = request_irq(mp->rx_dma_intr, mace_rxdma_intr, 0, "MACE-rxdma", dev);
-	if (rc) {
-		printk(KERN_ERR "MACE: can't get irq %d\n", mp->rx_dma_intr);
-		goto err_free_tx_irq;
+#ifdef CONFIG_NBPMAC
+	if (amic) {
+		rc = request_irq(mp->tx_dma_intr, mace_interrupt, 0,
+				 "MACE-txdma", dev);
+		if (rc) {
+			printk(KERN_ERR "MACE: can't get irq %d\n",
+			       mp->tx_dma_intr);
+			goto err_free_irq;
+		}
+		rc = request_irq(mp->rx_dma_intr, mace_interrupt, 0,
+				 "MACE-rxdma", dev);
+		if (rc) {
+			printk(KERN_ERR "MACE: can't get irq %d\n",
+			       mp->rx_dma_intr);
+			goto err_free_tx_irq;
+		}
+	} else
+#endif
+	{
+		rc = request_irq(mp->tx_dma_intr, mace_txdma_intr, 0,
+				 "MACE-txdma", dev);
+		if (rc) {
+			printk(KERN_ERR "MACE: can't get irq %d\n",
+			       mp->tx_dma_intr);
+			goto err_free_irq;
+		}
+		rc = request_irq(mp->rx_dma_intr, mace_rxdma_intr, 0,
+				 "MACE-rxdma", dev);
+		if (rc) {
+			printk(KERN_ERR "MACE: can't get irq %d\n",
+			       mp->rx_dma_intr);
+			goto err_free_tx_irq;
+		}
 	}
 
 	rc = register_netdev(dev);
@@ -259,9 +370,15 @@ static int mace_probe(struct macio_dev *mdev, const struct of_device_id *match)
  err_free_irq:
 	free_irq(macio_irq(mdev, 0), dev);
  err_unmap_rx_dma:
-	iounmap(mp->rx_dma);
+#ifdef CONFIG_NBPMAC
+	if (mp->pdm_dma)
+		iounmap(mp->pdm_dma);
+#endif
+	if (mp->rx_dma)
+		iounmap(mp->rx_dma);
  err_unmap_tx_dma:
-	iounmap(mp->tx_dma);
+	if (mp->tx_dma)
+		iounmap(mp->tx_dma);
  err_unmap_io:
 	iounmap(mp->mace);
  err_free:
@@ -289,8 +406,14 @@ static void mace_remove(struct macio_dev *mdev)
 	free_irq(mp->tx_dma_intr, dev);
 	free_irq(mp->rx_dma_intr, dev);
 
-	iounmap(mp->rx_dma);
-	iounmap(mp->tx_dma);
+#ifdef CONFIG_NBPMAC
+	if (mp->pdm_dma)
+		iounmap(mp->pdm_dma);
+#endif
+	if (mp->rx_dma)
+		iounmap(mp->rx_dma);
+	if (mp->tx_dma)
+		iounmap(mp->tx_dma);
 	iounmap(mp->mace);
 
 	free_netdev(dev);
@@ -319,6 +442,19 @@ static void mace_reset(struct net_device *dev)
     volatile struct mace __iomem *mb = mp->mace;
     int i;
 
+#ifdef CONFIG_NBPMAC
+    if (mp->pdm_dma) {
+	volatile struct mace_pdm_dma __iomem *edma = mp->pdm_dma;
+
+	out_8(&edma->rcvcs, PDM_EDMA_RST);
+	out_8(&edma->xmtcs, PDM_EDMA_RST);
+	out_8(&mb->maccc, 0);
+	out_8(&mb->fifocc, in_8(&mb->fifocc) | RCVFWU);
+	out_8(&mb->fifocc, in_8(&mb->fifocc) | XMTFWU);
+	i = in_8(&mb->ir);
+    }
+#endif
+
     /* soft-reset the chip */
     i = 200;
     while (--i) {
@@ -340,7 +476,12 @@ static void mace_reset(struct net_device *dev)
 
     out_8(&mb->biucc, XMTSP_64);
     out_8(&mb->utr, RTRD);
-    out_8(&mb->fifocc, RCVFW_32 | XMTFW_16 | XMTFWU | RCVFWU | XMTBRST);
+#ifdef CONFIG_NBPMAC
+    if (mp->pdm_dma)
+	out_8(&mb->fifocc, RCVFW_64 | XMTFW_16 | XMTFWU | RCVFWU);
+    else
+#endif
+	out_8(&mb->fifocc, RCVFW_32 | XMTFW_16 | XMTFWU | RCVFWU | XMTBRST);
     out_8(&mb->xmtfc, AUTO_PAD_XMIT); /* auto-pad short frames */
     out_8(&mb->rcvfc, 0);
 
@@ -362,6 +503,11 @@ static void mace_reset(struct net_device *dev)
     if (mp->chipid != BROKEN_ADDRCHG_REV)
 	out_8(&mb->iac, 0);
 
+#ifdef CONFIG_NBPMAC
+    if (mp->pdm_dma)
+	out_8(&mb->plscc, PORTSEL_AUI);
+    else
+#endif
     if (mp->port_aaui)
 	out_8(&mb->plscc, PORTSEL_AUI + ENPLSIO);
     else
@@ -428,6 +574,242 @@ static inline void mace_clean_rings(struct mace_data *mp)
     }
 }
 
+#ifdef CONFIG_NBPMAC
+static void mace_pdm_reset_recv(struct net_device *dev)
+{
+    struct mace_data *mp = netdev_priv(dev);
+    volatile struct mace __iomem *mb = mp->mace;
+    volatile struct mace_pdm_dma __iomem *edma = mp->pdm_dma;
+    u8 maccc = in_8(&mb->maccc);
+
+    out_8(&mb->maccc, maccc & ~ENRCV);
+    out_8(&edma->rcvcs, PDM_EDMA_RST);
+    out_8(&mb->fifocc, in_8(&mb->fifocc) & ~RCVFWU);
+    out_8(&mb->maccc, maccc);
+    out_8(&mb->maccc, maccc | ENXMT | ENRCV);
+    out_8(&edma->rcvcs, PDM_EDMA_DMARUN | PDM_EDMA_IE);
+    out_8(&edma->rcvtp, in_8(&edma->rcvhp));
+}
+
+static void mace_pdm_rx(struct net_device *dev, struct mace_data *mp,
+		       u8 dma_status)
+{
+    volatile struct mace_pdm_dma __iomem *edma = mp->pdm_dma;
+    u8 __iomem *rxbuf = mp->pdm_dma_virt + NBPMAC_PDM_MACE_RX_OFFSET;
+    const unsigned int rxsize = NBPMAC_PDM_MACE_RX_SIZE;
+    u8 hdr[8];
+    unsigned int pointer, slot_off, next;
+    unsigned int len, frame_len;
+    int truelen;
+
+    if ((dma_status & PDM_EDMA_IF) == 0) {
+	out_8(&edma->rcvcs, PDM_EDMA_DMARUN | PDM_EDMA_IE);
+	return;
+    }
+
+    out_8(&edma->rcvcs, PDM_EDMA_DMARUN | PDM_EDMA_IF);
+
+    if (dma_status & PDM_EDMA_OVERRUN) {
+	out_8(&edma->rcvcs, PDM_EDMA_OVERRUN);
+	++dev->stats.rx_errors;
+	++dev->stats.rx_over_errors;
+	mace_pdm_reset_recv(dev);
+	return;
+    }
+
+    for (;;) {
+	pointer = in_8(&edma->rcvtp);
+	if (in_8(&edma->rcvhp) == pointer)
+	    break;
+
+	slot_off = pointer << 8;
+	if (slot_off + sizeof(hdr) > rxsize) {
+	    ++dev->stats.rx_errors;
+	    mace_pdm_reset_recv(dev);
+	    return;
+	}
+
+	memcpy_fromio(hdr, rxbuf + slot_off, sizeof(hdr));
+	len = (hdr[0] << 8) | hdr[1];
+	if (len & 0xf000) {
+	    ++dev->stats.rx_errors;
+	    mace_pdm_reset_recv(dev);
+	    return;
+	}
+	len &= 0x0fff;
+
+	next = (slot_off + 8 + len + 0xff) & ~0xffU;
+	if (next >= rxsize)
+	    next -= rxsize;
+
+	truelen = (int)len - ETH_HLEN - ETH_FCS_LEN;
+	if (truelen < 0) {
+	    ++dev->stats.rx_errors;
+	    ++dev->stats.rx_length_errors;
+	    mace_pdm_reset_recv(dev);
+	    return;
+	}
+
+	frame_len = len - ETH_FCS_LEN;
+	{
+	    struct sk_buff *skb = netdev_alloc_skb(dev, frame_len + 2);
+	    u8 *dst;
+	    unsigned int data_off = slot_off + 8;
+
+	    if (!skb) {
+		++dev->stats.rx_dropped;
+		out_8(&edma->rcvtp, (next >> 8) & 0xff);
+		continue;
+	    }
+	    skb_reserve(skb, 2);
+	    dst = skb_put(skb, frame_len);
+	    if (data_off + frame_len <= rxsize) {
+		memcpy_fromio(dst, rxbuf + data_off, frame_len);
+	    } else {
+		unsigned int first = rxsize - data_off;
+
+		memcpy_fromio(dst, rxbuf + data_off, first);
+		memcpy_fromio(dst + first, rxbuf, frame_len - first);
+	    }
+	    skb->protocol = eth_type_trans(skb, dev);
+	    dev->stats.rx_bytes += skb->len;
+	    ++dev->stats.rx_packets;
+	    netif_rx(skb);
+	}
+
+	out_8(&edma->rcvtp, (next >> 8) & 0xff);
+    }
+
+    out_8(&edma->rcvcs, PDM_EDMA_DMARUN | PDM_EDMA_IE);
+}
+
+static void mace_pdm_tx_done(struct net_device *dev, struct mace_data *mp)
+{
+    volatile struct mace __iomem *mb = mp->mace;
+    volatile struct mace_pdm_dma __iomem *edma = mp->pdm_dma;
+    struct sk_buff *skb;
+    u8 status;
+
+    (void)in_8(&edma->xmtcs);
+    out_8(&edma->xmtcs, PDM_EDMA_IF);
+    (void)in_8(&mb->xmtrc);
+    out_8(&edma->xmtbch_1, 0);
+    out_8(&edma->xmtbcl_1, 0);
+
+    status = in_8(&mb->xmtfs);
+    if (!mp->pdm_tx_active)
+	return;
+    if ((status & XMTSV) == 0)
+	return;
+    if (status & (UFLO | LCOL | LCAR | RTRY)) {
+	(void)in_8(&mb->fifofc);
+	++dev->stats.tx_errors;
+	if (status & LCAR)
+	    ++dev->stats.tx_carrier_errors;
+	if (status & (UFLO | LCOL | RTRY))
+	    ++dev->stats.tx_aborted_errors;
+    } else {
+	dev->stats.tx_bytes += mp->pdm_tx_buf->len;
+	++dev->stats.tx_packets;
+    }
+
+    skb = mp->pdm_tx_buf;
+    mp->pdm_tx_buf = NULL;
+    mp->pdm_tx_active = 0;
+    del_timer(&mp->tx_timeout);
+    mp->timeout_active = 0;
+    dev_consume_skb_irq(skb);
+    netif_wake_queue(dev);
+}
+
+static void mace_pdm_interrupt(struct net_device *dev, struct mace_data *mp,
+			       int intr)
+{
+    volatile struct mace_pdm_dma __iomem *edma = mp->pdm_dma;
+    u8 rcvcs = in_8(&edma->rcvcs);
+    u8 xmtcs = in_8(&edma->xmtcs);
+
+    if ((intr & XMTINT) || (xmtcs & PDM_EDMA_IF))
+	mace_pdm_tx_done(dev, mp);
+    if ((intr & RCVINT) || (rcvcs & PDM_EDMA_IF))
+	mace_pdm_rx(dev, mp, rcvcs);
+}
+
+static netdev_tx_t mace_pdm_xmit_start(struct sk_buff *skb,
+				       struct net_device *dev)
+{
+    struct mace_data *mp = netdev_priv(dev);
+    volatile struct mace_pdm_dma __iomem *edma = mp->pdm_dma;
+    unsigned long flags;
+    unsigned int len, xmit_len;
+
+    spin_lock_irqsave(&mp->lock, flags);
+    if (mp->pdm_tx_active) {
+	netif_stop_queue(dev);
+	spin_unlock_irqrestore(&mp->lock, flags);
+	return NETDEV_TX_BUSY;
+    }
+
+    len = skb->len;
+    if (len > ETH_FRAME_LEN) {
+	printk(KERN_DEBUG "mace: xmit frame too long (%d)\n", len);
+	len = ETH_FRAME_LEN;
+    }
+    xmit_len = len < ETH_ZLEN ? ETH_ZLEN : len;
+    memcpy_toio(mp->pdm_dma_virt + NBPMAC_PDM_MACE_TX1_OFFSET,
+		skb->data, len);
+    if (len < ETH_ZLEN)
+	memset_io(mp->pdm_dma_virt + NBPMAC_PDM_MACE_TX1_OFFSET + len,
+		  0, ETH_ZLEN - len);
+
+    out_8(&edma->xmtbch_1, (xmit_len >> 8) & 0xf);
+    out_8(&edma->xmtbcl_1, xmit_len & 0xff);
+    (void)in_8(&edma->xmtcs);
+
+    mp->pdm_tx_buf = skb;
+    mp->pdm_tx_active = 1;
+    mace_set_timeout(dev);
+    out_8(&edma->xmtcs, PDM_EDMA_DMARUN | PDM_EDMA_IE);
+    netif_stop_queue(dev);
+    spin_unlock_irqrestore(&mp->lock, flags);
+
+    return NETDEV_TX_OK;
+}
+
+static void mace_pdm_tx_timeout(struct net_device *dev, struct mace_data *mp)
+{
+    volatile struct mace __iomem *mb = mp->mace;
+    volatile struct mace_pdm_dma __iomem *edma = mp->pdm_dma;
+
+    mp->timeout_active = 0;
+    if (!mp->pdm_tx_active)
+	return;
+
+    mace_handle_misc_intrs(mp, in_8(&mb->ir), dev);
+    printk(KERN_ERR "mace: transmit timeout - resetting\n");
+    out_8(&mb->maccc, 0);
+    mace_reset(dev);
+
+    if (mp->pdm_tx_buf) {
+	dev_kfree_skb_irq(mp->pdm_tx_buf);
+	mp->pdm_tx_buf = NULL;
+    }
+    ++dev->stats.tx_errors;
+
+    out_8(&edma->xmtcs, PDM_EDMA_RST);
+    out_8(&edma->xmtcs, PDM_EDMA_IF);
+    out_8(&edma->xmtcs, 0);
+
+    out_8(&mb->imr, 0xff);
+    out_8(&mb->maccc, mp->maccc);
+    out_8(&edma->rcvcs, PDM_EDMA_DMARUN | PDM_EDMA_IE);
+    out_8(&edma->rcvtp, in_8(&edma->rcvhp));
+
+    mp->pdm_tx_active = 0;
+    netif_wake_queue(dev);
+}
+#endif
+
 static int mace_open(struct net_device *dev)
 {
     struct mace_data *mp = netdev_priv(dev);
@@ -441,6 +823,21 @@ static int mace_open(struct net_device *dev)
 
     /* reset the chip */
     mace_reset(dev);
+
+#ifdef CONFIG_NBPMAC
+    if (mp->pdm_dma) {
+	volatile struct mace_pdm_dma __iomem *edma = mp->pdm_dma;
+
+	out_8(&edma->rcvtp, 0);
+	out_8(&edma->xmtcs, PDM_EDMA_IF);
+	out_8(&edma->rcvcs, PDM_EDMA_DMARUN | PDM_EDMA_IF);
+	out_8(&mb->maccc, mp->maccc);
+	out_8(&mb->imr, 0xff);
+	out_8(&edma->rcvcs, PDM_EDMA_DMARUN | PDM_EDMA_IE);
+	netif_start_queue(dev);
+	return 0;
+    }
+#endif
 
     /* initialize list of sk_buffs for receiving and set up recv dma */
     mace_clean_rings(mp);
@@ -509,6 +906,24 @@ static int mace_close(struct net_device *dev)
     out_8(&mb->maccc, 0);
     out_8(&mb->imr, 0xff);		/* disable all intrs */
 
+#ifdef CONFIG_NBPMAC
+    if (mp->pdm_dma) {
+	volatile struct mace_pdm_dma __iomem *edma = mp->pdm_dma;
+
+	out_8(&edma->rcvcs, PDM_EDMA_RST);
+	out_8(&edma->xmtcs, PDM_EDMA_RST);
+	del_timer_sync(&mp->tx_timeout);
+	mp->timeout_active = 0;
+	if (mp->pdm_tx_buf) {
+	    dev_kfree_skb_any(mp->pdm_tx_buf);
+	    mp->pdm_tx_buf = NULL;
+	}
+	mp->pdm_tx_active = 0;
+	netif_stop_queue(dev);
+	return 0;
+    }
+#endif
+
     /* disable rx and tx dma */
     rd->control = cpu_to_le32((RUN|PAUSE|FLUSH|WAKE) << 16); /* clear run bit */
     td->control = cpu_to_le32((RUN|PAUSE|FLUSH|WAKE) << 16); /* clear run bit */
@@ -536,6 +951,11 @@ static netdev_tx_t mace_xmit_start(struct sk_buff *skb, struct net_device *dev)
     volatile struct dbdma_cmd *cp, *np;
     unsigned long flags;
     int fill, next, len;
+
+#ifdef CONFIG_NBPMAC
+    if (mp->pdm_dma)
+	return mace_pdm_xmit_start(skb, dev);
+#endif
 
     /* see if there's a free slot in the tx ring */
     spin_lock_irqsave(&mp->lock, flags);
@@ -673,6 +1093,14 @@ static irqreturn_t mace_interrupt(int irq, void *dev_id)
     intr = in_8(&mb->ir);		/* read interrupt register */
     in_8(&mb->xmtrc);			/* get retries */
     mace_handle_misc_intrs(mp, intr, dev);
+
+#ifdef CONFIG_NBPMAC
+    if (mp->pdm_dma) {
+	mace_pdm_interrupt(dev, mp, intr);
+	spin_unlock_irqrestore(&mp->lock, flags);
+	return IRQ_HANDLED;
+    }
+#endif
 
     i = mp->tx_empty;
     while (in_8(&mb->pr) & XMTSV) {
@@ -815,6 +1243,13 @@ static void mace_tx_timeout(struct timer_list *t)
     int i;
 
     spin_lock_irqsave(&mp->lock, flags);
+#ifdef CONFIG_NBPMAC
+    if (mp->pdm_dma) {
+	mace_pdm_tx_timeout(dev, mp);
+	spin_unlock_irqrestore(&mp->lock, flags);
+	return;
+    }
+#endif
     mp->timeout_active = 0;
     if (mp->tx_active == 0 && !mp->tx_bad_runt)
 	goto out;
@@ -990,6 +1425,11 @@ static const struct of_device_id mace_match[] =
 	{
 	.name 		= "mace",
 	},
+#ifdef CONFIG_NBPMAC
+	{
+	.name		= "mace-amic",
+	},
+#endif
 	{},
 };
 MODULE_DEVICE_TABLE (of, mace_match);
