@@ -11,6 +11,13 @@ KBUILD_DEFCONFIG := defconfig
 # the port is known to be correct at -O2 again.
 KBUILD_CFLAGS := $(subst -O2,-O1,$(KBUILD_CFLAGS))
 KBUILD_CFLAGS += -pipe -mgnu -fno-pic -fno-strict-aliasing
+
+# GCC turns a chain of equality tests into a bit test whose shift count is
+# the value under test, and the loop invariant motion pass may then hoist
+# that shift out of the range check that guards it.  A shift count of 32 or
+# more raises a reserved operand fault on the VAX instead of being ignored,
+# so keep the pass from moving those shifts out of their guard.
+KBUILD_CFLAGS += -fno-move-loop-invariants
 KBUILD_AFLAGS += -mgnu
 
 core-y		+= arch/vax/boot/ arch/vax/kernel/ arch/vax/mm/
