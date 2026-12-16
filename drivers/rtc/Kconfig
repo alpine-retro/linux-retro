@@ -145,6 +145,15 @@ config RTC_INTF_DEV_UIE_EMUL
 	  clock several times per second, please enable this option
 	  only if you know that you really need it.
 
+config RTC_DRV_WTC
+	tristate "VAX watch chip"
+	depends on VAX
+	help
+	  If you say yes here you get support for the Dallas watch chip that
+	  keeps the time of day on the desktop VAXen.  It sits in the non
+	  volatile RAM page of the 4xx machines, next to the battery backed
+	  RAM.
+
 config RTC_DRV_TODR
 	tristate "VAX Time Of Day Register"
 	depends on VAX

@@ -315,6 +315,9 @@ static int __init ka43_platform_device_init(void)
 
         platform_device_register(&ka43_diag_led_device);
 
+        if (IS_ERR(platform_device_register_simple("wtc", -1, NULL, 0)))
+                pr_warn("KA43: unable to register the watch chip device\n");
+
         retval = platform_device_register(&ka43_vsbus_device);
         if (!retval) {
 #ifdef CONFIG_VSBUS
