@@ -6,14 +6,6 @@
 config PGTABLE_LEVELS
 	default 3
 
-config CMDLINE
-	string "Default kernel command line"
-	default ""
-	help
-	  Command line to append to whatever the boot block hands over.
-	  Say something like "console=vaxcons" to make the machine console
-	  the one /dev/console binds to.
-
 config VAX
 	bool
 	default y
