@@ -12,8 +12,10 @@
 
 #include <linux/init.h>
 #include <linux/device.h>
+#include <linux/io.h>
 
 #include <asm/bus/qbus.h>
+#include <asm/ioprobe.h>
 
 #define QBUS_DEBUG 0
 
@@ -81,6 +83,79 @@ void *qbus_ioremap(struct device *busdev, unsigned int bus_addr, unsigned int si
 }
 
 
+
+/*
+ * Autoconfiguration.
+ *
+ * Reading an I/O page address that no option drives raises a machine
+ * check on the VAX.  The probe helpers turn that into a plain "no" by
+ * making the machine check handler resume at a fixed address, so the
+ * adapter can ask the bus what is fitted instead of assuming the
+ * standard layout of the machine.
+ *
+ * A board answers in more than one address of the I/O page, and the
+ * first one is its CSR, so anything that follows an address that also
+ * answered is part of the board found before it.
+ *
+ * What a board *is* cannot be read back: DEC STD 032 puts an
+ * autoconfiguration ROM at the base of the board's I/O page space which
+ * carries the board type together with the CSR and the vector it wants,
+ * but neither the simulators nor the older buses this port knows about
+ * model it.  The boards are therefore recognised by the address they
+ * are wired to, and a scan reports the ones we have no table entry for.
+ */
+
+void qbus_scan_iospace(struct qbus_scan *scan, const char *busname,
+		       void __iomem *iospace)
+{
+	unsigned int csr;
+
+	memset(scan, 0, sizeof(*scan));
+	scan->busname = busname;
+
+	for (csr = 0; csr < QBUS_IOSPAGE_SIZE; csr += QBUS_OPTION_ALIGN) {
+		if (iospace_probew(iospace + csr))
+			set_bit(csr / QBUS_OPTION_ALIGN, scan->present);
+	}
+}
+
+bool qbus_option_present(const struct qbus_scan *scan, unsigned int csr)
+{
+	if (csr >= QBUS_IOSPAGE_SIZE)
+		return false;
+
+	return test_bit(csr / QBUS_OPTION_ALIGN, scan->present);
+}
+
+static bool qbus_start_of_option(const struct qbus_scan *scan, unsigned int csr)
+{
+	if (csr == 0)
+		return true;
+
+	return !test_bit((csr - QBUS_OPTION_ALIGN) / QBUS_OPTION_ALIGN,
+			 scan->present);
+}
+
+void qbus_report_unclaimed(const struct qbus_scan *scan,
+			   const struct qbus_option *options, unsigned int count)
+{
+	unsigned int csr, i;
+
+	for (csr = 0; csr < QBUS_IOSPAGE_SIZE; csr += QBUS_OPTION_ALIGN) {
+		if (!qbus_option_present(scan, csr) ||
+		    !qbus_start_of_option(scan, csr))
+			continue;
+
+		for (i = 0; i < count; i++)
+			if (options[i].csr == csr)
+				break;
+		if (i < count)
+			continue;
+
+		pr_info("qbus: %s: something answers at 0o%o and has no driver\n",
+			scan->busname, QBUS_OCTAL_CSR(csr));
+	}
+}
 
 /* These functions support the QBUS device type for the driver model */
 

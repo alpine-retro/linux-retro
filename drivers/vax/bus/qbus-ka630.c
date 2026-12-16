@@ -8,13 +8,14 @@
  * what the CQBIC does.  The two adapters differ in how they are found
  * and in how a Q-bus address is turned into a DMA address.
  *
- * A KA630 cannot tell whether a Q-bus slot is occupied: reading or
- * writing an address that nobody answers machine checks, just as it
- * does on the real machine.  Scanning the I/O page for devices is
- * therefore not possible, so this adapter describes the standard Q-bus
- * configuration of the machine instead.  A device that is not there
- * will still be probed and will machine check, exactly as it would on
- * hardware; leave the driver for it out of the kernel instead.
+ * A KA630 cannot tell whether a Q-bus slot is occupied in the way a
+ * PCI bus can: reading or writing an address that nobody answers
+ * machine checks, just as it does on the real machine.  The Q-bus bus
+ * type turns that machine check into a "not there" answer, so this
+ * adapter asks the I/O page which of the boards it knows about are
+ * fitted instead of assuming the standard configuration of the machine.
+ * A board that is not there is simply not registered, and its driver,
+ * if it was built in, has nothing to bind to.
  */
 
 #include <linux/init.h>
@@ -57,27 +58,27 @@ struct ka630_qbus_device {
  * is only built in when its driver is, and the driver's probe still
  * has the last word on whether it wants the device.
  */
-static const struct ka630_qbus_device ka630_qbus_devices[] = {
+static const struct qbus_option ka630_qbus_devices[] = {
 #ifdef CONFIG_DZ
-	{ 0x040, 0x0c0 },	/* DZV11 at 0o760100, vectors 0o300/0o304 */
+	{ 0x040, 0x0c0, "DZV11" },	/* 0o760100, vectors 0o300/0o304 */
 #endif
 #ifdef CONFIG_BLK_DEV_RQ
-	{ 0x1468, 0x000 },	/* RQDX3 at 0o772150, vector is programmable */
+	{ 0x1468, 0x000, "RQDX3" },	/* 0o772150, vector is programmable */
 #endif
 #ifdef CONFIG_TS11
-	{ 0x1550, 0x094 },	/* TS11 at 0o772520, vector 0o224 */
+	{ 0x1550, 0x094, "TS11" },	/* 0o772520, vector 0o224 */
 #endif
 #ifdef CONFIG_TQ
-	{ 0x1940, 0x000 },	/* TQK50 at 0o774500, vector is programmable */
+	{ 0x1940, 0x000, "TQK50" },	/* 0o774500, vector is programmable */
 #endif
 #ifdef CONFIG_LP11
-	{ 0x1f4c, 0x080 },	/* LP11 at 0o777514, vector 0o200 */
+	{ 0x1f4c, 0x080, "LP11" },	/* 0o777514, vector 0o200 */
 #endif
 #ifdef CONFIG_BLK_DEV_RL11
-	{ 0x1900, 0x070 },	/* RL11 at 0o774400, vector 0o160 */
+	{ 0x1900, 0x070, "RL11" },	/* 0o774400, vector 0o160 */
 #endif
 #ifdef CONFIG_DELQA
-	{ 0x1920, 0x000 },	/* DELQA at 0o774440, vector is programmable */
+	{ 0x1920, 0x000, "DELQA" },	/* 0o774440, vector is programmable */
 #endif
 };
 
@@ -93,6 +94,10 @@ struct ka630_qbus_private {
 
 	/* The map registers, as seen by the CPU */
 	unsigned int __iomem *mapregbase;
+
+	/* The I/O page, and what answered in it when we looked */
+	void __iomem *iospace;
+	struct qbus_scan scan;
 };
 
 static struct ka630_qbus_private ka630_qbus;
@@ -267,7 +272,7 @@ static int ka630_qbus_probe(struct platform_device *pdev)
 {
 	struct device *busdev = &pdev->dev;
 	struct qbus_device *qbus_dev;
-	const struct ka630_qbus_device *dev;
+	const struct qbus_option *opt;
 	unsigned int i;
 
 	ka630_qbus.bus_ops = &ka630_bus_ops;
@@ -280,6 +285,19 @@ static int ka630_qbus_probe(struct platform_device *pdev)
 		return -ENOMEM;
 	}
 
+	ka630_qbus.iospace = ioremap(KA630_IOSPACE_BASE, QBUS_IOSPAGE_SIZE);
+	if (ka630_qbus.iospace == NULL) {
+		pr_err("qbus: cannot map the I/O page\n");
+		return -ENOMEM;
+	}
+
+	/*
+	 * Ask the bus what is fitted before any driver is bound: some of
+	 * the registers of a board clear on read, so a board that is
+	 * already being driven must not be poked again.
+	 */
+	qbus_scan_iospace(&ka630_qbus.scan, "KA630", ka630_qbus.iospace);
+
 	/* Vector 0 does not exist; do not hand it out */
 	set_bit(0, ka630_qbus.vector_bitmap);
 
@@ -287,29 +305,41 @@ static int ka630_qbus_probe(struct platform_device *pdev)
 		KA630_IOSPACE_BASE);
 
 	for (i = 0; i < ARRAY_SIZE(ka630_qbus_devices); i++) {
-		dev = &ka630_qbus_devices[i];
+		opt = &ka630_qbus_devices[i];
+
+		if (!qbus_option_present(&ka630_qbus.scan, opt->csr)) {
+			pr_info("qbus: no %s at 0o%o\n", opt->name,
+				QBUS_OCTAL_CSR(opt->csr));
+			continue;
+		}
 
 		/* Vectors wired onto the board are not free for others */
-		if (dev->vector)
-			set_bit(dev->vector / 4, ka630_qbus.vector_bitmap);
+		if (opt->vector)
+			set_bit(opt->vector / 4, ka630_qbus.vector_bitmap);
 
 		qbus_dev = kzalloc(sizeof(*qbus_dev), GFP_KERNEL);
 		if (qbus_dev == NULL) {
 			pr_err("qbus: cannot allocate a device for CSR %o\n",
-			       QBUS_OCTAL_CSR(dev->csr));
+			       QBUS_OCTAL_CSR(opt->csr));
 			return -ENOMEM;
 		}
 
-		qbus_dev->csr = dev->csr;
-		qbus_dev->vector = dev->vector;
+		qbus_dev->csr = opt->csr;
+		qbus_dev->vector = opt->vector;
 		qbus_dev->dev.bus = &qbus_bus_type;
 		qbus_dev->dev.parent = busdev;
 
 		dev_set_name(&qbus_dev->dev, "qbus-%o",
-			     QBUS_OCTAL_CSR(dev->csr));
+			     QBUS_OCTAL_CSR(opt->csr));
+
+		pr_info("qbus: found %s at 0o%o\n", opt->name,
+			QBUS_OCTAL_CSR(opt->csr));
 
 		qbus_register_device(qbus_dev);
 	}
+
+	qbus_report_unclaimed(&ka630_qbus.scan, ka630_qbus_devices,
+			      ARRAY_SIZE(ka630_qbus_devices));
 
 	return 0;
 }

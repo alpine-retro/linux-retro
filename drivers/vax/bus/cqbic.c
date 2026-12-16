@@ -50,6 +50,10 @@ struct cqbic_private {
 	unsigned int __iomem *	mapregbase;
 	unsigned long		iospace_phys_base;
 	unsigned int		scb_offset;
+
+	/* The I/O page, and what answered in it when we looked */
+	void __iomem *		iospace;
+	struct qbus_scan		scan;
 };
 
 /* Given a (start, len), how many pagelets does this span? */
@@ -284,24 +288,20 @@ static struct qbus_ops cqbic_bus_ops = {
 };
 
 /*
- * The Q-bus has an autoconfiguration mechanism that lets a driver
- * discover which boards are out there and what their CSRs and
- * interrupt vectors are.  We do not implement that (yet), so we go
- * with the standard configuration of the machine that the CQBIC
- * lives in.  A zero vector means that the board has a programmable
- * one and will allocate its own.
+ * The boards the CQBIC machines are built with.  A zero vector means
+ * that the board has a programmable one and will allocate its own.
+ * The adapter probes the I/O page for these addresses, so a board that
+ * is not fitted is not registered and its driver, if it was built in,
+ * has nothing to bind to.
  */
-static const struct {
-	unsigned int	csr;
-	unsigned int	vector;
-} cqbic_device_table[] = {
-	{ 0x0040, 0300 },	/* DZ11 at 0o760100, vectors 0o300/0o304 */
-	{ 0x1468, 0 },		/* RQDX3 at 0o772150, vector is programmable */
-	{ 0x1550, 0224 },	/* TS11 at 0o772520, vector 0o224 */
-	{ 0x1900, 0160 },	/* RL11 at 0o774400, vector 0o160 */
-	{ 0x1920, 0 },		/* DELQA at 0o774440, vector is programmable */
-	{ 0x1940, 0 },		/* TQK50 at 0o774500, vector is programmable */
-	{ 0x1f4c, 0200 },	/* LP11 at 0o777514, vector 0o200 */
+static const struct qbus_option cqbic_device_table[] = {
+	{ 0x0040, 0300, "DZ11" },	/* 0o760100, vectors 0o300/0o304 */
+	{ 0x1468, 0, "RQDX3" },	/* 0o772150, vector is programmable */
+	{ 0x1550, 0224, "TS11" },	/* 0o772520, vector 0o224 */
+	{ 0x1900, 0160, "RL11" },	/* 0o774400, vector 0o160 */
+	{ 0x1920, 0, "DELQA" },	/* 0o774440, vector is programmable */
+	{ 0x1940, 0, "TQK50" },	/* 0o774500, vector is programmable */
+	{ 0x1f4c, 0200, "LP11" },	/* 0o777514, vector 0o200 */
 };
 
 static int cqbic_probe(struct platform_device *pdev)
@@ -356,12 +356,36 @@ static int cqbic_probe(struct platform_device *pdev)
 		cqbic->mapregbase[i] = 0;
 	}
 
-	/* Create a driver model device for each board we know about. */
+	cqbic->iospace = ioremap(CQBIC_IOSPACE_BASE, QBUS_IOSPAGE_SIZE);
+	if (cqbic->iospace == NULL)
+		return -ENOMEM;
+
+	/*
+	 * Ask the bus what is fitted before any driver is bound: some of
+	 * the registers of a board clear on read, so a board that is
+	 * already being driven must not be poked again.
+	 */
+	qbus_scan_iospace(&cqbic->scan, "CQBIC", cqbic->iospace);
+
+	/* Create a driver model device for each board that answered. */
 
 	for (i = 0; i < ARRAY_SIZE(cqbic_device_table); i++) {
-		cqbic_device_detected(busdev, cqbic_device_table[i].csr,
-				      cqbic_device_table[i].vector);
+		const struct qbus_option *opt = &cqbic_device_table[i];
+
+		if (!qbus_option_present(&cqbic->scan, opt->csr)) {
+			pr_info("qbus: no %s at 0o%o\n", opt->name,
+				QBUS_OCTAL_CSR(opt->csr));
+			continue;
+		}
+
+		pr_info("qbus: found %s at 0o%o\n", opt->name,
+			QBUS_OCTAL_CSR(opt->csr));
+
+		cqbic_device_detected(busdev, opt->csr, opt->vector);
 	}
+
+	qbus_report_unclaimed(&cqbic->scan, cqbic_device_table,
+			      ARRAY_SIZE(cqbic_device_table));
 
 	return 0;
 }
