@@ -1070,6 +1070,8 @@ void setup_devtree_display(void *fdt, char *boot_display_path)
 		}
 
 		setval = boot_infos->dispDeviceDepth;
+		if (setval == 16)
+			setval = 15;
 		retval = fdt_setprop_cell(fdt, nodeoffset, "linux,bootx-depth",
 				setval);
 		if(retval < 0) {

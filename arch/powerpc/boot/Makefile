@@ -62,8 +62,8 @@ $(obj)/treeboot-akebono.o: BOOTTARGETFLAGS += -mcpu=405
 
 ifdef CONFIG_MKLINUX_BOOTER
 $(obj)/appleboot-dummy.o: BOOTAFLAGS += -DRAMDISK_SIZE=0
-$(obj)/appleboot-dummy_initrd.o: BOOTAFLAGS += -DRAMDISK_SIZE=$(shell sh $(srctree)/$(src)/appleboot-size $(obj)/ramdisk.image.gz)
-$(obj)/appleboot-misc.o: BOOTCFLAGS += -DKERNEL_END=$(shell sh $(srctree)/$(src)/appleboot-last $(objtree)/System.map)
+$(obj)/appleboot-dummy_initrd.o: BOOTAFLAGS += -DRAMDISK_SIZE=$(shell sh $(src)/appleboot-size $(obj)/ramdisk.image.gz)
+$(obj)/appleboot-misc.o: BOOTCFLAGS += -DKERNEL_END=$(shell sh $(src)/appleboot-last $(objtree)/System.map)
 endif
 
 ifdef CONFIG_CPU_BIG_ENDIAN
