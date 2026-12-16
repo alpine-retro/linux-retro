@@ -33,6 +33,15 @@
 
 #include "mac53c94.h"
 
+#ifdef CONFIG_NBPMAC
+#define AMIC_CTRL_DIR		0x40
+#define AMIC_CTRL_FLUSH		0x10
+#define AMIC_CTRL_MODE1		0x08
+#define AMIC_CTRL_MODE0		0x04
+#define AMIC_CTRL_RUN		0x02
+#define AMIC_CTRL_RESET		0x01
+#endif
+
 enum fsc_phase {
 	idle,
 	selecting,
@@ -57,6 +66,26 @@ struct fsc_state {
 	struct	pci_dev *pdev;
 	dma_addr_t dma_addr;
 	struct macio_dev *mdev;
+#ifdef CONFIG_NBPMAC
+	bool	amic;
+	bool	is_fas;
+	u8 __iomem *amic_base;
+	u8 __iomem *amic_ctrl;
+	int	max_transfer;
+	u8	amic_id;
+	u8	amic_nondma_cnfg3;
+	u8	amic_dma_cnfg3;
+	u8	min_period;
+	int	mapped_nents;
+	bool	fifo_xfer;
+	bool	dma_mapped;
+	bool	chunk_active;
+	bool	chunk_fifo;
+	bool	chunk_in;
+	unsigned int request_len;
+	unsigned int chunk_len;
+	unsigned int chunk_offset;
+#endif
 };
 
 static void mac53c94_init(struct fsc_state *);
@@ -65,6 +94,12 @@ static void mac53c94_interrupt(int, void *);
 static irqreturn_t do_mac53c94_interrupt(int, void *);
 static void cmd_done(struct fsc_state *, int result);
 static void set_dma_cmds(struct fsc_state *, struct scsi_cmnd *);
+#ifdef CONFIG_NBPMAC
+static int amic_prepare_request(struct fsc_state *, struct scsi_cmnd *);
+static int amic_start_chunk(struct fsc_state *, struct scsi_cmnd *, int);
+static void amic_finish_chunk(struct fsc_state *, struct scsi_cmnd *);
+static void amic_abort_chunk(struct fsc_state *);
+#endif
 
 static int mac53c94_queue_lck(struct scsi_cmnd *cmd)
 {
@@ -109,7 +144,8 @@ static int mac53c94_host_reset(struct scsi_cmnd *cmd)
 
 	spin_lock_irqsave(cmd->device->host->host_lock, flags);
 
-	writel((RUN|PAUSE|FLUSH|WAKE) << 16, &dma->control);
+	if (dma)
+		writel((RUN|PAUSE|FLUSH|WAKE) << 16, &dma->control);
 	writeb(CMD_SCSI_RESET, &regs->command);	/* assert RST */
 	udelay(100);			/* leave it on for a while (>= 25us) */
 	writeb(CMD_RESET, &regs->command);
@@ -121,10 +157,372 @@ static int mac53c94_host_reset(struct scsi_cmnd *cmd)
 	return SUCCESS;
 }
 
+#ifdef CONFIG_NBPMAC
+static void amic_wait_idle(struct fsc_state *state)
+{
+	unsigned int timeout = 1000000;
+
+	while ((readb(state->amic_ctrl) & AMIC_CTRL_RUN) && --timeout)
+		eieio();
+}
+
+static void amic_write_count(struct fsc_state *state, u32 count)
+{
+	struct mac53c94_regs __iomem *regs = state->regs;
+
+	writeb(count, &regs->count_lo);
+	writeb(count >> 8, &regs->count_mid);
+	if (state->is_fas)
+		writeb(count >> 16, &regs->count_hi);
+	writeb(CMD_NOP | CMD_DMA_MODE, &regs->command);
+}
+
+static u32 amic_read_count(struct fsc_state *state)
+{
+	struct mac53c94_regs __iomem *regs = state->regs;
+	u32 count;
+
+	count = readb(&regs->count_lo) | (readb(&regs->count_mid) << 8);
+	if (state->is_fas)
+		count |= (u32)readb(&regs->count_hi) << 16;
+	return count;
+}
+
+static void amic_flush_fifo(struct fsc_state *state)
+{
+	struct mac53c94_regs __iomem *regs = state->regs;
+
+	writeb(CMD_FLUSH, &regs->command);
+	writeb(CMD_NOP, &regs->command);
+	writeb(CMD_NOP, &regs->command);
+}
+
+static void amic_clean_fifo(struct fsc_state *state)
+{
+	struct mac53c94_regs __iomem *regs = state->regs;
+
+	amic_write_count(state, 0);
+	while (readb(&regs->flags) & FLAGS_FIFO_LEV)
+		(void)readb(&regs->fifo);
+}
+
+static void amic_restore_config(struct fsc_state *state)
+{
+	struct mac53c94_regs __iomem *regs = state->regs;
+
+	writeb(state->amic_id | CF1_SLOW_CABLE, &regs->config1);
+	writeb(state->amic_nondma_cnfg3, &regs->config3);
+}
+
+static void amic_dma_end(struct fsc_state *state)
+{
+	u8 ctrl;
+	unsigned int timeout;
+
+	ctrl = readb(state->amic_ctrl);
+	if (!(ctrl & AMIC_CTRL_DIR)) {
+		writeb(ctrl | AMIC_CTRL_FLUSH, state->amic_ctrl);
+		timeout = 1000000;
+		while ((readb(state->amic_ctrl) & AMIC_CTRL_FLUSH) && --timeout)
+			eieio();
+	}
+	writeb(readb(state->amic_ctrl) & ~AMIC_CTRL_RUN, state->amic_ctrl);
+	timeout = 1000000;
+	while ((readb(state->amic_ctrl) & AMIC_CTRL_RUN) && --timeout)
+		eieio();
+}
+
+static void amic_dma_setup(struct fsc_state *state, u32 addr)
+{
+	u8 ctrl;
+
+	ctrl = readb(state->amic_ctrl) | AMIC_CTRL_RESET;
+	writeb(ctrl, state->amic_ctrl);
+	amic_wait_idle(state);
+
+	writeb(addr >> 24, state->amic_base + 0);
+	writeb(addr >> 16, state->amic_base + 1);
+	writeb(addr >> 8, state->amic_base + 2);
+	writeb(addr, state->amic_base + 3);
+}
+
+static void amic_dma_start(struct fsc_state *state, bool isread)
+{
+	u8 ctrl = AMIC_CTRL_RUN;
+
+	if (!isread)
+		ctrl |= AMIC_CTRL_DIR;
+	writeb(ctrl, state->amic_ctrl);
+}
+
+static void amic_fifo_read_to_sg(struct fsc_state *state, struct scsi_cmnd *cmd,
+				 unsigned int offset, unsigned int len)
+{
+	struct mac53c94_regs __iomem *regs = state->regs;
+	unsigned int i;
+
+	while (len) {
+		size_t off = offset;
+		size_t chunk = len;
+		u8 *virt;
+
+		virt = scsi_kmap_atomic_sg(scsi_sglist(cmd), scsi_sg_count(cmd),
+					   &off, &chunk);
+		if (!virt)
+			return;
+		for (i = 0; i < chunk; i++)
+			virt[off + i] = readb(&regs->fifo);
+		scsi_kunmap_atomic_sg(virt);
+		offset += chunk;
+		len -= chunk;
+	}
+}
+
+static void amic_sg_to_fifo(struct fsc_state *state, struct scsi_cmnd *cmd,
+			    unsigned int offset, unsigned int len)
+{
+	struct mac53c94_regs __iomem *regs = state->regs;
+	unsigned int i;
+
+	while (len) {
+		size_t off = offset;
+		size_t chunk = len;
+		u8 *virt;
+
+		virt = scsi_kmap_atomic_sg(scsi_sglist(cmd), scsi_sg_count(cmd),
+					   &off, &chunk);
+		if (!virt)
+			return;
+		for (i = 0; i < chunk; i++)
+			writeb(virt[off + i], &regs->fifo);
+		scsi_kunmap_atomic_sg(virt);
+		offset += chunk;
+		len -= chunk;
+	}
+}
+
+static int amic_find_dma_chunk(struct fsc_state *state, struct scsi_cmnd *cmd,
+			       unsigned int offset, unsigned int remaining,
+			       unsigned int *chunk_len, u32 *dma_addr)
+{
+	struct scatterlist *sg;
+	unsigned int pos = 0;
+	unsigned int chunk;
+	int i;
+
+	scsi_for_each_sg(cmd, sg, state->mapped_nents, i) {
+		u32 len = sg_dma_len(sg);
+
+		if (offset < pos + len) {
+			chunk = len - (offset - pos);
+			if (chunk > remaining)
+				chunk = remaining;
+			if (chunk > state->max_transfer)
+				chunk = state->max_transfer;
+			if (!chunk)
+				return -EIO;
+			*chunk_len = chunk;
+			*dma_addr = sg_dma_address(sg) + (offset - pos);
+			return 0;
+		}
+		pos += len;
+	}
+	return -EIO;
+}
+
+static int amic_prepare_request(struct fsc_state *state, struct scsi_cmnd *cmd)
+{
+	struct mac53c94_cmd_priv *mcmd = mac53c94_priv(cmd);
+	struct scatterlist *sg;
+	int nseg, i, total = 0;
+	bool misaligned = false;
+
+	state->fifo_xfer = false;
+	state->dma_mapped = false;
+	state->mapped_nents = 0;
+	state->chunk_active = false;
+	state->chunk_fifo = false;
+	mcmd->this_residual = 0;
+	state->request_len = 0;
+
+	nseg = scsi_dma_map(cmd);
+	if (nseg < 0)
+		return nseg;
+
+	if (nseg) {
+		scsi_for_each_sg(cmd, sg, nseg, i) {
+			u32 len = sg_dma_len(sg);
+
+			if ((sg_dma_address(sg) & 7) || (len & 7))
+				misaligned = true;
+			total += len;
+		}
+	} else {
+		total = scsi_bufflen(cmd);
+	}
+
+	if (nseg && misaligned) {
+		scsi_dma_unmap(cmd);
+		state->fifo_xfer = true;
+	} else if (nseg) {
+		state->dma_mapped = true;
+		state->mapped_nents = nseg;
+	}
+
+	mcmd->this_residual = total;
+	state->request_len = total;
+	return 0;
+}
+
+static int amic_start_chunk(struct fsc_state *state, struct scsi_cmnd *cmd,
+			    int stat)
+{
+	struct mac53c94_regs __iomem *regs = state->regs;
+	struct mac53c94_cmd_priv *mcmd = mac53c94_priv(cmd);
+	unsigned int remaining = mcmd->this_residual;
+	unsigned int offset = state->request_len - remaining;
+	unsigned int chunk_len;
+	u32 dma_addr;
+	bool data_in = !!(stat & STAT_IO);
+
+	if (state->fifo_xfer) {
+		if (data_in)
+			chunk_len = 1;
+		else
+			chunk_len = min(remaining, 16U);
+		if (!chunk_len)
+			return -EIO;
+		state->chunk_len = chunk_len;
+		state->chunk_offset = offset;
+		state->chunk_fifo = true;
+		state->chunk_in = data_in;
+		state->chunk_active = true;
+		writeb(state->amic_id, &regs->config1);
+		writeb(state->amic_nondma_cnfg3, &regs->config3);
+		if (!data_in)
+			amic_sg_to_fifo(state, cmd, offset, chunk_len);
+		writeb(CMD_XFER_DATA, &regs->command);
+		return 0;
+	}
+
+	if (amic_find_dma_chunk(state, cmd, offset, remaining,
+				&chunk_len, &dma_addr))
+		return -EIO;
+	state->chunk_len = chunk_len;
+	state->chunk_offset = offset;
+	state->chunk_fifo = false;
+	state->chunk_in = data_in;
+	state->chunk_active = true;
+	writeb(state->amic_id, &regs->config1);
+	writeb(state->amic_dma_cnfg3, &regs->config3);
+	amic_dma_setup(state, dma_addr);
+	amic_write_count(state, chunk_len);
+	writeb(CMD_XFER_DATA | CMD_DMA_MODE, &regs->command);
+	amic_dma_start(state, data_in);
+	return 0;
+}
+
+static void amic_finish_chunk(struct fsc_state *state, struct scsi_cmnd *cmd)
+{
+	struct mac53c94_regs __iomem *regs = state->regs;
+	struct mac53c94_cmd_priv *mcmd = mac53c94_priv(cmd);
+	unsigned int transferred = 0;
+	u32 residual;
+
+	if (!state->chunk_active)
+		return;
+
+	if (!state->chunk_fifo) {
+		residual = amic_read_count(state);
+		amic_dma_end(state);
+		if (residual > state->chunk_len)
+			residual = state->chunk_len;
+		transferred = state->chunk_len - residual;
+		amic_restore_config(state);
+	} else if (!state->chunk_in) {
+		amic_restore_config(state);
+		residual = readb(&regs->flags) & FLAGS_FIFO_LEV;
+		if (residual) {
+			amic_flush_fifo(state);
+			if (residual > state->chunk_len)
+				residual = state->chunk_len;
+			transferred = state->chunk_len - residual;
+		} else {
+			transferred = state->chunk_len;
+		}
+	} else {
+		amic_restore_config(state);
+		residual = readb(&regs->flags) & FLAGS_FIFO_LEV;
+		while (residual && mcmd->this_residual) {
+			unsigned int offset = state->request_len -
+					      mcmd->this_residual;
+
+			amic_fifo_read_to_sg(state, cmd, offset, 1);
+			mcmd->this_residual--;
+			residual--;
+		}
+		if (residual)
+			amic_flush_fifo(state);
+		transferred = 0;
+	}
+
+	if (transferred > mcmd->this_residual)
+		transferred = mcmd->this_residual;
+	mcmd->this_residual -= transferred;
+	state->chunk_active = false;
+	state->chunk_fifo = false;
+}
+
+static void amic_abort_chunk(struct fsc_state *state)
+{
+	struct mac53c94_regs __iomem *regs = state->regs;
+
+	if (!state->chunk_active)
+		return;
+	if (!state->chunk_fifo)
+		amic_dma_end(state);
+	else if (readb(&regs->flags) & FLAGS_FIFO_LEV)
+		amic_flush_fifo(state);
+	amic_restore_config(state);
+	state->chunk_active = false;
+	state->chunk_fifo = false;
+}
+#endif
+
 static void mac53c94_init(struct fsc_state *state)
 {
 	struct mac53c94_regs __iomem *regs = state->regs;
 	struct dbdma_regs __iomem *dma = state->dma;
+
+#ifdef CONFIG_NBPMAC
+	if (state->amic) {
+		writeb(readb(state->amic_ctrl) | AMIC_CTRL_RESET,
+		       state->amic_ctrl);
+		amic_wait_idle(state);
+
+		writeb(CMD_RESET, &regs->command);
+		udelay(25);
+		writeb(CMD_NOP, &regs->command);
+		udelay(25);
+
+		writeb(CLKF_VAL(state->clk_freq), &regs->clk_factor);
+		udelay(25);
+		writeb(TIMO_VAL(250), &regs->sel_timeout);
+		writeb(state->amic_id | CF1_SLOW_CABLE, &regs->config1);
+		writeb(state->is_fas ? CF2_FEATURE_EN | CF2_SCSI2 : CF2_SCSI2,
+		       &regs->config2);
+		if (state->is_fas) {
+			writeb(CF4_EAN, &regs->config4);
+			writeb(0, &regs->count_hi);
+		}
+		writeb(state->amic_nondma_cnfg3, &regs->config3);
+		amic_write_count(state, 0);
+		writeb(state->min_period, &regs->sync_period);
+		writeb(0, &regs->sync_offset);
+		(void)readb(&regs->interrupt);
+		return;
+	}
+#endif
 
 	writeb(state->host->this_id | CF1_PAR_ENABLE, &regs->config1);
 	writeb(TIMO_VAL(250), &regs->sel_timeout);	/* 250ms */
@@ -154,11 +552,25 @@ static void mac53c94_start(struct fsc_state *state)
 	state->current_req = cmd = state->request_q;
 	state->request_q = (struct scsi_cmnd *) cmd->host_scribble;
 
+#ifdef CONFIG_NBPMAC
+	if (state->amic && amic_prepare_request(state, cmd) < 0) {
+		cmd_done(state, DID_ERROR << 16);
+		return;
+	}
+#endif
+
 	/* Off we go */
-	writeb(0, &regs->count_lo);
-	writeb(0, &regs->count_mid);
-	writeb(0, &regs->count_hi);
-	writeb(CMD_NOP + CMD_DMA_MODE, &regs->command);
+#ifdef CONFIG_NBPMAC
+	if (state->amic)
+		amic_write_count(state, 0);
+	else
+#endif
+	{
+		writeb(0, &regs->count_lo);
+		writeb(0, &regs->count_mid);
+		writeb(0, &regs->count_hi);
+		writeb(CMD_NOP + CMD_DMA_MODE, &regs->command);
+	}
 	udelay(1);
 	writeb(CMD_FLUSH, &regs->command);
 	udelay(1);
@@ -174,13 +586,17 @@ static void mac53c94_start(struct fsc_state *state)
 	writeb(CMD_SELECT, &regs->command);
 	state->phase = selecting;
 
+#ifdef CONFIG_NBPMAC
+	if (state->amic)
+		return;
+#endif
 	set_dma_cmds(state, cmd);
 }
 
 static irqreturn_t do_mac53c94_interrupt(int irq, void *dev_id)
 {
 	unsigned long flags;
-	struct Scsi_Host *dev = ((struct fsc_state *) dev_id)->current_req->device->host;
+	struct Scsi_Host *dev = ((struct fsc_state *) dev_id)->host;
 	
 	spin_lock_irqsave(dev->host_lock, flags);
 	mac53c94_interrupt(irq, dev_id);
@@ -194,7 +610,7 @@ static void mac53c94_interrupt(int irq, void *dev_id)
 	struct mac53c94_regs __iomem *regs = state->regs;
 	struct dbdma_regs __iomem *dma = state->dma;
 	struct scsi_cmnd *const cmd = state->current_req;
-	struct mac53c94_cmd_priv *const mcmd = mac53c94_priv(cmd);
+	struct mac53c94_cmd_priv *mcmd;
 	int nb, stat, seq, intr;
 	static int mac53c94_errors;
 
@@ -215,7 +631,8 @@ static void mac53c94_interrupt(int irq, void *dev_id)
 		/* SCSI bus was reset */
 		printk(KERN_INFO "external SCSI bus reset detected\n");
 		writeb(CMD_NOP, &regs->command);
-		writel(RUN << 16, &dma->control);	/* stop dma */
+		if (dma)
+			writel(RUN << 16, &dma->control);	/* stop dma */
 		cmd_done(state, DID_RESET << 16);
 		return;
 	}
@@ -238,6 +655,7 @@ static void mac53c94_interrupt(int irq, void *dev_id)
 		printk(KERN_DEBUG "53c94: interrupt with no command active?\n");
 		return;
 	}
+	mcmd = mac53c94_priv(cmd);
 	if (stat & STAT_PARITY) {
 		printk(KERN_ERR "mac53c94: parity error\n");
 		cmd_done(state, DID_PARITY << 16);
@@ -261,6 +679,30 @@ static void mac53c94_interrupt(int irq, void *dev_id)
 			return;
 		}
 		writeb(CMD_NOP, &regs->command);
+#ifdef CONFIG_NBPMAC
+		if (state->amic) {
+			/* set DMA controller going if any data to transfer */
+			if ((stat & (STAT_MSG|STAT_CD)) == 0 &&
+			    mcmd->this_residual > 0) {
+				if (amic_start_chunk(state, cmd, stat)) {
+					cmd_done(state, DID_ERROR << 16);
+					return;
+				}
+				state->phase = dataing;
+				break;
+			} else if ((stat & STAT_PHASE) == STAT_CD + STAT_IO) {
+				amic_clean_fifo(state);
+				writeb(CMD_I_COMPLETE, &regs->command);
+				state->phase = completing;
+			} else {
+				printk(KERN_DEBUG "in unexpected phase %x after cmd\n",
+				       stat & STAT_PHASE);
+				cmd_done(state, DID_ERROR << 16);
+				return;
+			}
+			break;
+		}
+#endif
 		/* set DMA controller going if any data to transfer */
 		if ((stat & (STAT_MSG|STAT_CD)) == 0
 		    && (scsi_sg_count(cmd) > 0 || scsi_bufflen(cmd))) {
@@ -294,6 +736,30 @@ static void mac53c94_interrupt(int irq, void *dev_id)
 			cmd_done(state, DID_ERROR << 16);
 			return;
 		}
+#ifdef CONFIG_NBPMAC
+		if (state->amic) {
+			amic_finish_chunk(state, cmd);
+			if (mcmd->this_residual != 0 &&
+			    (stat & (STAT_MSG|STAT_CD)) == 0) {
+				if (amic_start_chunk(state, cmd, stat)) {
+					cmd_done(state, DID_ERROR << 16);
+					return;
+				}
+				break;
+			}
+			if ((stat & STAT_PHASE) != STAT_CD + STAT_IO) {
+				printk(KERN_DEBUG "intr %x before data xfer complete\n",
+				       intr);
+			}
+			if (state->dma_mapped) {
+				scsi_dma_unmap(cmd);
+				state->dma_mapped = false;
+			}
+			writeb(CMD_I_COMPLETE, &regs->command);
+			state->phase = completing;
+			break;
+		}
+#endif
 		if (mcmd->this_residual != 0
 		    && (stat & (STAT_MSG|STAT_CD)) == 0) {
 			/* Set up the count regs to transfer more */
@@ -343,6 +809,16 @@ static void cmd_done(struct fsc_state *state, int result)
 	struct scsi_cmnd *cmd;
 
 	cmd = state->current_req;
+#ifdef CONFIG_NBPMAC
+	if (state->amic && cmd) {
+		if (state->chunk_active)
+			amic_abort_chunk(state);
+		if (state->dma_mapped) {
+			scsi_dma_unmap(cmd);
+			state->dma_mapped = false;
+		}
+	}
+#endif
 	if (cmd) {
 		cmd->result = result;
 		scsi_done(cmd);
@@ -413,10 +889,17 @@ static int mac53c94_probe(struct macio_dev *mdev, const struct of_device_id *mat
 	void *dma_cmd_space;
 	const unsigned char *clkprop;
 	int proplen, rc = -ENODEV;
+	bool amic = false;
 
-	if (macio_resource_count(mdev) != 2 || macio_irq_count(mdev) != 2) {
-		printk(KERN_ERR "mac53c94: expected 2 addrs and intrs"
-		       " (got %d/%d)\n",
+#ifdef CONFIG_NBPMAC
+	amic = of_node_name_eq(node, "amic-53c94") ||
+	       of_node_name_eq(node, "53cf94");
+#endif
+
+	if (macio_resource_count(mdev) != 2 ||
+	    macio_irq_count(mdev) < (amic ? 1 : 2)) {
+		printk(KERN_ERR "mac53c94: expected 2 addrs and %s intrs"
+		       " (got %d/%d)\n", amic ? "1+" : "2",
 		       macio_resource_count(mdev), macio_irq_count(mdev));
 		return -ENODEV;
 	}
@@ -439,43 +922,103 @@ static int mac53c94_probe(struct macio_dev *mdev, const struct of_device_id *mat
 	state->pdev = pdev;
 	state->mdev = mdev;
 
-	state->regs = (struct mac53c94_regs __iomem *)
-		ioremap(macio_resource_start(mdev, 0), 0x1000);
-	state->intr = macio_irq(mdev, 0);
-	state->dma = (struct dbdma_regs __iomem *)
-		ioremap(macio_resource_start(mdev, 1), 0x1000);
-	state->dmaintr = macio_irq(mdev, 1);
-	if (state->regs == NULL || state->dma == NULL) {
-		printk(KERN_ERR "mac53c94: ioremap failed for %pOF\n", node);
-		goto out_free;
+#ifdef CONFIG_NBPMAC
+	if (amic) {
+		unsigned long reglen = macio_resource_len(mdev, 0);
+		unsigned long amic_len = macio_resource_len(mdev, 1);
+
+		if (!reglen)
+			reglen = 0x100;
+		if (!amic_len)
+			amic_len = 0x10;
+		state->amic = true;
+		state->is_fas = of_node_name_eq(node, "53cf94");
+		state->regs = (struct mac53c94_regs __iomem *)
+			ioremap(macio_resource_start(mdev, 0), reglen);
+		state->amic_base = (u8 __iomem *)
+			ioremap(macio_resource_start(mdev, 1), amic_len);
+		if (state->amic_base)
+			state->amic_ctrl = state->amic_base +
+					   (state->is_fas ? 5 : 8);
+		state->intr = macio_irq(mdev, 0);
+		if (state->regs == NULL || state->amic_base == NULL) {
+			printk(KERN_ERR "mac53c94: ioremap failed for %pOF\n",
+			       node);
+			rc = -ENOMEM;
+			goto out_free;
+		}
+	} else
+#endif
+	{
+		state->regs = (struct mac53c94_regs __iomem *)
+			ioremap(macio_resource_start(mdev, 0), 0x1000);
+		state->intr = macio_irq(mdev, 0);
+		state->dma = (struct dbdma_regs __iomem *)
+			ioremap(macio_resource_start(mdev, 1), 0x1000);
+		state->dmaintr = macio_irq(mdev, 1);
+		if (state->regs == NULL || state->dma == NULL) {
+			printk(KERN_ERR "mac53c94: ioremap failed for %pOF\n",
+			       node);
+			rc = -ENOMEM;
+			goto out_free;
+		}
 	}
 
 	clkprop = of_get_property(node, "clock-frequency", &proplen);
        	if (clkprop == NULL || proplen != sizeof(int)) {
-       		printk(KERN_ERR "%pOF: can't get clock frequency, "
-       		       "assuming 25MHz\n", node);
-       		state->clk_freq = 25000000;
+#ifdef CONFIG_NBPMAC
+		if (amic) {
+			state->clk_freq = state->is_fas ? 40000000 : 20000000;
+			printk(KERN_ERR "%pOF: can't get clock frequency, "
+			       "assuming %s\n", node,
+			       state->is_fas ? "40MHz" : "20MHz");
+		} else
+#endif
+		{
+			state->clk_freq = 25000000;
+			printk(KERN_ERR "%pOF: can't get clock frequency, "
+			       "assuming 25MHz\n", node);
+		}
        	} else
        		state->clk_freq = *(int *)clkprop;
 
-       	/* Space for dma command list: +1 for stop command,
-       	 * +1 to allow for aligning.
-	 * XXX FIXME: Use DMA consistent routines
-	 */
-       	dma_cmd_space = kmalloc_array(host->sg_tablesize + 2,
+#ifdef CONFIG_NBPMAC
+	if (amic) {
+		state->amic_id = host->this_id;
+		if (state->is_fas) {
+			state->min_period = 4;
+			state->max_transfer = 0xfff000;
+			state->amic_nondma_cnfg3 = CF3_SAVERESID |
+				CF3_FASTSCSI | CF3_FASTCLOCK;
+		} else {
+			state->min_period = 5;
+			state->max_transfer = 0xf000;
+			state->amic_nondma_cnfg3 = CF3_SAVERESID;
+		}
+		state->amic_dma_cnfg3 = state->amic_nondma_cnfg3 |
+			CF3_ALT_DMA | CF3_THRESH_8;
+	} else
+#endif
+	{
+		/* Space for dma command list: +1 for stop command,
+		 * +1 to allow for aligning.
+		 * XXX FIXME: Use DMA consistent routines
+		 */
+		dma_cmd_space = kmalloc_array(host->sg_tablesize + 2,
 					     sizeof(struct dbdma_cmd),
 					     GFP_KERNEL);
-	if (!dma_cmd_space) {
-		printk(KERN_ERR "mac53c94: couldn't allocate dma "
-		       "command space for %pOF\n", node);
-		rc = -ENOMEM;
-		goto out_free;
-	}
+		if (!dma_cmd_space) {
+			printk(KERN_ERR "mac53c94: couldn't allocate dma "
+			       "command space for %pOF\n", node);
+			rc = -ENOMEM;
+			goto out_free;
+		}
 
-	state->dma_cmds = (struct dbdma_cmd *)DBDMA_ALIGN(dma_cmd_space);
-	memset(state->dma_cmds, 0, (host->sg_tablesize + 1)
-	       * sizeof(struct dbdma_cmd));
-	state->dma_cmd_space = dma_cmd_space;
+		state->dma_cmds = (struct dbdma_cmd *)DBDMA_ALIGN(dma_cmd_space);
+		memset(state->dma_cmds, 0, (host->sg_tablesize + 1)
+		       * sizeof(struct dbdma_cmd));
+		state->dma_cmd_space = dma_cmd_space;
+	}
 
 	mac53c94_init(state);
 
@@ -497,6 +1040,10 @@ static int mac53c94_probe(struct macio_dev *mdev, const struct of_device_id *mat
  out_free_dma:
 	kfree(state->dma_cmd_space);
  out_free:
+#ifdef CONFIG_NBPMAC
+	if (state->amic_base != NULL)
+		iounmap(state->amic_base);
+#endif
 	if (state->dma != NULL)
 		iounmap(state->dma);
 	if (state->regs != NULL)
@@ -517,6 +1064,10 @@ static void mac53c94_remove(struct macio_dev *mdev)
 
 	free_irq(fp->intr, fp);
 
+#ifdef CONFIG_NBPMAC
+	if (fp->amic_base)
+		iounmap(fp->amic_base);
+#endif
 	if (fp->regs)
 		iounmap(fp->regs);
 	if (fp->dma)
@@ -533,6 +1084,14 @@ static struct of_device_id mac53c94_match[] =
 	{
 	.name 		= "53c94",
 	},
+#ifdef CONFIG_NBPMAC
+	{
+	.name		= "amic-53c94",
+	},
+	{
+	.name		= "53cf94",
+	},
+#endif
 	{},
 };
 MODULE_DEVICE_TABLE (of, mac53c94_match);
