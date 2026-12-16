@@ -29,6 +29,17 @@
 #define KA630_IOSPACE_BASE	0x20000000
 
 /*
+ * The map registers translate the 22-bit Q-bus memory address space into
+ * physical memory in 512-byte pages.  A valid register holds the page
+ * number plus a valid bit.
+ */
+#define KA630_MAPREG_PHYS	0x20088000
+#define KA630_NUMMAPREGS	8192
+
+#define KA630_MAPREG_VALID	0x80000000
+#define KA630_MAPREG_PFN	0x00007fff
+
+/*
  * Q-bus interrupts land in the second half of the SCB: the CPU adds
  * 0o200 to the vector the device supplies.  The second half of the SCB
  * starts at index 128.
@@ -50,6 +61,9 @@ static const struct ka630_qbus_device ka630_qbus_devices[] = {
 #ifdef CONFIG_DZ
 	{ 0x040, 0x0c0 },	/* DZV11 at 0o760100, vectors 0o300/0o304 */
 #endif
+#ifdef CONFIG_BLK_DEV_RL11
+	{ 0x1900, 0x070 },	/* RL11 at 0o774400, vector 0o160 */
+#endif
 };
 
 /*
@@ -61,6 +75,9 @@ struct ka630_qbus_private {
 
 	/* Which Q-bus vectors are in use, one bit per vector */
 	DECLARE_BITMAP(vector_bitmap, QBUS_NUM_VECTORS);
+
+	/* The map registers, as seen by the CPU */
+	unsigned int __iomem *mapregbase;
 };
 
 static struct ka630_qbus_private ka630_qbus;
@@ -85,25 +102,101 @@ static int ka630_request_irq(struct device *busdev, unsigned int vector,
 			   irqflags, devname, dev_id);
 }
 
+/* How many 512-byte pages does a range of len bytes at start touch? */
+static unsigned int ka630_pagelets(void *start, unsigned int len)
+{
+	unsigned long first = (unsigned long)start >> PAGELET_SHIFT;
+	unsigned long last = ((unsigned long)start + len - 1) >> PAGELET_SHIFT;
+
+	return last - first + 1;
+}
+
 /*
- * The Q-bus map registers of the KA630 are not supported yet: they are
- * not needed for devices that do programmed I/O, and documenting their
- * behaviour properly is a job for the first DMA driver (RL11, DELQA).
+ * Find that many unused map registers.  Like the CQBIC allocator this is
+ * a linear search: there are 8192 registers and at most a handful of
+ * buffers to map.
+ */
+static int ka630_find_mapregs(struct ka630_qbus_private *ka630,
+			      unsigned int n)
+{
+	unsigned int i, j;
+
+	for (i = 0; i + n <= KA630_NUMMAPREGS; i += j + 1) {
+		for (j = 0; j < n; j++) {
+			if (ka630->mapregbase[i + j])
+				break;
+		}
+		if (j == n)
+			return i;
+	}
+
+	return -1;
+}
+
+/*
+ * Map a buffer so that a Q-bus device can reach it, and return the
+ * address the device has to use.  The buffer has to be in memory that
+ * virt_to_phys() can translate.
  */
 static struct vax_dmamap *ka630_alloc_mapregs(struct device *busdev,
 					      void *start, unsigned int len)
 {
-	pr_warn_once("qbus: DMA mapping registers are not implemented yet\n");
+	struct ka630_qbus_private *ka630 = busdev->driver_data;
+	struct vax_dmamap *map;
+	unsigned int pagelets, pfn, reg_value;
+	int reg, i;
 
-	return NULL;
+	map = kmalloc(sizeof(*map), GFP_ATOMIC);
+	if (map == NULL)
+		return NULL;
+
+	pagelets = ka630_pagelets(start, len);
+
+	reg = ka630_find_mapregs(ka630, pagelets);
+	if (reg < 0) {
+		kfree(map);
+		return NULL;
+	}
+
+	pfn = virt_to_phys(start) >> PAGELET_SHIFT;
+	reg_value = (pfn & KA630_MAPREG_PFN) | KA630_MAPREG_VALID;
+
+	for (i = 0; i < pagelets; i++)
+		ka630->mapregbase[reg + i] = reg_value++;
+
+	map->reg = reg;
+	map->pagelets = pagelets;
+	map->virtaddr = start;
+	map->busaddr = (reg << PAGELET_SHIFT) +
+		       ((unsigned long)start & ~PAGELET_MASK);
+
+	return map;
 }
 
 static void ka630_unmap(struct device *busdev, struct vax_dmamap *map)
 {
+	struct ka630_qbus_private *ka630 = busdev->driver_data;
+	unsigned int reg = map->reg;
+	unsigned int pagelets = map->pagelets;
+
+	while (pagelets--)
+		ka630->mapregbase[reg++] = 0;
+
+	kfree(map);
 }
 
 static void ka630_dumpmap(struct device *busdev)
 {
+	struct ka630_qbus_private *ka630 = busdev->driver_data;
+	unsigned int i;
+
+	for (i = 0; i < KA630_NUMMAPREGS; i++) {
+		if (ka630->mapregbase[i])
+			pr_info("qbus: map register %04x = %08x (-> %08x)\n",
+				i, ka630->mapregbase[i],
+				(ka630->mapregbase[i] & KA630_MAPREG_PFN) <<
+					PAGELET_SHIFT);
+	}
 }
 
 /*
@@ -153,7 +246,7 @@ static struct qbus_ops ka630_bus_ops = {
 	.ioremap	= ka630_ioremap,
 };
 
-static int __init ka630_qbus_probe(struct platform_device *pdev)
+static int ka630_qbus_probe(struct platform_device *pdev)
 {
 	struct device *busdev = &pdev->dev;
 	struct qbus_device *qbus_dev;
@@ -162,6 +255,13 @@ static int __init ka630_qbus_probe(struct platform_device *pdev)
 
 	ka630_qbus.bus_ops = &ka630_bus_ops;
 	busdev->driver_data = &ka630_qbus;
+
+	ka630_qbus.mapregbase = ioremap(KA630_MAPREG_PHYS,
+					 KA630_NUMMAPREGS * sizeof(unsigned int));
+	if (ka630_qbus.mapregbase == NULL) {
+		pr_err("qbus: cannot map the map registers\n");
+		return -ENOMEM;
+	}
 
 	/* Vector 0 does not exist; do not hand it out */
 	set_bit(0, ka630_qbus.vector_bitmap);

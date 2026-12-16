@@ -948,7 +948,7 @@ static const struct tty_operations serial_ops = {
  * it, but there can only be one.
  * ------------------------------------------------------------
  */
-static int __init dz_register_tty(void)
+static int dz_register_tty(void)
 {
 	if (serial_driver)
 		return 0;
@@ -998,7 +998,7 @@ static int __init dz_register_tty(void)
  * The registers must have been mapped by the bus code already.
  * ------------------------------------------------------------
  */
-static int __init dz_init_ports(unsigned long base, struct device *parent,
+static int dz_init_ports(unsigned long base, struct device *parent,
 				unsigned int reg_shift)
 {
 	struct dz_serial *info;
@@ -1082,7 +1082,7 @@ static int __init dz_init_ports(unsigned long base, struct device *parent,
  * ------------------------------------------------------------
  */
 #ifdef CONFIG_VSBUS
-static int __init dz_probe(struct vsbus_device *vsbus_dev)
+static int dz_probe(struct vsbus_device *vsbus_dev)
 {
 	unsigned long base;
 	int retval;
@@ -1139,7 +1139,7 @@ static int __init dz_probe(struct vsbus_device *vsbus_dev)
  * the card is wired to, the transmit vector is the next one up.
  * ------------------------------------------------------------
  */
-static int __init dz_qbus_probe(struct qbus_device *qbus_dev)
+static int dz_qbus_probe(struct qbus_device *qbus_dev)
 {
 	struct device *parent = qbus_dev->dev.parent;
 	unsigned long base;
