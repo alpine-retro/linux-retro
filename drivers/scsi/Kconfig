@@ -1538,24 +1538,24 @@ config SCSI_FMR
 	  If you want to use a SCSI hard disk, SCSI tape drive, SCSI CD-ROM
 	  or any other SCSI device on the 32-bit Fujitsu FMR series, say Y.
 	  The adapter is driven byte at a time through 0xc30/0xc32 and is
-	  polled, so transfers are slow: about 1 MB/s at best.
+	  polled: commands, status and messages always are, and the data
+	  phase too unless SCSI_FMR_DMA hands it to the DMA controller.
 
 config SCSI_FMR_DMA
 	bool "Move the FMR SCSI data phase with the uPD71071"
 	depends on SCSI_FMR
+	default y
 	help
 	  Hand the data phase of each SCSI command to DMA channel 1 of the
 	  on-board uPD71071 instead of polling the data register.  This is
-	  what the machine's own firmware does and it is the only way to get
-	  more than about 1 MB/s out of the adapter.
+	  what the machine's own firmware does, and it saves the two port
+	  accesses and the microsecond gap the polled path needs per byte.
 
-	  It is off by default because it could not be verified: the
-	  emulated target re-asserts the SCSI request line 1 us after each
-	  acknowledge and the emulated uPD71071 fetches a byte per machine
-	  cycle, so the controller reads the data register again before the
-	  target has refilled it.  The result is a corrupted first transfer
-	  and a phase that never finishes.  Say N unless you can test it on
-	  hardware.
+	  The bounce buffer has to sit below 16 MiB, which is where the
+	  controller can reach; when the allocator cannot find such a block
+	  the driver says so and stays polled.  Transfers longer than the
+	  buffer, and the ones the driver cannot set up, also fall back to
+	  polling for that command.
 
 config SCSI_FM
 	bool "FM-TOWNS SCSI support"

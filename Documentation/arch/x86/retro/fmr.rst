@@ -22,8 +22,8 @@ the keyboard attached::
 	devtmpfs: mounted
 	Run /init as init process
 
-There is still no floppy driver and no SCSI DMA, and nothing here has
-been tried on real hardware.
+There is still no floppy driver, and nothing here has been tried on real
+hardware.
 
 A working configuration is ``arch/x86/configs/fmr_defconfig``.  Three
 options in it are not optional on this machine:
@@ -298,10 +298,42 @@ freestanding i386 binary built for this bring-up, not part of the tree,
 and the filesystem is an ISO9660 image made with xorriso because the
 configuration has no ext2.
 
-Still missing: DMA for the data phase (``CONFIG_SCSI_FMR_DMA`` is off
-because the emulated controller reads the data register faster than the
-emulated target refills it), interrupts instead of polling, and the
-floppy.
+Data phase DMA
+--------------
+
+``CONFIG_SCSI_FMR_DMA`` (on by default) hands the data phase to channel 1
+of the uPD71071 instead of handshaking it through 0xc30.  Commands,
+status and messages stay polled - they are a handful of bytes, and the
+adapter raises IRQ8 for each of them with no acknowledge register to
+clear it.
+
+The setup is a single chained transfer per command into a bounce buffer
+below 16 MiB, because the controller only has a 24 bit address register
+and the block layer hands out pages anywhere.  The adapter passes its
+request line on only while DMAE is set, and the controller latches a
+request even while the channel is masked, so DMAE is on for the whole
+command and the channel is unmasked once the buffer is programmed.
+
+Two things about the part matter here, and both were wrong in the
+emulator until the SCSI data phase could work at all:
+
+* the low two bits of the mode register are the channel number, exactly
+  as on the 8237.  Mode 0x45 is "channel 1, single transfer, I/O to
+  memory" - not a word transfer;
+* in single-transfer mode one request moves one byte, and the request
+  latch is cleared by the transfer, the way DACK clears it on the part.
+  A device that holds DRQ for a moment after DACK must not be read
+  twice, and the emulated SCSI host holds it for 0.1 us while device
+  time does not advance inside the controller's burst loop.
+
+Verified in the emulator: a 512 KiB file read through 128 block requests
+comes back with the FNV-1a hash the generator computed
+(``0xedd90b15``), and the INQUIRY reply is complete since the data phase
+no longer loses bytes - ``scsi scan: INQUIRY result too short (21)``
+followed by ``Direct-Access NECITSU NECITSU 1.0 PQ: 0 ANSI: 2 CCS``
+instead of a five byte fragment and ``ANSI: 0``.
+
+Still missing: interrupts instead of polling, and the floppy.
 
 Text console
 ============
@@ -447,6 +479,8 @@ setup block with ``int 0x93`` per the contract above:
   transfers, and no CMOS code ran.;
 * the SCSI host: the disk is found, the MBR is parsed, and an ISO9660
   filesystem on it is mounted as root with ``init`` running from it;
+* the SCSI data phase on uPD71071 channel 1: a 512 KiB file read through
+  128 block requests hashes to the value the generator computed;
 * the text console: ``Console: colour FMR-TEXT 80x25`` and ``printk:
   legacy console [tty0] enabled``, port 0x20 written once with 0x10, and
   a user space write to file descriptor 1, that is ``/dev/console``,
