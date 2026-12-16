@@ -301,6 +301,7 @@ static const struct {
 	{ 0x1900, 0160 },	/* RL11 at 0o774400, vector 0o160 */
 	{ 0x1920, 0 },		/* DELQA at 0o774440, vector is programmable */
 	{ 0x1940, 0 },		/* TQK50 at 0o774500, vector is programmable */
+	{ 0x1f4c, 0200 },	/* LP11 at 0o777514, vector 0o200 */
 };
 
 static int cqbic_probe(struct platform_device *pdev)

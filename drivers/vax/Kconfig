@@ -97,6 +97,14 @@ config TQ
 	  The tape is a character device that moves one record per read and
 	  per write.
 
+config LP11
+	bool "LP11 line printer"
+	depends on QBUS
+	help
+	  Support for the LP11 and LPV11 Q-bus line printers.  The printer
+	  is a character device that writes whatever it is given, one
+	  character at a time through the controller's buffer register.
+
 config SERIAL_IPR
 	bool "CPU register based serial console"
 	select SERIAL_CORE
