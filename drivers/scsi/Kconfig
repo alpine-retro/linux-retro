@@ -1531,6 +1531,15 @@ config ZFCP
           called zfcp. If you want to compile it as a module, say M here
           and read <file:Documentation/kbuild/modules.rst>.
 
+config SCSI_FMR
+	bool "Fujitsu FMR SCSI support"
+	depends on X86_FMR
+	help
+	  If you want to use a SCSI hard disk, SCSI tape drive, SCSI CD-ROM
+	  or any other SCSI device on the 32-bit Fujitsu FMR series, say Y.
+	  The adapter is driven byte at a time through 0xc30/0xc32 and is
+	  polled, so transfers are slow: about 1 MB/s at best.
+
 config SCSI_FM
 	bool "FM-TOWNS SCSI support"
 	depends on X86_TOWNS
