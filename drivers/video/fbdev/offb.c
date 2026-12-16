@@ -47,6 +47,7 @@ enum {
 	cmap_gxt2000,		/* IBM GXT2000 */
 	cmap_avivo,		/* ATI R5xx */
 	cmap_qemu,		/* qemu vga */
+	cmap_pdm,		/* PDM ariel2 */
 };
 
 struct offb_par {
@@ -179,6 +180,23 @@ static int offb_setcolreg(u_int regno, u_int red, u_int green, u_int blue,
 		writel(((red) << 22) | ((green) << 12) | ((blue) << 2),
 		       par->cmap_adr + AVIVO_DC_LUT_30_COLOR);
 		break;
+	case cmap_pdm: {
+		unsigned int bpp = info->var.bits_per_pixel;
+		unsigned long flags;
+
+		if (bpp > 0 && bpp < 8)
+			regno = (regno << (8 - bpp)) | (0xff >> bpp);
+
+		local_irq_save(flags);
+		writeb(regno, par->cmap_adr);
+		udelay(1);
+		writeb(red, par->cmap_data);
+		writeb(green, par->cmap_data);
+		writeb(blue, par->cmap_data);
+		udelay(1);
+		local_irq_restore(flags);
+		break;
+	}
 	}
 
 	return 0;
@@ -243,6 +261,11 @@ static int offb_blank(int blank, struct fb_info *info)
 				writel(0, par->cmap_adr + AVIVO_DC_LUT_RW_SELECT);
 				writeb(i, par->cmap_adr + AVIVO_DC_LUT_RW_INDEX);
 				writel(0, par->cmap_adr + AVIVO_DC_LUT_30_COLOR);
+				break;
+			case cmap_pdm:
+				writeb(i, par->cmap_adr);
+				for (j = 0; j < 3; j++)
+					writeb(0, par->cmap_data);
 				break;
 			}
 	} else
@@ -357,6 +380,12 @@ static void offb_init_palette_hacks(struct fb_info *info, struct device_node *dp
 			par->cmap_data = par->cmap_adr + 2;
 			par->cmap_type = cmap_simple;
 		}
+	} else if (dp && of_node_name_eq(dp, "ariel2")) {
+		par->cmap_adr = offb_map_reg(dp, 0, 0, 0x4);
+		if (par->cmap_adr) {
+			par->cmap_data = par->cmap_adr + 1;
+			par->cmap_type = cmap_pdm;
+		}
 	} else if (dp && (of_device_is_compatible(dp, "pci1014,b7") ||
 			  of_device_is_compatible(dp, "pci1014,21c"))) {
 		par->cmap_adr = offb_map_reg(dp, 0, 0x6000, 0x1000);
@@ -413,7 +442,8 @@ static void offb_init_fb(struct platform_device *parent, const char *name,
 	printk(KERN_INFO
 	       "Using unsupported %dx%d %s at %lx, depth=%d, pitch=%d\n",
 	       width, height, name, address, depth, pitch);
-	if (depth != 8 && depth != 15 && depth != 16 && depth != 32) {
+	if (depth != 1 && depth != 2 && depth != 4 && depth != 8 &&
+	    depth != 15 && depth != 16 && depth != 32) {
 		printk(KERN_ERR "%pOF: can't use depth = %d\n", dp, depth);
 		release_mem_region(res_start, res_size);
 		return;
@@ -445,13 +475,28 @@ static void offb_init_fb(struct platform_device *parent, const char *name,
 	fix->type_aux = 0;
 
 	par->cmap_type = cmap_unknown;
-	if (depth == 8)
+	if (depth == 8 || (depth < 8 && dp && of_node_name_eq(dp, "ariel2")))
 		offb_init_palette_hacks(info, dp, address);
 	else
 		fix->visual = FB_VISUAL_TRUECOLOR;
+	if (depth == 1 && dp && of_node_name_eq(dp, "ariel2"))
+		fix->visual = FB_VISUAL_MONO01;
 
 	var->xoffset = var->yoffset = 0;
 	switch (depth) {
+	case 1:
+	case 2:
+	case 4:
+		var->bits_per_pixel = depth;
+		var->red.offset = 0;
+		var->red.length = depth;
+		var->green.offset = 0;
+		var->green.length = depth;
+		var->blue.offset = 0;
+		var->blue.length = depth;
+		var->transp.offset = 0;
+		var->transp.length = 0;
+		break;
 	case 8:
 		var->bits_per_pixel = 8;
 		var->red.offset = 0;
@@ -518,7 +563,7 @@ static void offb_init_fb(struct platform_device *parent, const char *name,
 	info->pseudo_palette = par->pseudo_palette;
 	info->flags = foreign_endian;
 
-	fb_alloc_cmap(&info->cmap, 256, 0);
+	fb_alloc_cmap(&info->cmap, depth < 8 ? 1 << depth : 256, 0);
 
 	if (devm_aperture_acquire_for_platform_device(parent, par->base, par->size) < 0)
 		goto out_err;
@@ -563,6 +608,9 @@ static void offb_init_nodriver(struct platform_device *parent, struct device_nod
 		pp = of_get_property(dp, "depth", &len);
 	if (pp && len == sizeof(u32))
 		depth = be32_to_cpup(pp);
+
+	if (dp && of_node_name_eq(dp, "ariel2") && depth == 16)
+		depth = 15;
 
 	pp = of_get_property(dp, "linux,bootx-width", &len);
 	if (pp == NULL)
