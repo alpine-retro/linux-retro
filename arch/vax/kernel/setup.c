@@ -21,6 +21,7 @@
 #include <linux/notifier.h>
 #include <linux/panic_notifier.h>
 #include <linux/mmzone.h>
+#include <linux/cpu.h>
 
 #include <asm/system.h>
 
@@ -95,6 +96,28 @@ static struct notifier_block vax_panic_block = {
 	.notifier_call = vax_panic_notifier,
 	.priority = INT_MIN /* may not return; must be done last */
 };
+
+/*
+ * Register the CPU devices, so that /sys/devices/system/cpu/cpuN exists and
+ * the topology attributes (drivers/base/topology.c) have somewhere to hang
+ * themselves.  This has to happen before the device_initcall that does the
+ * latter, hence arch_initcall.
+ */
+static int __init register_cpus(void)
+{
+	int i;
+
+	for_each_possible_cpu(i) {
+		struct cpu *p = kzalloc(sizeof(*p), GFP_KERNEL);
+
+		if (!p)
+			return -ENOMEM;
+		register_cpu(p, i);
+	}
+
+	return 0;
+}
+arch_initcall(register_cpus);
 
 void __init setup_arch(char **cmdline_p)
 {
