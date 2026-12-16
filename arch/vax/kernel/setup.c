@@ -131,6 +131,12 @@ void __init setup_arch(char **cmdline_p)
 	 * stomped on.
 	 */
 	strscpy(command_line, kernel_cmd_line, COMMAND_LINE_SIZE);
+#ifdef CONFIG_CMDLINE
+	if (CONFIG_CMDLINE[0]) {
+		strlcat(command_line, " ", COMMAND_LINE_SIZE);
+		strlcat(command_line, CONFIG_CMDLINE, COMMAND_LINE_SIZE);
+	}
+#endif
 	*cmdline_p = command_line;
 	pr_debug("kernel_cmd_line %8p\n%s\n", kernel_cmd_line, kernel_cmd_line);
 

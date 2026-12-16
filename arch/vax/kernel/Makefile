@@ -10,6 +10,7 @@ extra-y := vmlinux.lds
 obj-y   := ptrace.o process.o setup.o regdump.o interrupt.o entry.o time.o \
 		ioprobe.o syscall.o signal.o vax_dev_init.o \
 		reboot.o cpu_generic.o clock.o \
+		vaxcons.o \
 
 obj-y	+= bootcons/
 
