@@ -25,17 +25,24 @@ extern void disable_early_printk(void);
 static struct tty_driver *vaxcons_driver;
 static struct tty_port vaxcons_port;
 
-static void vaxcons_putc(char c)
-{
-	if (c == '\n')
-		mv->post_vm_putchar('\r');
-	mv->post_vm_putchar(c);
-}
-
-static void vaxcons_puts(const char *s, unsigned int count)
+/*
+ * The tty layer has already expanded newlines (OPOST/ONLCR) by the time it
+ * reaches vaxcons_write(), so that path writes the bytes as they are.  Only
+ * printk() output arrives uncooked and needs a CR of its own.
+ */
+static void vaxcons_put_raw(const char *s, unsigned int count)
 {
 	while (count--)
-		vaxcons_putc(*s++);
+		mv->post_vm_putchar(*s++);
+}
+
+static void vaxcons_put_console(const char *s, unsigned int count)
+{
+	while (count--) {
+		if (*s == '\n')
+			mv->post_vm_putchar('\r');
+		mv->post_vm_putchar(*s++);
+	}
 }
 
 /* tty side */
@@ -58,7 +65,7 @@ static void vaxcons_hangup(struct tty_struct *tty)
 static ssize_t vaxcons_write(struct tty_struct *tty, const u8 *buf,
 			     size_t count)
 {
-	vaxcons_puts(buf, count);
+	vaxcons_put_raw(buf, count);
 	return count;
 }
 
@@ -89,7 +96,7 @@ static const struct tty_port_operations vaxcons_port_ops = {
 static void vaxcons_console_write(struct console *con, const char *s,
 				  unsigned int count)
 {
-	vaxcons_puts(s, count);
+	vaxcons_put_console(s, count);
 }
 
 static struct tty_driver *vaxcons_console_device(struct console *con,
