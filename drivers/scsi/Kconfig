@@ -1454,6 +1454,18 @@ config SCSI_MAC_ESP
 	  To compile this driver as a module, choose M here: the module
 	  will be called mac_esp.
 
+config SCSI_NBPMAC_ESP
+	tristate "NuBus PowerMac 53C94 SCSI"
+	depends on NBPMAC && SCSI
+	select SCSI_SPI_ATTRS
+	select SCSI_ESP_PIO
+	help
+	  This is the NCR 53C94 SCSI controller found on NuBus PowerMac
+	  Performa systems. It is driven in PIO mode.
+
+	  To compile this driver as a module, choose M here: the module
+	  will be called nbpmac_esp.
+
 config MVME147_SCSI
 	bool "WD33C93 SCSI driver for MVME147"
 	depends on MVME147 && SCSI=y
