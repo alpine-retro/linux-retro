@@ -28,6 +28,17 @@ config DELQA
 	help
 	  Support for the Q-bus DELQA and DEQNA ethernet controllers.
 
+config BLK_DEV_RL11
+	bool "RL11/RLV12 cartridge disk (RL01/RL02)"
+	depends on QBUS && BLOCK
+	help
+	  Support for the RL11 and RLV12 Q-bus cartridge disk controllers,
+	  which drive RL01 and RL02 cartridges.  An RL02 holds about 10MB,
+	  an RL01 half of that.
+
+	  The controller does DMA through the Q-bus map registers, so it
+	  needs a bus adapter that implements them.
+
 config SCSI_VAX_5380
 	bool "NCR53C80 SCSI controller"
 	depends on SCSI

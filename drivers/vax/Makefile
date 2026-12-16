@@ -3,6 +3,7 @@
 # Makefile for the VAX-specific device drivers.
 
 obj-y			+= bus/
+obj-$(CONFIG_BLK_DEV_RL11) += block/
 obj-$(CONFIG_DZ)	+= char/
 obj-$(CONFIG_SERIAL_IPR) += serial/
 obj-$(CONFIG_VAX_LANCE)	+= net/
