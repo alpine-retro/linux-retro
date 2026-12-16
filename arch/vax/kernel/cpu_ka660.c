@@ -32,6 +32,7 @@ struct vax_mv mv_ka660 = {
 	.post_vm_getchar = mtpr_getchar,
 	.cpu_type_str = ka660_cpu_type_str,
 	.clock_init = generic_clock_init,
+	.has_console_uart = 1,
 };
 
 static struct cpu_match __CPU_MATCH cpumatch_ka660 = {

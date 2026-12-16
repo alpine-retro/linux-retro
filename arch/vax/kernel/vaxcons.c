@@ -146,6 +146,19 @@ static int __init vaxcons_init(void)
 	if (!mv || !mv->post_vm_putchar)
 		return -ENODEV;
 
+	/*
+	 * The 4xx machines have no console serial line in the CPU: their
+	 * console is line 3 of the DZ chip, which the DZ driver registers
+	 * from the machine's post_vm_init() when CONFIG_DZ_CONSOLE is set.
+	 * Reading RXCS there would be a reserved instruction fault, and a
+	 * second console would print everything twice, so leave both the
+	 * output and /dev/console to the DZ driver.
+	 */
+	if (IS_ENABLED(CONFIG_DZ_CONSOLE) && !mv->has_console_uart) {
+		disable_early_printk();
+		return -ENODEV;
+	}
+
 	driver = tty_alloc_driver(1,
 			TTY_DRIVER_RESET_TERMIOS | TTY_DRIVER_REAL_RAW |
 			TTY_DRIVER_UNNUMBERED_NODE);

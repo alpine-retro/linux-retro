@@ -203,7 +203,10 @@ no_pre_vm_init:
 	# Fill in the main part of the SPT (the entries that map physical
 	# memory)
 	movl	$0, %r6				# pfn number
-	movl	RPB_PFNCNT_OFFSET(%r11), %r7	# pfncnt from rpb.
+	# Take the page count from our copy of the RPB: the ROM's original
+	# may be long gone by now, and machines without a console ROM fill
+	# the copy in from mv->pre_vm_init() instead.
+	movl	boot_rpb+RPB_PFNCNT_OFFSET, %r7	# pfncnt from rpb.
 sysfill:
 	bisl3	$_PAGE_VALID + _PAGE_UW, %r6, (%r5)+
 						# set PFN, VALID bit and protection UW in PTE

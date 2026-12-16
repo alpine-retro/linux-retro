@@ -15,6 +15,7 @@
 #include <linux/kernel.h>	/* For printk */
 #include <linux/init.h>
 #include <linux/device.h>
+#include <linux/platform_device.h>
 
 #include <asm/io.h>
 #include <asm/mtpr.h>
@@ -23,7 +24,69 @@
 #include <asm/tlbflush.h>
 #include <asm/ka43.h>
 #include <asm/clock.h>		/* For clock_init routines */
+#include <asm/dz11.h>		/* For the pre-VM console */
+#include <asm/rpb.h>		/* For boot_rpb */
+#include <asm/system.h>
 #include <asm/bus/vsbus.h>
+
+/*
+ * The console of a 4xx machine is line 3 of the DZ chip.  The boot ROM
+ * normally owns it, but a kernel that is loaded straight into memory has
+ * never let the ROM initialise itself, so the ROM's printf entry point at
+ * 0x20040058 is of no use to us.  Talk to the chip by hand instead: MAPEN
+ * is still clear when this runs, so the physical address of the DZ can be
+ * used directly.
+ */
+#define KA43_CONSOLE_LINE	3
+
+static void ka43_pre_vm_putchar(int c)
+{
+	volatile struct dz11_regs *dz =
+			(volatile struct dz11_regs *) KA43_SER_BASE;
+
+	/* Stop the scanner and set line 3 up for 9600 8N1 */
+	dz->csr = 0;
+	dz->tcr = DZ11_TCR_LINEENAB0 << KA43_CONSOLE_LINE;
+	dz->rbuf_lpr.lpr = DZ11_LPR_RXENAB | DZ11_SPEED_9600 |
+			    DZ11_CHARLGTH_8 | KA43_CONSOLE_LINE;
+
+	/* CSR<9:8> says which line the transmitter drives */
+	dz->csr = DZ11_CSR_MSE | (KA43_CONSOLE_LINE << 8);
+
+	/* Wait for the transmitter, then hand it the character */
+	while ((dz->csr & DZ11_CSR_TRDY) == 0)
+		/* wait */;
+	dz->msr_tdr.tdr = c & 0xff;
+	while ((dz->csr & DZ11_CSR_TRDY) == 0)
+		/* wait */;
+}
+
+/*
+ * Unlike the Q-bus machines, a 4xx has no console ROM to hand the kernel
+ * a restart parameter block, so we have to work out how much memory is
+ * there ourselves.  The configuration register says which of the eight
+ * SIMM sockets are populated.
+ */
+static void ka43_pre_vm_init(void)
+{
+	struct rpb_struct *rpb;
+	unsigned long cfg = *(volatile unsigned int *)KA43_CFG_BASE;
+	unsigned int simms = 0;
+	int i;
+
+	for (i = 0; i < KA43_NR_SIMMS; i++)
+		if (!(cfg & (1 << (KA43_CFG_V_SIM + i))))
+			simms++;
+
+	/*
+	 * l_pfncnt counts 512 byte pages.  head.S is still running with
+	 * MAPEN clear, so boot_rpb has to be reached through its physical
+	 * address; the S0 address only becomes valid once the page tables
+	 * that head.S is about to build are switched on.
+	 */
+	rpb = (struct rpb_struct *)((char *)&boot_rpb - PAGE_OFFSET);
+	rpb->l_pfncnt = simms * KA43_SIMM_SIZE / 512;
+}
 
 /* Internal CPU register space */
 static volatile struct ka43_cpu_regs __iomem *cpu_regs;
@@ -215,8 +278,9 @@ void ka43_diagmem_remap(unsigned long int address, unsigned long int size)
 }
 
 struct vax_mv mv_ka43 = {
+	.pre_vm_init = ka43_pre_vm_init,
 	.post_vm_init = ka43_post_vm_init,
-	.pre_vm_putchar = ka4x_prom_putchar,
+	.pre_vm_putchar = ka43_pre_vm_putchar,
 	.pre_vm_getchar = ka4x_prom_getchar,
 	.post_vm_putchar = dz11_putchar,
 	.post_vm_getchar = dz11_getchar,

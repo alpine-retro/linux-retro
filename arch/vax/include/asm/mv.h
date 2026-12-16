@@ -52,6 +52,9 @@ struct vax_mv {
 	unsigned long keep_early_console:1; /* Don't disable early console as
 					       requested, because there's not
 					       yet a real console driver */
+	unsigned long has_console_uart:1;   /* The CPU has the RXCS/RXDB/TXCS/
+					       TXDB console serial line; the
+					       4xx machines have a DZ instead */
 };
 #endif /* !__ASSEMBLY__ */
 

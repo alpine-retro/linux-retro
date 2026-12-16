@@ -146,8 +146,12 @@ void dz11_putchar(int c)
 	dz11_addr->rbuf_lpr.lpr = DZ11_LPR_RXENAB |
 		DZ11_SPEED_9600 | DZ11_CHARLGTH_8 | dz11_line;
 
-	/* Set Master Scan Enable to allow I/O */
-	dz11_addr->csr = DZ11_CSR_MSE;
+	/*
+	 * Set Master Scan Enable to allow I/O.  CSR<9:8> is the line the
+	 * transmitter drives, and it is not implied by the line parameter
+	 * register: without it every character goes out of line 0.
+	 */
+	dz11_addr->csr = DZ11_CSR_MSE | (dz11_line << 8);
 
 	/* Wait for Transmit Ready, then stuff char into TDR register */
 	do {

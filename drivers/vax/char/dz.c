@@ -45,7 +45,7 @@
 
 #include "dz.h"
 
-#ifdef CONFIG_SERIAL_CONSOLE
+#ifdef CONFIG_DZ_CONSOLE
 #define CONSOLE_LINE	3
 #endif
 
@@ -54,7 +54,7 @@ static struct dz_serial *lines[DZ_NB_PORT];
 
 static void change_speed(struct dz_serial *info, struct tty_struct *tty);
 
-#ifdef CONFIG_SERIAL_CONSOLE
+#ifdef CONFIG_DZ_CONSOLE
 static struct dz_serial *dz_console;
 
 static void dz_console_put_char(unsigned char ch);
@@ -1060,7 +1060,7 @@ static int dz_init_ports(unsigned long base, struct device *parent,
 #endif /* CONFIG_SERIO */
 	}
 
-#ifndef CONFIG_SERIAL_CONSOLE
+#ifndef CONFIG_DZ_CONSOLE
 	/* Reset the chip */
 	dz_out(&multi[0], DZ_CSR, DZ_CLR);
 	while (dz_in(&multi[0], DZ_CSR) & DZ_CLR)
@@ -1068,7 +1068,7 @@ static int dz_init_ports(unsigned long base, struct device *parent,
 
 	/* Enable scanning */
 	dz_out(&multi[0], DZ_CSR, DZ_MSE);
-#endif /* !CONFIG_SERIAL_CONSOLE */
+#endif /* !CONFIG_DZ_CONSOLE */
 
 	return 0;
 }
@@ -1186,7 +1186,7 @@ static int dz_qbus_probe(struct qbus_device *qbus_dev)
 }
 #endif /* CONFIG_QBUS */
 
-#ifdef CONFIG_SERIAL_CONSOLE
+#ifdef CONFIG_DZ_CONSOLE
 
 static void dz_console_put_char(unsigned char ch)
 {
@@ -1311,6 +1311,9 @@ static int __init dz_console_setup(struct console *co, char *options)
 	dz_console = &multi[CONSOLE_LINE];
 	dz_console->base = (unsigned long)dz11_addr;
 	dz_console->line = CONSOLE_LINE;
+	/* Only the VSBUS machines have a DZ console, and there the
+	   registers are four bytes apart. */
+	dz_console->reg_shift = DZ_VSBUS_REG_SHIFT;
 	dz_console->is_console = 1;
 
 	/* This line locks up Dave Airlie's VS3100m38 after HALT */
@@ -1350,13 +1353,13 @@ void __init dz_serial_console_init(void)
 	register_console(&dz_sercons);
 }
 
-#else /* !CONFIG_SERIAL_CONSOLE */
+#else /* !CONFIG_DZ_CONSOLE */
 
 void dz_serial_console_init(void)
 {
 }
 
-#endif /* CONFIG_SERIAL_CONSOLE */
+#endif /* CONFIG_DZ_CONSOLE */
 
 #ifdef CONFIG_VSBUS
 static struct vsbus_driver dz_driver = {

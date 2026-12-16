@@ -22,6 +22,18 @@
 #define KA43_CPU_END    0x200800FF
 #define KA43_CPU_SIZE        0x100
 
+#define KA43_CFG_BASE   0x20020000      /* Configuration/test register */
+#define KA43_CFG_END    0x20020003
+#define KA43_CFG_SIZE        0x04
+
+/*
+ * Bits 16..23 of the configuration register say which of the eight SIMM
+ * sockets hold memory.  The bit is clear when the socket is populated.
+ */
+#define KA43_CFG_V_SIM  16
+#define KA43_NR_SIMMS   8
+#define KA43_SIMM_SIZE  (4 * 1024 * 1024)
+
 #define KA43_NWA_BASE   0x20090000      /* Network Address ROM */
 #define KA43_NWA_END    0x2009007F
 #define KA43_NWA_SIZE         0x80

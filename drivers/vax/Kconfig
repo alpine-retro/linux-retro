@@ -72,6 +72,18 @@ config DZ
 	  Support for the DZ11 compatible serial ports, including the
 	  serial console of most VAXstations.
 
+config DZ_CONSOLE
+	bool "Console on the DZ serial line"
+	depends on DZ
+	help
+	  Use line 3 of the DZ chip as the console: kernel messages go
+	  out of it and /dev/console is the tty for that line.  This is
+	  the console of the 4xx machines, which have no serial line in
+	  the CPU itself.
+
+	  Machines with a console serial line in the CPU (the Q-bus
+	  machines) keep using that one instead and do not need this.
+
 config TS11
 	bool "TS11/TSV05 tape controller"
 	depends on QBUS
