@@ -75,6 +75,9 @@
 /* A target that is there answers the selection well inside 100 ms. */
 #define FMR_SCSI_SELECT_POLLS	50000
 
+/* Gap after a byte, so REQ is high for the next one and not the last. */
+#define FMR_SCSI_BYTE_US	2
+
 /* The target needs SEL held for a while before it answers. */
 #define FMR_SCSI_SELECT_US	30
 
@@ -151,6 +154,18 @@ static int fmr_scsi_wait(u8 set, u8 clear, u8 *status)
 	return fmr_scsi_wait_polls(FMR_SCSI_POLLS, set, clear, status);
 }
 
+/*
+ * REQ only drops for about one clock after the acknowledge and rises again a
+ * microsecond later, so a poll of the status register cannot see the low
+ * level.  Space the bytes instead: writing the next one while the target
+ * still holds REQ high from the byte before makes it swallow that byte and
+ * the phase loses sync.
+ */
+static inline void fmr_scsi_byte_gap(void)
+{
+	udelay(FMR_SCSI_BYTE_US);
+}
+
 static void fmr_scsi_reset_bus(void)
 {
 	fmr_scsi_ctrl(FMR_SCSI_CTRL_WEN | FMR_SCSI_CTRL_DMAE |
@@ -196,6 +211,7 @@ static int fmr_scsi_send_cdb(struct scsi_cmnd *cmd)
 				  FMR_SCSI_STATUS_IO, &status))
 			return -ETIMEDOUT;
 		fmr_scsi_data_out(cmd->cmnd[i]);
+		fmr_scsi_byte_gap();
 	}
 
 	return 0;
@@ -247,6 +263,7 @@ static int fmr_scsi_pio_data(struct scsi_cmnd *cmd, unsigned int *moved,
 				*p = fmr_scsi_data_in();
 			else
 				fmr_scsi_data_out(*p);
+			fmr_scsi_byte_gap();
 			p++;
 			done++;
 		}
@@ -344,6 +361,7 @@ static int fmr_scsi_status_phase(u8 *status)
 		return -EPROTO;
 
 	*status = fmr_scsi_data_in();
+	fmr_scsi_byte_gap();
 
 	/* Command complete message, then the bus goes free. */
 	if (fmr_scsi_wait(FMR_SCSI_STATUS_REQ | FMR_SCSI_STATUS_CD |
@@ -352,6 +370,7 @@ static int fmr_scsi_status_phase(u8 *status)
 	if (!(st & FMR_SCSI_STATUS_IO))
 		return -EPROTO;
 	fmr_scsi_data_in();
+	fmr_scsi_byte_gap();
 
 	if (fmr_scsi_wait(0, FMR_SCSI_STATUS_BSY, &st))
 		return -ETIMEDOUT;
