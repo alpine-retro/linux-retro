@@ -80,10 +80,12 @@ config MAC_FLOPPY
 
 config BLK_DEV_SWIM
 	tristate "Support for SWIM Macintosh floppy"
-	depends on M68K && MAC && !HIGHMEM
+	depends on (M68K && MAC && !HIGHMEM) || NBPMAC
 	help
-	  You should select this option if you want floppy support
-	  and you don't have a II, IIfx, Q900, Q950 or AV series.
+	  Support for the SWIM (Sander Woz Integrated Machine) floppy
+	  controller found on 680x0 Macintosh systems and NuBus PowerMacs.
+	  Select this option if you want floppy support and you don't have
+	  a II, IIfx, Q900, Q950 or AV series on m68k.
 
 config AMIGA_Z2RAM
 	tristate "Amiga Zorro II ramdisk support"

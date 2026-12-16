@@ -30,9 +30,18 @@
 #include <linux/iopoll.h>
 #include <linux/kernel.h>
 #include <linux/delay.h>
+#include <linux/io.h>
 #include <linux/platform_device.h>
 
+#ifdef CONFIG_PPC
+#include <linux/of.h>
+#include <linux/of_address.h>
+#include <linux/of_platform.h>
+#endif
+
+#ifdef CONFIG_M68K
 #include <asm/mac_via.h>
+#endif
 
 #define CARDNAME "swim"
 
@@ -219,6 +228,35 @@ extern int swim_read_sector_data(struct swim __iomem *base,
 
 static DEFINE_MUTEX(swim_mutex);
 
+#ifdef CONFIG_PPC
+#define SWIM_PPC_VIA1_BASE	0x50f00000
+#define SWIM_PPC_VIA1_SIZE	0x2000
+#define SWIM_PPC_VIA1_VBUF_A	0x1e00
+#define SWIM_PPC_VIA1_HEAD_SEL	0x20
+
+static void __iomem *swim_via1;
+
+static inline void swim_set_head(int sel)
+{
+	u8 v;
+
+	if (!swim_via1)
+		return;
+
+	v = in_8(swim_via1 + SWIM_PPC_VIA1_VBUF_A);
+	if (sel)
+		v |= SWIM_PPC_VIA1_HEAD_SEL;
+	else
+		v &= ~SWIM_PPC_VIA1_HEAD_SEL;
+	out_8(swim_via1 + SWIM_PPC_VIA1_VBUF_A, v);
+}
+#else
+static inline void swim_set_head(int sel)
+{
+	via1_set_head(sel);
+}
+#endif
+
 static void set_swim_mode(struct swim __iomem *base, int enable)
 {
 	struct iwm __iomem *iwm_base = (struct iwm __iomem *)base;
@@ -273,7 +311,7 @@ static inline void swim_select(struct swim __iomem *base, int sel)
 {
 	swim_write(base, phase, RELAX);
 
-	via1_set_head(sel & SEL_MASK);
+	swim_set_head(sel & SEL_MASK);
 
 	swim_write(base, phase, sel & CA_MASK);
 }
@@ -307,11 +345,23 @@ static inline bool swim_readbit(struct swim __iomem *base, int bit)
 	return (stat & SENSE) == 0;
 }
 
-#define swim_readbit_timeout(base, bit, val, timeout_us) \
-	poll_timeout_us(, swim_readbit(base, bit) == val, 1000, timeout_us, false)
+static int swim_readbit_timeout(struct swim __iomem *base, int bit,
+				bool val, unsigned int timeout_us)
+{
+	bool state;
 
-#define swim_readbit_timeout_atomic(base, bit, val, timeout_us) \
-	poll_timeout_us_atomic(, swim_readbit(base, bit) == val, 1, timeout_us, false)
+	return read_poll_timeout(swim_readbit, state, state == val,
+				 1000, timeout_us, false, base, bit);
+}
+
+static int swim_readbit_timeout_atomic(struct swim __iomem *base, int bit,
+				       bool val, unsigned int timeout_us)
+{
+	bool state;
+
+	return read_poll_timeout_atomic(swim_readbit, state, state == val,
+					1, timeout_us, false, base, bit);
+}
 
 #define swim_READY_timeout(base) \
 ({ \
@@ -543,6 +593,7 @@ static blk_status_t swim_queue_rq(struct blk_mq_hw_ctx *hctx,
 
 	blk_mq_start_request(req);
 
+	/* TODO: writes are rejected; format ioctls are not implemented. */
 	if (!fs->disk_in || rq_data_dir(req) == WRITE) {
 		err = BLK_STS_IOERR;
 		goto out;
@@ -808,6 +859,7 @@ static int swim_floppy_init(struct platform_device *pdev)
 {
 	struct swim_priv *swd = platform_get_drvdata(pdev);
 	unsigned int *data = pdev->dev.platform_data;
+	unsigned int fclk_div2 = data ? *data : 0;
 	struct queue_limits lim = {
 		.features = BLK_FEAT_ROTATIONAL,
 	};
@@ -815,7 +867,7 @@ static int swim_floppy_init(struct platform_device *pdev)
 	int drive;
 	struct swim __iomem *base = swd->base;
 
-	swim_write(base, setup, S_IBM_DRIVE | (*data ? S_FCLK_DIV2 : 0));
+	swim_write(base, setup, S_IBM_DRIVE | (fclk_div2 ? S_FCLK_DIV2 : 0));
 
 	swim_set_parameters(base);
 
@@ -890,6 +942,27 @@ static int swim_probe(struct platform_device *dev)
 	struct swim_priv *swd;
 	int ret;
 
+#ifdef CONFIG_PPC
+	res = platform_get_resource(dev, IORESOURCE_MEM, 0);
+	if (!res) {
+		ret = -ENODEV;
+		goto out;
+	}
+
+	/* NBPMAC macio devices already own their memory resources. */
+	swim_base = devm_ioremap(&dev->dev, res->start, resource_size(res));
+	if (!swim_base) {
+		ret = -ENOMEM;
+		goto out;
+	}
+
+	swim_via1 = devm_ioremap(&dev->dev, SWIM_PPC_VIA1_BASE,
+				 SWIM_PPC_VIA1_SIZE);
+	if (!swim_via1) {
+		ret = -ENOMEM;
+		goto out;
+	}
+#else
 	res = platform_get_resource(dev, IORESOURCE_MEM, 0);
 	if (!res) {
 		ret = -ENODEV;
@@ -906,6 +979,7 @@ static int swim_probe(struct platform_device *dev)
 		ret = -ENOMEM;
 		goto out_release_io;
 	}
+#endif
 
 	/* probe device */
 
@@ -936,7 +1010,11 @@ static int swim_probe(struct platform_device *dev)
 out_kfree:
 	kfree(swd);
 out_release_io:
+#ifdef CONFIG_PPC
+	swim_via1 = NULL;
+#else
 	release_mem_region(res->start, resource_size(res));
+#endif
 out:
 	return ret;
 }
@@ -945,7 +1023,9 @@ static void swim_remove(struct platform_device *dev)
 {
 	struct swim_priv *swd = platform_get_drvdata(dev);
 	int drive;
+#ifndef CONFIG_PPC
 	struct resource *res;
+#endif
 
 	for (drive = 0; drive < swd->floppy_count; drive++)
 		swim_cleanup_floppy_disk(&swd->unit[drive]);
@@ -957,9 +1037,13 @@ static void swim_remove(struct platform_device *dev)
 	for (drive = 0; drive < swd->floppy_count; drive++)
 		floppy_eject(&swd->unit[drive]);
 
+#ifdef CONFIG_PPC
+	swim_via1 = NULL;
+#else
 	res = platform_get_resource(dev, IORESOURCE_MEM, 0);
 	if (res)
 		release_mem_region(res->start, resource_size(res));
+#endif
 
 	kfree(swd);
 }
@@ -972,17 +1056,96 @@ static struct platform_driver swim_driver = {
 	},
 };
 
+#ifdef CONFIG_PPC
+static struct platform_device *swim_pdev;
+static u32 swim_fclk_div2 = 1;
+
+static int __init swim_ppc_register_device(void)
+{
+	struct platform_device_info pdevinfo = { };
+	struct device_node *np;
+	struct resource res;
+	int ret;
+
+	np = of_find_node_by_name(NULL, "swim2");
+	if (!np)
+		return -ENODEV;
+
+	if (!of_device_is_available(np)) {
+		ret = -ENODEV;
+		goto out_put;
+	}
+
+	ret = of_address_to_resource(np, 0, &res);
+	if (ret)
+		goto out_put;
+
+	/* The SWIM register window spans 0x2000, though old DTS files
+	 * only described the first 0x1000 bytes.
+	 */
+	if (resource_size(&res) < 0x2000)
+		res.end = res.start + 0x2000 - 1;
+
+	pdevinfo.name = CARDNAME;
+	pdevinfo.id = PLATFORM_DEVID_NONE;
+	pdevinfo.fwnode = of_fwnode_handle(np);
+	pdevinfo.res = &res;
+	pdevinfo.num_res = 1;
+	pdevinfo.data = &swim_fclk_div2;
+	pdevinfo.size_data = sizeof(swim_fclk_div2);
+
+	swim_pdev = platform_device_register_full(&pdevinfo);
+	if (IS_ERR(swim_pdev)) {
+		ret = PTR_ERR(swim_pdev);
+		swim_pdev = NULL;
+		goto out_put;
+	}
+
+	of_node_put(np);
+	return 0;
+
+out_put:
+	of_node_put(np);
+	return ret;
+}
+#endif
+
 static int __init swim_init(void)
 {
+	int ret;
+
 	printk(KERN_INFO "SWIM floppy driver %s\n", DRIVER_VERSION);
 
-	return platform_driver_register(&swim_driver);
+#ifdef CONFIG_PPC
+	ret = swim_ppc_register_device();
+	if (ret && ret != -ENODEV)
+		return ret;
+#endif
+
+	ret = platform_driver_register(&swim_driver);
+	if (ret) {
+#ifdef CONFIG_PPC
+		if (swim_pdev) {
+			platform_device_unregister(swim_pdev);
+			swim_pdev = NULL;
+		}
+#endif
+		return ret;
+	}
+
+	return 0;
 }
 module_init(swim_init);
 
 static void __exit swim_exit(void)
 {
 	platform_driver_unregister(&swim_driver);
+#ifdef CONFIG_PPC
+	if (swim_pdev) {
+		platform_device_unregister(swim_pdev);
+		swim_pdev = NULL;
+	}
+#endif
 }
 module_exit(swim_exit);
 

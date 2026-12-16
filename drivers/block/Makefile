@@ -46,4 +46,6 @@ obj-$(CONFIG_BLK_DEV_UBLK)			+= ublk_drv.o
 
 obj-$(CONFIG_FMICCARD)		+= fmiccard.o
 
-swim_mod-y	:= swim.o swim_asm.o
+swim_mod-y	:= swim.o
+swim_mod-$(CONFIG_M68K)	+= swim_asm.o
+swim_mod-$(CONFIG_PPC)	+= swim_asm_ppc.o
