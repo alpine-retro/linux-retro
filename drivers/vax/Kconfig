@@ -121,6 +121,14 @@ config LP11
 	  is a character device that writes whatever it is given, one
 	  character at a time through the controller's buffer register.
 
+config CR11_NVRAM
+	bool "Non-volatile RAM"
+	help
+	  Support for the battery backed up RAM that some machines have in
+	  their system support chip.  It is exposed as a character device
+	  that reads and writes the contents in place, which survives a
+	  reboot when the simulator is told to keep it.
+
 config SERIAL_IPR
 	bool "CPU register based serial console"
 	select SERIAL_CORE
