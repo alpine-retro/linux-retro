@@ -72,4 +72,5 @@ enum fixed_addresses {
 
 #ifdef CONFIG_SUN4C
 #define SUN4C_LOCK_VADDR	0xff000000
+#define SUN4C_LOCK_END		0xffc00000
 #endif

@@ -35,6 +35,8 @@ static inline void add_to_ctx_list(struct ctx_list *head, struct ctx_list *entry
 	head->prev = entry;
 }
 
+void sparc_context_init(int numctx);
+
 #define add_to_free_ctxlist(entry) add_to_ctx_list(&ctx_free, entry)
 #define add_to_used_ctxlist(entry) add_to_ctx_list(&ctx_used, entry)
 

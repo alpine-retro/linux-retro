@@ -424,7 +424,7 @@ static inline void free_context(int context)
 	add_to_free_ctxlist(ctx_old);
 }
 
-static void __init sparc_context_init(int numctx)
+void __init sparc_context_init(int numctx)
 {
 	int ctx;
 	unsigned long size;

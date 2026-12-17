@@ -45,6 +45,9 @@
  * per-cpu in modern kernels, which sun4c cannot use as-is (TODO).
  */
 int invalid_segment;
+
+/* 3.4 had this in asm/pgtable_32.h */
+#define PTE_FILE_MAX_BITS	24
 static unsigned long *pgd_quicklist;
 static unsigned long *pte_quicklist;
 static unsigned long pgtable_cache_size;
@@ -60,7 +63,7 @@ static unsigned long pgtable_cache_size;
  * 2) Disable interrupts while messing with user MMU state.
  */
 
-extern int num_segmaps, num_contexts;
+int num_segmaps, num_contexts;
 
 extern unsigned long page_kernel;
 
@@ -334,9 +337,23 @@ void __init sun4c_probe_vac(void)
 }
 
 /* Patch instructions for the low level kernel fault handler. */
-extern unsigned long invalid_segment_patch1, invalid_segment_patch1_ff;
-extern unsigned long invalid_segment_patch2, invalid_segment_patch2_ff;
-extern unsigned long invalid_segment_patch1_1ff, invalid_segment_patch2_1ff;
+/* TODO(sun4c): these were real instruction labels in 3.4 entry.S, patched
+ * at boot to compare against the probed segment count.  The sun4c trap path
+ * is not restored yet, so keep placeholders to let the kernel link; they
+ * must become the entry.S hunks before the port can boot.
+ */
+unsigned long invalid_segment_patch1, invalid_segment_patch1_ff;
+unsigned long invalid_segment_patch2, invalid_segment_patch2_ff;
+unsigned long invalid_segment_patch1_1ff, invalid_segment_patch2_1ff;
+
+/* TODO(sun4c): 3.4 had prom_putsegment() in prom.c (the V0 prom path).
+ * Nothing in the current tree implements it, and this port cannot reach
+ * the code that calls it yet, so keep a stub marked for the boot work.
+ */
+void prom_putsegment(int context, unsigned long virt_addr, int physical_segment)
+{
+}
+
 extern unsigned long num_context_patch1, num_context_patch1_16;
 extern unsigned long num_context_patch2_16;
 extern unsigned long vac_linesize_patch, vac_linesize_patch_32;
@@ -1173,14 +1190,14 @@ static void __init sun4c_init_lock_areas(void)
 	bitmap_size = (bitmap_size + 7) >> 3;
 	bitmap_size = LONG_ALIGN(bitmap_size);
 	iobuffer_map_size = bitmap_size << 3;
-	sun4c_iobuffer_map = memblock_alloc(bitmap_size, SMP_CACHE_BYTES, 0UL);
+	sun4c_iobuffer_map = memblock_alloc(bitmap_size, SMP_CACHE_BYTES);
 	memset((void *) sun4c_iobuffer_map, 0, bitmap_size);
 
 	sun4c_kstack_vma.vm_mm = &init_mm;
 	sun4c_kstack_vma.vm_start = sun4c_taskstack_start;
 	sun4c_kstack_vma.vm_end = sun4c_taskstack_end;
 	sun4c_kstack_vma.vm_page_prot = PAGE_SHARED;
-	sun4c_kstack_vma.vm_flags = VM_READ | VM_WRITE | VM_EXEC;
+	vm_flags_init(&sun4c_kstack_vma, VM_READ | VM_WRITE | VM_EXEC);
 	insert_vm_struct(&init_mm, &sun4c_kstack_vma);
 }
 
@@ -1630,13 +1647,13 @@ static void sun4c_pgd_set(pgd_t * pgdp, pmd_t * pmdp)
 
 static void sun4c_pmd_set(pmd_t * pmdp, pte_t * ptep)
 {
-	pmdp->pmdv[0] = PGD_TABLE | (unsigned long) ptep;
+	*pmdp = PGD_TABLE | (unsigned long) ptep;
 }
 
 static void sun4c_pmd_populate(pmd_t * pmdp, struct page * ptep)
 {
 	if (page_address(ptep) == NULL) BUG();	/* No highmem on sun4c */
-	pmdp->pmdv[0] = PGD_TABLE | (unsigned long) page_address(ptep);
+	*pmdp = PGD_TABLE | (unsigned long) page_address(ptep);
 }
 
 static int sun4c_pte_present(pte_t pte)
@@ -1838,21 +1855,19 @@ static pte_t *sun4c_pte_alloc_one_kernel(struct mm_struct *mm, unsigned long add
 	if ((pte = sun4c_pte_alloc_one_fast(mm, address)) != NULL)
 		return pte;
 
-	pte = (pte_t *)get_zeroed_page(GFP_KERNEL|__GFP_REPEAT);
+	pte = (pte_t *)get_zeroed_page(GFP_KERNEL);
 	return pte;
 }
 
 static pgtable_t sun4c_pte_alloc_one(struct mm_struct *mm, unsigned long address)
 {
 	pte_t *pte;
-	struct page *page;
 
 	pte = sun4c_pte_alloc_one_kernel(mm, address);
 	if (pte == NULL)
 		return NULL;
-	page = virt_to_page(pte);
-	pgtable_page_ctor(page);
-	return page;
+	pagetable_pte_ctor(page_ptdesc(virt_to_page(pte)));
+	return pte;
 }
 
 static inline void sun4c_free_pte_fast(pte_t *pte)
@@ -1864,8 +1879,8 @@ static inline void sun4c_free_pte_fast(pte_t *pte)
 
 static void sun4c_pte_free(pgtable_t pte)
 {
-	pgtable_page_dtor(pte);
-	sun4c_free_pte_fast(page_address(pte));
+	pagetable_pte_dtor(page_ptdesc(virt_to_page(pte)));
+	sun4c_free_pte_fast(pte);
 }
 
 /*
@@ -1953,23 +1968,21 @@ void sun4c_update_mmu_cache(struct vm_area_struct *vma, unsigned long address, p
 }
 
 extern void sparc_context_init(int);
-extern unsigned long bootmem_init(unsigned long *pages_avail);
-extern unsigned long last_valid_pfn;
 
 void __init sun4c_paging_init(void)
 {
 	int i, cnt;
-	unsigned long kernel_end, vaddr;
+	unsigned long kernel_end;
 	extern struct resource sparc_iomap;
-	unsigned long end_pfn, pages_avail;
 
-	kernel_end = (unsigned long) &_end;
-	kernel_end = SUN4C_REAL_PGDIR_ALIGN(kernel_end);
+	kernel_end = SUN4C_REAL_PGDIR_ALIGN((unsigned long) &_end);
 
-	pages_avail = 0;
-	last_valid_pfn = bootmem_init(&pages_avail);
-	end_pfn = last_valid_pfn;
-
+	/* TODO(sun4c): the boot page tables are the remaining gap.  3.4
+	 * memset(pg0..pg3) and filled swapper_pg_dir by hand; 6.12 has
+	 * swapper_pg_dir == NULL and no pg0..pg3, so this has to be
+	 * rebuilt on top of memblock + pgd_alloc() before the port can
+	 * boot.  Everything below is the sun4c MMU bring-up proper.
+	 */
 	sun4c_probe_mmu();
 	invalid_segment = (num_segmaps - 1);
 	sun4c_init_mmu_entry_pool();
@@ -1983,44 +1996,8 @@ void __init sun4c_paging_init(void)
 	sun4c_init_fill_user_ring();
 
 	sun4c_set_context(0);
-	memset(swapper_pg_dir, 0, PAGE_SIZE);
-	memset(pg0, 0, PAGE_SIZE);
-	memset(pg1, 0, PAGE_SIZE);
-	memset(pg2, 0, PAGE_SIZE);
-	memset(pg3, 0, PAGE_SIZE);
-
-	/* Save work later. */
-	vaddr = VMALLOC_START;
-	swapper_pg_dir[vaddr>>SUN4C_PGDIR_SHIFT] = __pgd(PGD_TABLE | (unsigned long) pg0);
-	vaddr += SUN4C_PGDIR_SIZE;
-	swapper_pg_dir[vaddr>>SUN4C_PGDIR_SHIFT] = __pgd(PGD_TABLE | (unsigned long) pg1);
-	vaddr += SUN4C_PGDIR_SIZE;
-	swapper_pg_dir[vaddr>>SUN4C_PGDIR_SHIFT] = __pgd(PGD_TABLE | (unsigned long) pg2);
-	vaddr += SUN4C_PGDIR_SIZE;
-	swapper_pg_dir[vaddr>>SUN4C_PGDIR_SHIFT] = __pgd(PGD_TABLE | (unsigned long) pg3);
 	sun4c_init_ss2_cache_bug();
 	sparc_context_init(num_contexts);
-
-	{
-		unsigned long zones_size[MAX_NR_ZONES];
-		unsigned long zholes_size[MAX_NR_ZONES];
-		unsigned long npages;
-		int znum;
-
-		for (znum = 0; znum < MAX_NR_ZONES; znum++)
-			zones_size[znum] = zholes_size[znum] = 0;
-
-		npages = max_low_pfn - pfn_base;
-
-		zones_size[ZONE_DMA] = npages;
-		zholes_size[ZONE_DMA] = npages - pages_avail;
-
-		npages = highend_pfn - max_low_pfn;
-		zones_size[ZONE_HIGHMEM] = npages;
-		zholes_size[ZONE_HIGHMEM] = npages - calc_highpages();
-
-		free_area_init_node(0, zones_size, pfn_base, zholes_size);
-	}
 
 	cnt = 0;
 	for (i = 0; i < num_segmaps; i++)
@@ -2056,11 +2033,9 @@ void __init ld_mmu_sun4c(void)
 	/* TODO(sun4c): was BTFIXUPSET_SIMM13(user_ptrs_per_pgd, KERNBASE / SUN4C_PGDIR_SIZE); */
 
 	/* TODO(sun4c): was BTFIXUPSET_INT(page_none, pgprot_val(SUN4C_PAGE_NONE)); */
-	PAGE_SHARED = pgprot_val(SUN4C_PAGE_SHARED);
 	/* TODO(sun4c): was BTFIXUPSET_INT(page_copy, pgprot_val(SUN4C_PAGE_COPY)); */
 	/* TODO(sun4c): was BTFIXUPSET_INT(page_readonly, pgprot_val(SUN4C_PAGE_READONLY)); */
 	/* TODO(sun4c): was BTFIXUPSET_INT(page_kernel, pgprot_val(SUN4C_PAGE_KERNEL)); */
-	page_kernel = pgprot_val(SUN4C_PAGE_KERNEL);
 
 	/* Functions */
 	/* TODO(sun4c): was BTFIXUPSET_CALL(pgprot_noncached, sun4c_pgprot_noncached, BTFIXUPCALL_NORM); */
@@ -2070,13 +2045,13 @@ void __init ld_mmu_sun4c(void)
 	/* TODO(sun4c): was BTFIXUPSET_CALL(flush_cache_all, sun4c_flush_cache_all, BTFIXUPCALL_NORM); */
 
 	if (sun4c_vacinfo.do_hwflushes) {
-	/* TODO(sun4c): was BTFIXUPSET_CALL(sun4c_flush_page, sun4c_flush_page_hw, BTFIXUPCALL_NORM); */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(sun4c_flush_segment, sun4c_flush_segment_hw, BTFIXUPCALL_NORM); */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(sun4c_flush_context, sun4c_flush_context_hw, BTFIXUPCALL_NORM); */
+		sun4c_flush_page = sun4c_flush_page_hw;
+		sun4c_flush_segment = sun4c_flush_segment_hw;
+		sun4c_flush_context = sun4c_flush_context_hw;
 	} else {
-	/* TODO(sun4c): was BTFIXUPSET_CALL(sun4c_flush_page, sun4c_flush_page_sw, BTFIXUPCALL_NORM); */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(sun4c_flush_segment, sun4c_flush_segment_sw, BTFIXUPCALL_NORM); */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(sun4c_flush_context, sun4c_flush_context_sw, BTFIXUPCALL_NORM); */
+		sun4c_flush_page = sun4c_flush_page_sw;
+		sun4c_flush_segment = sun4c_flush_segment_sw;
+		sun4c_flush_context = sun4c_flush_context_sw;
 	}
 
 	/* TODO(sun4c): was BTFIXUPSET_CALL(flush_tlb_mm, sun4c_flush_tlb_mm, BTFIXUPCALL_NORM); */
