@@ -148,11 +148,29 @@ snd_pmac_wait_ack(struct pmac_stream *rec)
  * set the format and rate to the chip.
  * call the lowlevel function if defined (e.g. for AWACS).
  */
+static void snd_pmac_pdm_set_rate(struct snd_pmac *chip)
+{
+	unsigned int rate_bits = 0;
+
+	if (chip->rate_index >= 0 && chip->rate_index < chip->num_freqs) {
+		unsigned int rate = chip->freq_table[chip->rate_index];
+
+		if (rate == 44100)
+			rate_bits = 2;
+		else if (rate == 29400)
+			rate_bits = 1;
+	}
+	chip->pdm_sound_control &= ~AWACS_PDM_RATE_MASK;
+	chip->pdm_sound_control |= rate_bits << AWACS_PDM_RATE_SHIFT;
+}
+
 static void snd_pmac_pcm_set_format(struct snd_pmac *chip)
 {
 	if (chip->is_asc)
 		return;
 	if (chip->is_pdm) {
+		snd_pmac_pdm_set_rate(chip);
+		snd_pmac_pdm_write_sound(chip);
 		if (chip->set_format)
 			chip->set_format(chip);
 		return;
@@ -189,15 +207,52 @@ static inline void snd_pmac_dma_run(struct pmac_stream *rec, int status)
 	out_le32(&rec->dma->control, status | (status << 16));
 }
 
-static void snd_pmac_pdm_hw_stop(struct snd_pmac *chip)
+static void snd_pmac_pdm_hw_stop(struct snd_pmac *chip, int stream)
 {
 	struct awacs_pdm_regs __iomem *regs = chip->pdm_regs;
 
-	chip->pdm_sound_control &= ~AWACS_PDM_DMA_OUT_EN;
-	snd_pmac_pdm_write_sound(chip);
-	out_8(&regs->dma_out, AWACS_PDM_DMA_IF0 | AWACS_PDM_DMA_IF1 |
-			      AWACS_PDM_DMA_ERR);
+	if (stream == SNDRV_PCM_STREAM_PLAYBACK) {
+		chip->pdm_sound_control &= ~AWACS_PDM_DMA_OUT_EN;
+		snd_pmac_pdm_write_sound(chip);
+		out_8(&regs->dma_out, AWACS_PDM_DMA_IF0 | AWACS_PDM_DMA_IF1 |
+				      AWACS_PDM_DMA_ERR);
+	} else {
+		chip->pdm_sound_control &= ~AWACS_PDM_DMA_IN_EN;
+		snd_pmac_pdm_write_sound(chip);
+		out_8(&regs->dma_in, AWACS_PDM_DMA_IF0 | AWACS_PDM_DMA_IF1 |
+				     AWACS_PDM_DMA_ERR);
+	}
 	eieio();
+}
+
+static void snd_pmac_pdm_reset_stream(struct pmac_stream *rec)
+{
+	rec->pdm_pos = 0;
+	rec->pdm_period_pos = 0;
+	rec->pdm_fetch_offset = 0;
+	rec->cur_period = 0;
+	rec->pdm_slot_valid[0] = 0;
+	rec->pdm_slot_valid[1] = 0;
+	rec->pdm_slot_len[0] = 0;
+	rec->pdm_slot_len[1] = 0;
+}
+
+static unsigned int snd_pmac_pdm_periods(struct pmac_stream *rec,
+					 unsigned int done)
+{
+	unsigned int periods = 0;
+
+	if (!rec->dma_size || !done || rec->period_size <= 0)
+		return 0;
+	rec->pdm_period_pos += done;
+	while (rec->pdm_period_pos >= (unsigned int)rec->period_size) {
+		rec->pdm_period_pos -= rec->period_size;
+		periods++;
+		if (rec->nperiods > 0 &&
+		    ++rec->cur_period >= rec->nperiods)
+			rec->cur_period = 0;
+	}
+	return periods;
 }
 
 static void snd_pmac_pdm_fill_slot(struct snd_pmac *chip,
@@ -264,7 +319,8 @@ static void snd_pmac_pdm_pcm_update(struct snd_pmac *chip,
 		spin_unlock(&chip->reg_lock);
 		return;
 	}
-	out_8(&regs->dma_out, flags | AWACS_PDM_DMA_IE0 | AWACS_PDM_DMA_IE1);
+	out_8(&regs->dma_out, flags | AWACS_PDM_DMA_IE0 |
+			     AWACS_PDM_DMA_IE1 | AWACS_PDM_DMA_IER);
 	eieio();
 
 	if (flags & AWACS_PDM_DMA_ERR) {
@@ -286,23 +342,79 @@ static void snd_pmac_pdm_pcm_update(struct snd_pmac *chip,
 			done += snd_pmac_pdm_complete_slot(chip, rec, 1);
 	}
 
-	if (done && rec->dma_size > 0) {
-		rec->pdm_pos += done;
-		while (rec->pdm_pos >= (unsigned int)rec->dma_size)
-			rec->pdm_pos -= rec->dma_size;
-
-		if (rec->period_size > 0) {
-			rec->pdm_period_pos += done;
-			while (rec->pdm_period_pos >=
-			       (unsigned int)rec->period_size) {
-				rec->pdm_period_pos -= rec->period_size;
-				periods++;
-				if (rec->nperiods > 0 &&
-				    ++rec->cur_period >= rec->nperiods)
-					rec->cur_period = 0;
-			}
+	if (done) {
+		if (rec->dma_size > 0) {
+			rec->pdm_pos += done;
+			while (rec->pdm_pos >= (unsigned int)rec->dma_size)
+				rec->pdm_pos -= rec->dma_size;
 		}
+		periods = snd_pmac_pdm_periods(rec, done);
 	}
+	spin_unlock(&chip->reg_lock);
+
+	while (periods--)
+		snd_pcm_period_elapsed(rec->substream);
+}
+
+static void snd_pmac_pdm_capture_slot(struct snd_pmac *chip,
+				      struct pmac_stream *rec, int slot)
+{
+	struct snd_pcm_runtime *runtime = rec->substream->runtime;
+	unsigned char __iomem *src = chip->pdm_dma_base +
+		(slot ? AWACS_PDM_AUDIO_IN1_OFFSET : AWACS_PDM_AUDIO_IN0_OFFSET);
+	unsigned int chunk = AWACS_PDM_AUDIO_BUFSIZE;
+	unsigned int dma_size = rec->dma_size;
+	unsigned int copied = 0, offset = rec->pdm_pos;
+
+	if (!dma_size)
+		return;
+	while (copied < chunk) {
+		unsigned int len = min(chunk - copied, dma_size - offset);
+
+		memcpy_fromio(runtime->dma_area + offset, src + copied, len);
+		copied += len;
+		offset += len;
+		if (offset >= dma_size)
+			offset = 0;
+	}
+	rec->pdm_pos = offset;
+}
+
+static void snd_pmac_pdm_capture_update(struct snd_pmac *chip,
+					struct pmac_stream *rec)
+{
+	struct awacs_pdm_regs __iomem *regs = chip->pdm_regs;
+	unsigned int done = 0, periods = 0;
+	u8 flags;
+
+	spin_lock(&chip->reg_lock);
+	flags = in_8(&regs->dma_in) &
+		(AWACS_PDM_DMA_IF0 | AWACS_PDM_DMA_IF1 | AWACS_PDM_DMA_ERR);
+	if (!rec->running) {
+		if (flags) {
+			out_8(&regs->dma_in, flags);
+			eieio();
+		}
+		spin_unlock(&chip->reg_lock);
+		return;
+	}
+	if (!flags) {
+		spin_unlock(&chip->reg_lock);
+		return;
+	}
+	if (flags & AWACS_PDM_DMA_IF0) {
+		snd_pmac_pdm_capture_slot(chip, rec, 0);
+		done += AWACS_PDM_AUDIO_BUFSIZE;
+	}
+	if (flags & AWACS_PDM_DMA_IF1) {
+		snd_pmac_pdm_capture_slot(chip, rec, 1);
+		done += AWACS_PDM_AUDIO_BUFSIZE;
+	}
+	out_8(&regs->dma_in, flags | AWACS_PDM_DMA_IE0 |
+			    AWACS_PDM_DMA_IE1 | AWACS_PDM_DMA_IER);
+	eieio();
+	if (done)
+		periods = snd_pmac_pdm_periods(rec, done);
 	spin_unlock(&chip->reg_lock);
 
 	while (periods--)
@@ -313,19 +425,10 @@ static int snd_pmac_pdm_prepare(struct snd_pmac *chip,
 				struct pmac_stream *rec,
 				struct snd_pcm_substream *subs)
 {
-	if (rec->stream != SNDRV_PCM_STREAM_PLAYBACK)
-		return -EINVAL;
 	spin_lock_irq(&chip->reg_lock);
 	rec->running = 0;
-	snd_pmac_pdm_hw_stop(chip);
-	rec->pdm_pos = 0;
-	rec->pdm_period_pos = 0;
-	rec->pdm_fetch_offset = 0;
-	rec->cur_period = 0;
-	rec->pdm_slot_valid[0] = 0;
-	rec->pdm_slot_valid[1] = 0;
-	rec->pdm_slot_len[0] = 0;
-	rec->pdm_slot_len[1] = 0;
+	snd_pmac_pdm_hw_stop(chip, rec->stream);
+	snd_pmac_pdm_reset_stream(rec);
 	spin_unlock_irq(&chip->reg_lock);
 	return 0;
 }
@@ -337,35 +440,44 @@ static int snd_pmac_pdm_trigger(struct snd_pmac *chip,
 	struct awacs_pdm_regs __iomem *regs = chip->pdm_regs;
 	unsigned int bufsize = (AWACS_PDM_AUDIO_BUFSIZE >> 2) - 1;
 
-	if (subs->stream != SNDRV_PCM_STREAM_PLAYBACK)
-		return -EINVAL;
 	switch (cmd) {
 	case SNDRV_PCM_TRIGGER_START:
 	case SNDRV_PCM_TRIGGER_RESUME:
 		if (rec->running)
 			return -EBUSY;
 		spin_lock(&chip->reg_lock);
-		snd_pmac_pdm_hw_stop(chip);
-		rec->pdm_pos = 0;
-		rec->pdm_period_pos = 0;
-		rec->pdm_fetch_offset = 0;
-		rec->cur_period = 0;
-		rec->pdm_slot_valid[0] = 0;
-		rec->pdm_slot_valid[1] = 0;
-		rec->pdm_slot_len[0] = 0;
-		rec->pdm_slot_len[1] = 0;
-		snd_pmac_pcm_set_format(chip);
-		memset_io(chip->pdm_dma_base + AWACS_PDM_AUDIO_OUT0_OFFSET, 0,
-			  AWACS_PDM_AUDIO_BUFSIZE);
-		memset_io(chip->pdm_dma_base + AWACS_PDM_AUDIO_OUT1_OFFSET, 0,
-			  AWACS_PDM_AUDIO_BUFSIZE);
+		snd_pmac_pdm_hw_stop(chip, rec->stream);
+		snd_pmac_pdm_reset_stream(rec);
+		snd_pmac_pdm_set_rate(chip);
 		out_8(&regs->buf_size[0], bufsize >> 8);
 		out_8(&regs->buf_size[1], bufsize & 0xff);
-		out_8(&regs->dma_out, AWACS_PDM_DMA_IF0 | AWACS_PDM_DMA_IF1 |
-				      AWACS_PDM_DMA_ERR | AWACS_PDM_DMA_IE0 |
-				      AWACS_PDM_DMA_IE1);
-		eieio();
-		chip->pdm_sound_control |= AWACS_PDM_DMA_OUT_EN;
+		if (rec->stream == SNDRV_PCM_STREAM_PLAYBACK) {
+			snd_pmac_pdm_fill_slot(chip, rec, 0);
+			snd_pmac_pdm_fill_slot(chip, rec, 1);
+			out_8(&regs->dma_out, AWACS_PDM_DMA_IF0 |
+					      AWACS_PDM_DMA_IF1 |
+					      AWACS_PDM_DMA_ERR |
+					      AWACS_PDM_DMA_IE0 |
+					      AWACS_PDM_DMA_IE1 |
+					      AWACS_PDM_DMA_IER);
+			eieio();
+			chip->pdm_sound_control |= AWACS_PDM_DMA_OUT_EN;
+		} else {
+			memset_io(chip->pdm_dma_base +
+				  AWACS_PDM_AUDIO_IN0_OFFSET, 0,
+				  AWACS_PDM_AUDIO_BUFSIZE);
+			memset_io(chip->pdm_dma_base +
+				  AWACS_PDM_AUDIO_IN1_OFFSET, 0,
+				  AWACS_PDM_AUDIO_BUFSIZE);
+			out_8(&regs->dma_in, AWACS_PDM_DMA_IF0 |
+					     AWACS_PDM_DMA_IF1 |
+					     AWACS_PDM_DMA_ERR |
+					     AWACS_PDM_DMA_IE0 |
+					     AWACS_PDM_DMA_IE1 |
+					     AWACS_PDM_DMA_IER);
+			eieio();
+			chip->pdm_sound_control |= AWACS_PDM_DMA_IN_EN;
+		}
 		snd_pmac_pdm_write_sound(chip);
 		rec->running = 1;
 		spin_unlock(&chip->reg_lock);
@@ -374,9 +486,11 @@ static int snd_pmac_pdm_trigger(struct snd_pmac *chip,
 	case SNDRV_PCM_TRIGGER_SUSPEND:
 		spin_lock(&chip->reg_lock);
 		rec->running = 0;
-		snd_pmac_pdm_hw_stop(chip);
+		snd_pmac_pdm_hw_stop(chip, rec->stream);
 		rec->pdm_slot_valid[0] = 0;
 		rec->pdm_slot_valid[1] = 0;
+		rec->pdm_slot_len[0] = 0;
+		rec->pdm_slot_len[1] = 0;
 		spin_unlock(&chip->reg_lock);
 		break;
 	default:
@@ -837,9 +951,11 @@ static int snd_pmac_pcm_close(struct snd_pmac *chip, struct pmac_stream *rec,
 	} else if (chip->is_pdm) {
 		spin_lock_irq(&chip->reg_lock);
 		rec->running = 0;
-		snd_pmac_pdm_hw_stop(chip);
+		snd_pmac_pdm_hw_stop(chip, rec->stream);
 		rec->pdm_slot_valid[0] = 0;
 		rec->pdm_slot_valid[1] = 0;
+		rec->pdm_slot_len[0] = 0;
+		rec->pdm_slot_len[1] = 0;
 		spin_unlock_irq(&chip->reg_lock);
 	} else {
 		snd_pmac_dma_stop(rec);
@@ -871,6 +987,8 @@ static int snd_pmac_capture_open(struct snd_pcm_substream *subs)
 	struct snd_pmac *chip = snd_pcm_substream_chip(subs);
 
 	subs->runtime->hw = snd_pmac_capture;
+	if (chip->is_pdm)
+		subs->runtime->hw.period_bytes_min = AWACS_PDM_AUDIO_BUFSIZE;
 	return snd_pmac_pcm_open(chip, &chip->capture, subs);
 }
 
@@ -1007,7 +1125,11 @@ static irqreturn_t
 snd_pmac_rx_intr(int irq, void *devid)
 {
 	struct snd_pmac *chip = devid;
-	snd_pmac_pcm_update(chip, &chip->capture);
+
+	if (chip->is_pdm)
+		snd_pmac_pdm_capture_update(chip, &chip->capture);
+	else
+		snd_pmac_pcm_update(chip, &chip->capture);
 	return IRQ_HANDLED;
 }
 
@@ -1059,7 +1181,9 @@ static int snd_pmac_free(struct snd_pmac *chip)
 
 			spin_lock_irqsave(&chip->reg_lock, flags);
 			chip->playback.running = 0;
-			snd_pmac_pdm_hw_stop(chip);
+			chip->capture.running = 0;
+			snd_pmac_pdm_hw_stop(chip, SNDRV_PCM_STREAM_PLAYBACK);
+			snd_pmac_pdm_hw_stop(chip, SNDRV_PCM_STREAM_CAPTURE);
 			spin_unlock_irqrestore(&chip->reg_lock, flags);
 		} else {
 			snd_pmac_dbdma_reset(chip);
@@ -1209,8 +1333,7 @@ static int snd_pmac_detect(struct snd_pmac *chip)
 			chip->is_pdm = 1;
 			chip->can_byte_swap = 0;
 			chip->can_duplex = 0;
-			/* TODO: PDM AMIC playback only; capture is unimplemented. */
-			chip->can_capture = 0;
+			chip->can_capture = 1;
 			chip->num_freqs = ARRAY_SIZE(awacs_pdm_freqs);
 			chip->freq_table = awacs_pdm_freqs;
 			chip->freqs_ok = 0x7;
@@ -1654,6 +1777,15 @@ int snd_pmac_new(struct snd_card *card, struct snd_pmac **chip_return)
 			goto __error;
 		}
 		chip->tx_irq = irq;
+		irq = irq_of_parse_and_map(np, 1);
+		if (request_irq(irq, snd_pmac_rx_intr, 0,
+				"PMac Input", (void *)chip)) {
+			dev_err(chip->card->dev,
+				"pmac: unable to grab IRQ %d\n", irq);
+			err = -EBUSY;
+			goto __error;
+		}
+		chip->rx_irq = irq;
 	} else {
 		irq = irq_of_parse_and_map(np, 1);
 		if (request_irq(irq, snd_pmac_tx_intr, 0, "PMac Output", (void *)chip)) {
