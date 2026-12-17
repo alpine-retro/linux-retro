@@ -350,14 +350,6 @@ unsigned long invalid_segment_patch1, invalid_segment_patch1_ff;
 unsigned long invalid_segment_patch2, invalid_segment_patch2_ff;
 unsigned long invalid_segment_patch1_1ff, invalid_segment_patch2_1ff;
 
-/* TODO(sun4c): 3.4 had prom_putsegment() in prom.c (the V0 prom path).
- * Nothing in the current tree implements it, and this port cannot reach
- * the code that calls it yet, so keep a stub marked for the boot work.
- */
-void prom_putsegment(int context, unsigned long virt_addr, int physical_segment)
-{
-}
-
 /* TODO(sun4c): like the invalid_segment_* markers above, these were real
  * instruction labels in 3.4 entry.S that PATCH_INSN() rewrites at boot.
  * Placeholders only, so that the kernel links today.

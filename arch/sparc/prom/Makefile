@@ -15,3 +15,4 @@ lib-y                 += printf.o
 lib-y                 += tree_$(BITS).o
 lib-$(CONFIG_SPARC64) += p1275.o
 lib-$(CONFIG_SPARC64) += cif.o
+lib-$(CONFIG_SUN4C)    += segment.o
