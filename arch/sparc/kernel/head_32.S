@@ -222,7 +222,14 @@ not_a_sun4:
 		/* Sanity-check, is MMU enabled */
 		lda	[%g0] ASI_M_MMUREGS, %g1
 		andcc	%g1, 1, %g0
+#ifdef CONFIG_SUN4C
+		/* sun4c has no SRMMU enable bit: ASI_M_MMUREGS reads a PTE
+		 * there, so a zero bit 0 means "sun4c", not "MMU off".
+		 */
+		be	sun4c_remap
+#else
 		be	halt_notsup
+#endif
 		 nop
 
 		/* Check for a viking (TI) module. */
@@ -351,6 +358,26 @@ leon_remap:
 		 nop					! wheee....
 
 /* Now do a non-relative jump so that PC is in high-memory */
+#ifdef CONFIG_SUN4C
+		/* The PROM mapped us at the load address; copy the segment maps
+		 * for the first 3MB up to KERNBASE, exactly like 3.4's
+		 * sun4c_remap, then continue in high memory.
+		 */
+sun4c_remap:
+		mov	0, %g3			! source base
+		set	KERNBASE, %g4		! destination base
+		set	0x300000, %g5		! upper bound 3MB
+		mov	1, %l6
+		sll	%l6, 18, %l6		! sun4c mmu segmap size
+sun4c_remap_loop:
+		lda	[%g3] ASI_SEGMAP, %g6	! load phys_seg
+		sta	%g6, [%g4] ASI_SEGMAP	! store new virt mapping
+		add	%g3, %l6, %g3		! increment source ptr
+		subcc	%g3, %g5, %g0		! reached limit?
+		bl	sun4c_remap_loop	! nope, loop again
+		 add	%g4, %l6, %g4		! delay, increment dest ptr
+#endif
+
 go_to_highmem:
 		set	execute_in_high_mem, %g1
 		jmpl	%g1, %g0
