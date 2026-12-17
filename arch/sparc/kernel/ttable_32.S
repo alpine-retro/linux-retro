@@ -16,7 +16,7 @@ trapbase_cpu0:
 #endif
 /* We get control passed to us here at t_zero. */
 t_zero:	b gokernel; nop; nop; nop;
-t_tflt:	SRMMU_TFAULT                        /* Inst. Access Exception        */
+t_tflt:	SPARC_TFAULT                        /* Inst. Access Exception        */
 t_bins:	TRAP_ENTRY(0x2, bad_instruction)    /* Illegal Instruction           */
 t_pins:	TRAP_ENTRY(0x3, priv_instruction)   /* Privileged Instruction        */
 t_fpd:	TRAP_ENTRY(0x4, fpd_trap_handler)   /* Floating Point Disabled       */
@@ -24,7 +24,7 @@ t_wovf:	WINDOW_SPILL                        /* Window Overflow               */
 t_wunf:	WINDOW_FILL                         /* Window Underflow              */
 t_mna:	TRAP_ENTRY(0x7, mna_handler)        /* Memory Address Not Aligned    */
 t_fpe:	TRAP_ENTRY(0x8, fpe_trap_handler)   /* Floating Point Exception      */
-t_dflt:	SRMMU_DFAULT                        /* Data Miss Exception           */
+t_dflt:	SPARC_DFAULT                        /* Data Miss Exception           */
 t_tio:	TRAP_ENTRY(0xa, do_tag_overflow)    /* Tagged Instruction Ovrflw     */
 t_wpt:	TRAP_ENTRY(0xb, do_watchpoint)      /* Watchpoint Detected           */
 t_badc:	BAD_TRAP(0xc) BAD_TRAP(0xd) BAD_TRAP(0xe) BAD_TRAP(0xf) BAD_TRAP(0x10)
@@ -44,7 +44,7 @@ t_irq13:TRAP_ENTRY_INTERRUPT(13)            /* IRQ Audio Intr.               */
 t_irq14:TRAP_ENTRY_INTERRUPT(14)            /* IRQ Timer #2                  */
 
 	.globl	t_nmi
-t_nmi:	TRAP_ENTRY(0x1f, linux_trap_ipi15_sun4m)
+t_nmi:	NMI_TRAP
 
 t_racc:	TRAP_ENTRY(0x20, do_reg_access)     /* General Register Access Error */
 t_iacce:BAD_TRAP(0x21)                      /* Instr Access Error            */
@@ -54,7 +54,7 @@ t_cpdis:TRAP_ENTRY(0x24, do_cp_disabled)    /* Co-Processor Disabled         */
 t_uflsh:SKIP_TRAP(0x25, unimp_flush)        /* Unimplemented FLUSH inst.     */
 t_bad26:BAD_TRAP(0x26) BAD_TRAP(0x27)
 t_cpexc:TRAP_ENTRY(0x28, do_cp_exception)   /* Co-Processor Exception        */
-t_dacce:SRMMU_DFAULT                        /* Data Access Error             */
+t_dacce:SPARC_DFAULT                        /* Data Access Error             */
 t_hwdz:	TRAP_ENTRY(0x2a, do_hw_divzero)     /* Division by zero, you lose... */
 t_dserr:BAD_TRAP(0x2b)                      /* Data Store Error              */
 t_daccm:BAD_TRAP(0x2c)                      /* Data Access MMU-Miss          */
@@ -127,7 +127,7 @@ end_traptable:
 	.globl	trapbase_cpu1, trapbase_cpu2, trapbase_cpu3
 trapbase_cpu1:
 	BAD_TRAP(0x0)
-	SRMMU_TFAULT
+	SPARC_TFAULT
 	TRAP_ENTRY(0x2, bad_instruction)
 	TRAP_ENTRY(0x3, priv_instruction)
 	TRAP_ENTRY(0x4, fpd_trap_handler)
@@ -135,7 +135,7 @@ trapbase_cpu1:
 	WINDOW_FILL
 	TRAP_ENTRY(0x7, mna_handler)
 	TRAP_ENTRY(0x8, fpe_trap_handler)
-	SRMMU_DFAULT
+	SPARC_DFAULT
 	TRAP_ENTRY(0xa, do_tag_overflow)
 	TRAP_ENTRY(0xb, do_watchpoint)
 	BAD_TRAP(0xc) BAD_TRAP(0xd) BAD_TRAP(0xe) BAD_TRAP(0xf) BAD_TRAP(0x10)
@@ -146,7 +146,7 @@ trapbase_cpu1:
 	TRAP_ENTRY_INTERRUPT(9) TRAP_ENTRY_INTERRUPT(10)
 	TRAP_ENTRY_INTERRUPT(11) TRAP_ENTRY_INTERRUPT(12)
 	TRAP_ENTRY_INTERRUPT(13) TRAP_ENTRY_INTERRUPT(14)
-	TRAP_ENTRY(0x1f, linux_trap_ipi15_sun4m)
+	NMI_TRAP
 	TRAP_ENTRY(0x20, do_reg_access)
 	BAD_TRAP(0x21)
 	BAD_TRAP(0x22)
@@ -156,7 +156,7 @@ trapbase_cpu1:
 	BAD_TRAP(0x26)
 	BAD_TRAP(0x27)
 	TRAP_ENTRY(0x28, do_cp_exception)
-	SRMMU_DFAULT
+	SPARC_DFAULT
 	TRAP_ENTRY(0x2a, do_hw_divzero)
 	BAD_TRAP(0x2b)
 	BAD_TRAP(0x2c)
@@ -219,7 +219,7 @@ trapbase_cpu1:
 
 trapbase_cpu2:
 	BAD_TRAP(0x0)
-	SRMMU_TFAULT
+	SPARC_TFAULT
 	TRAP_ENTRY(0x2, bad_instruction)
 	TRAP_ENTRY(0x3, priv_instruction)
 	TRAP_ENTRY(0x4, fpd_trap_handler)
@@ -227,7 +227,7 @@ trapbase_cpu2:
 	WINDOW_FILL
 	TRAP_ENTRY(0x7, mna_handler)
 	TRAP_ENTRY(0x8, fpe_trap_handler)
-	SRMMU_DFAULT
+	SPARC_DFAULT
 	TRAP_ENTRY(0xa, do_tag_overflow)
 	TRAP_ENTRY(0xb, do_watchpoint)
 	BAD_TRAP(0xc) BAD_TRAP(0xd) BAD_TRAP(0xe) BAD_TRAP(0xf) BAD_TRAP(0x10)
@@ -245,7 +245,7 @@ trapbase_cpu2:
 	TRAP_ENTRY_INTERRUPT(12)
 	TRAP_ENTRY_INTERRUPT(13)
 	TRAP_ENTRY_INTERRUPT(14)
-	TRAP_ENTRY(0x1f, linux_trap_ipi15_sun4m)
+	NMI_TRAP
 	TRAP_ENTRY(0x20, do_reg_access)
 	BAD_TRAP(0x21)
 	BAD_TRAP(0x22)
@@ -255,7 +255,7 @@ trapbase_cpu2:
 	BAD_TRAP(0x26)
 	BAD_TRAP(0x27)
 	TRAP_ENTRY(0x28, do_cp_exception)
-	SRMMU_DFAULT
+	SPARC_DFAULT
 	TRAP_ENTRY(0x2a, do_hw_divzero)
 	BAD_TRAP(0x2b)
 	BAD_TRAP(0x2c)
@@ -319,7 +319,7 @@ trapbase_cpu2:
 
 trapbase_cpu3:
 	BAD_TRAP(0x0)
-	SRMMU_TFAULT
+	SPARC_TFAULT
 	TRAP_ENTRY(0x2, bad_instruction)
 	TRAP_ENTRY(0x3, priv_instruction)
 	TRAP_ENTRY(0x4, fpd_trap_handler)
@@ -327,7 +327,7 @@ trapbase_cpu3:
 	WINDOW_FILL
 	TRAP_ENTRY(0x7, mna_handler)
 	TRAP_ENTRY(0x8, fpe_trap_handler)
-	SRMMU_DFAULT
+	SPARC_DFAULT
 	TRAP_ENTRY(0xa, do_tag_overflow)
 	TRAP_ENTRY(0xb, do_watchpoint)
 	BAD_TRAP(0xc) BAD_TRAP(0xd) BAD_TRAP(0xe) BAD_TRAP(0xf) BAD_TRAP(0x10)
@@ -345,7 +345,7 @@ trapbase_cpu3:
 	TRAP_ENTRY_INTERRUPT(12)
 	TRAP_ENTRY_INTERRUPT(13)
 	TRAP_ENTRY_INTERRUPT(14)
-	TRAP_ENTRY(0x1f, linux_trap_ipi15_sun4m)
+	NMI_TRAP
 	TRAP_ENTRY(0x20, do_reg_access)
 	BAD_TRAP(0x21)
 	BAD_TRAP(0x22)
@@ -355,7 +355,7 @@ trapbase_cpu3:
 	BAD_TRAP(0x26)
 	BAD_TRAP(0x27)
 	TRAP_ENTRY(0x28, do_cp_exception)
-	SRMMU_DFAULT
+	SPARC_DFAULT
 	TRAP_ENTRY(0x2a, do_hw_divzero)
 	BAD_TRAP(0x2b) BAD_TRAP(0x2c)
 	BAD_TRAP(0x2d) BAD_TRAP(0x2e) BAD_TRAP(0x2f) BAD_TRAP(0x30) BAD_TRAP(0x31)

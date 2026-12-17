@@ -88,6 +88,14 @@
 
 #ifndef __ASSEMBLY__
 
+/* Implemented in arch/sparc/mm/sun4c.c */
+extern int invalid_segment;
+extern volatile unsigned long __iomem *sun4c_memerr_reg;
+extern void sun4c_complete_all_stores(void);
+extern pte_t *sun4c_pte_offset_kernel(pmd_t *dir, unsigned long address);
+extern void sun4c_update_mmu_cache(struct vm_area_struct *vma,
+				   unsigned long address, pte_t *ptep);
+
 static inline unsigned long sun4c_get_synchronous_error(void)
 {
 	unsigned long sync_err;

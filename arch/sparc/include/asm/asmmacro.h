@@ -21,6 +21,13 @@
 /* All traps low-level code here must end with this macro. */
 #define RESTORE_ALL b ret_trap_entry; clr %l6;
 
+/* The sun4c fault handler loads and stores with an explicit ASI; the
+ * instruction has to pick the size from the ASI, which GAS cannot do,
+ * so the 3.4 tree defined these aliases for the sun4c segment map ops.
+ */
+#define lduXa	lduba
+#define stXa	stba
+
 /* Support for run-time patching of single instructions.
  * This is used to handle the differences in the ASI for
  * MMUREGS for LEON and SUN.

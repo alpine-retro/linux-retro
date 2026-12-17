@@ -337,25 +337,18 @@ void __init sun4c_probe_vac(void)
 	sun4c_enable_vac();
 }
 
-/* Patch instructions for the low level kernel fault handler. */
-/* TODO(sun4c): these were real instruction labels in 3.4 entry.S, patched
- * at boot to compare against the probed segment count.  The sun4c trap path
- * is not restored yet, so keep placeholders to let the kernel link; they
- * must become the entry.S hunks before the port can boot.
+/* Patch instructions for the low level kernel fault handler.
+ * These are instruction labels inside sun4c_fault in entry.S, which the
+ * boot code overwrites with the variant matching the probed MMU.
  */
-unsigned long invalid_segment_patch1, invalid_segment_patch1_ff;
-unsigned long invalid_segment_patch2, invalid_segment_patch2_ff;
-unsigned long invalid_segment_patch1_1ff, invalid_segment_patch2_1ff;
-
-/* TODO(sun4c): like the invalid_segment_* markers above, these were real
- * instruction labels in 3.4 entry.S that PATCH_INSN() rewrites at boot.
- * Placeholders only, so that the kernel links today.
- */
-unsigned long num_context_patch1, num_context_patch1_16;
-unsigned long num_context_patch2_16;
-unsigned long vac_linesize_patch, vac_linesize_patch_32;
-unsigned long vac_hwflush_patch1, vac_hwflush_patch1_on;
-unsigned long vac_hwflush_patch2, vac_hwflush_patch2_on;
+extern unsigned long invalid_segment_patch1, invalid_segment_patch1_ff;
+extern unsigned long invalid_segment_patch2, invalid_segment_patch2_ff;
+extern unsigned long invalid_segment_patch1_1ff, invalid_segment_patch2_1ff;
+extern unsigned long num_context_patch1, num_context_patch1_16;
+extern unsigned long num_context_patch2_16;
+extern unsigned long vac_linesize_patch, vac_linesize_patch_32;
+extern unsigned long vac_hwflush_patch1, vac_hwflush_patch1_on;
+extern unsigned long vac_hwflush_patch2, vac_hwflush_patch2_on;
 
 #define PATCH_INSN(src, dst) do {	\
 		daddr = &(dst);		\

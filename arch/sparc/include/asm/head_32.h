@@ -16,6 +16,22 @@
 #define SRMMU_TFAULT rd %psr, %l0; rd %wim, %l3; b srmmu_fault; mov 1, %l7;
 #define SRMMU_DFAULT rd %psr, %l0; rd %wim, %l3; b srmmu_fault; mov 0, %l7;
 
+#ifdef CONFIG_SUN4C
+/* A sun4c has no SRMMU: TLB misses are serviced by sun4c_fault in
+ * entry.S, and level 15 is a plain memory error NMI.
+ */
+#define SPARC_TFAULT rd %psr, %l0; rd %wim, %l3; b sun4c_fault; mov 1, %l7;
+#define SPARC_DFAULT rd %psr, %l0; rd %wim, %l3; b sun4c_fault; mov 0, %l7;
+#define NMI_TRAP rd %wim, %l3; b linux_trap_nmi_sun4c; mov %psr, %l0; nop;
+#else
+#define SPARC_TFAULT SRMMU_TFAULT
+#define SPARC_DFAULT SRMMU_DFAULT
+#define NMI_TRAP TRAP_ENTRY(0x1f, linux_trap_ipi15_sun4m)
+#endif
+
+/* interrupt_enable bit the sun4c NMI handler clears. */
+#define INTS_ENAB        0x01
+
 /* This is for traps we should NEVER get. */
 #define BAD_TRAP(num) \
         rd %psr, %l0; mov num, %l7; b bad_trap_handler; rd %wim, %l3;
