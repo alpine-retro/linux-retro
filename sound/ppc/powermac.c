@@ -9,6 +9,7 @@
 #include <linux/err.h>
 #include <linux/platform_device.h>
 #include <linux/module.h>
+#include <linux/string.h>
 #include <sound/core.h>
 #include <sound/initval.h>
 #include "pmac.h"
@@ -86,6 +87,15 @@ static int snd_pmac_probe(struct platform_device *devptr)
 		if (err < 0)
 			goto __error;
 		break;
+	case PMAC_DFAC2:
+		strscpy(card->driver, "PMac DFAC2", sizeof(card->driver));
+		strscpy(card->shortname, "PowerMac DFAC2",
+			sizeof(card->shortname));
+		sprintf(card->longname, "%s (PrimeTime III ASC)", card->shortname);
+		err = snd_pmac_dfac2_init(chip);
+		if (err < 0)
+			goto __error;
+		break;
 	case PMAC_AWACS:
 	case PMAC_SCREAMER:
 		name_ext = chip->model == PMAC_SCREAMER ? "Screamer" : "AWACS";
@@ -114,7 +124,7 @@ static int snd_pmac_probe(struct platform_device *devptr)
 		goto __error;
 
 	chip->initialized = 1;
-	if (enable_beep && !chip->is_pdm)
+	if (enable_beep && !chip->is_pdm && !chip->is_asc)
 		snd_pmac_attach_beep(chip);
 
 	err = snd_card_register(card);

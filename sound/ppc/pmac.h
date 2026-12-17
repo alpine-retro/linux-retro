@@ -72,6 +72,7 @@ struct pmac_stream {
 	unsigned int pdm_fetch_offset;
 	unsigned int pdm_pos;
 	unsigned int pdm_period_pos;
+	unsigned int asc_rdptr;
 };
 
 
@@ -80,7 +81,7 @@ struct pmac_stream {
 
 enum snd_pmac_model {
 	PMAC_AWACS, PMAC_SCREAMER, PMAC_BURGUNDY, PMAC_DACA, PMAC_TUMBLER,
-	PMAC_SNAPPER
+	PMAC_SNAPPER, PMAC_DFAC2
 };
 
 struct snd_pmac {
@@ -100,6 +101,7 @@ struct snd_pmac {
 	unsigned int is_pbook_G3 : 1;
 	unsigned int is_k2 : 1;
 	unsigned int is_pdm : 1;
+	unsigned int is_asc : 1;
 
 	unsigned int can_byte_swap : 1;
 	unsigned int can_duplex : 1;
@@ -124,6 +126,8 @@ struct snd_pmac {
 	volatile struct awacs_regs __iomem *awacs;
 	struct awacs_pdm_regs __iomem *pdm_regs;
 	unsigned char __iomem *pdm_dma_base;
+	unsigned char __iomem *asc_base;
+	unsigned char __iomem *asc16_base;
 	unsigned short pdm_sound_control;
 	int awacs_reg[8]; /* register cache */
 	unsigned int hp_stat_mask;
@@ -194,6 +198,16 @@ int snd_pmac_burgundy_init(struct snd_pmac *chip);
 int snd_pmac_daca_init(struct snd_pmac *chip);
 int snd_pmac_tumbler_init(struct snd_pmac *chip);
 int snd_pmac_tumbler_post_init(void);
+int snd_pmac_dfac2_init(struct snd_pmac *chip);
+
+/* PrimeTime III ASC / DFAC2 lowlevel operations */
+void snd_pmac_asc_init(struct snd_pmac *chip);
+int snd_pmac_asc_prepare(struct snd_pmac *chip, struct pmac_stream *rec,
+			 struct snd_pcm_substream *subs);
+int snd_pmac_asc_trigger(struct snd_pmac *chip, struct pmac_stream *rec,
+			 struct snd_pcm_substream *subs, int cmd);
+void snd_pmac_asc_stop(struct snd_pmac *chip, struct pmac_stream *rec);
+irqreturn_t snd_pmac_asc_intr(int irq, void *devid);
 
 /* i2c functions */
 struct pmac_keywest {
