@@ -19,6 +19,7 @@
 #define MB_NO		7	/* media bay contains nothing */
 
 struct macio_dev;
+struct notifier_block;
 
 #ifdef CONFIG_PMAC_MEDIABAY
 
@@ -33,6 +34,14 @@ extern int check_media_bay(struct macio_dev *bay);
 extern void lock_media_bay(struct macio_dev *bay);
 extern void unlock_media_bay(struct macio_dev *bay);
 
+/* Snapshot of the current media bay content and hotplug notifications.
+ * media_bay_content() does not take the bay lock and may be called from
+ * notifier callbacks or from block/ATA probe paths.
+ */
+extern int media_bay_content(void);
+extern int media_bay_register_notifier(struct notifier_block *nb);
+extern int media_bay_unregister_notifier(struct notifier_block *nb);
+
 #else
 
 static inline int check_media_bay(struct macio_dev *bay)
@@ -42,6 +51,18 @@ static inline int check_media_bay(struct macio_dev *bay)
 
 static inline void lock_media_bay(struct macio_dev *bay) { }
 static inline void unlock_media_bay(struct macio_dev *bay) { }
+static inline int media_bay_content(void)
+{
+	return MB_NO;
+}
+static inline int media_bay_register_notifier(struct notifier_block *nb)
+{
+	return 0;
+}
+static inline int media_bay_unregister_notifier(struct notifier_block *nb)
+{
+	return 0;
+}
 
 #endif
 

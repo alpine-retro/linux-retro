@@ -17,6 +17,11 @@
 #include <linux/kthread.h>
 #include <linux/mutex.h>
 #include <linux/pgtable.h>
+#include <linux/jiffies.h>
+#include <linux/notifier.h>
+#include <linux/of.h>
+#include <linux/err.h>
+#include <linux/interrupt.h>
 
 #include <asm/io.h>
 #include <asm/machdep.h>
@@ -64,6 +69,9 @@ struct media_bay_info {
 	int				cached_gpio;
 	int				sleeping;
 	int				user_lock;
+	int				irq;
+	struct adb_request		pmu_req;
+	bool				pmu_req_busy;
 	struct mutex			lock;
 };
 
@@ -71,6 +79,9 @@ struct media_bay_info {
 
 static struct media_bay_info media_bays[MAX_BAYS];
 static int media_bay_count = 0;
+static struct task_struct *media_bay_thread;
+static RAW_NOTIFIER_HEAD(media_bay_notifier_list);
+static DEFINE_MUTEX(media_bay_notifier_lock);
 
 /*
  * Wait that number of ms between each step in normal polling mode
@@ -345,6 +356,15 @@ static inline void set_mb_power(struct media_bay_info* bay, int onoff)
 	bay->timer = msecs_to_jiffies(MB_POWER_DELAY);
 }
 
+static irqreturn_t media_bay_irq(int irq, void *dev_id)
+{
+	struct task_struct *task = READ_ONCE(media_bay_thread);
+
+	if (task)
+		wake_up_process(task);
+	return IRQ_HANDLED;
+}
+
 static void poll_media_bay(struct media_bay_info* bay)
 {
 	int id = bay->ops->content(bay);
@@ -412,6 +432,48 @@ int check_media_bay(struct macio_dev *baydev)
 }
 EXPORT_SYMBOL_GPL(check_media_bay);
 
+int media_bay_content(void)
+{
+	int i;
+
+	for (i = 0; i < READ_ONCE(media_bay_count); i++) {
+		struct media_bay_info *bay = &media_bays[i];
+		int state = READ_ONCE(bay->state);
+		int id = READ_ONCE(bay->content_id);
+
+		if (READ_ONCE(bay->sleeping) || state != mb_up)
+			continue;
+		if (id == MB_FD1)
+			id = MB_FD;
+		if (id != MB_NO)
+			return id;
+	}
+	return MB_NO;
+}
+EXPORT_SYMBOL_GPL(media_bay_content);
+
+int media_bay_register_notifier(struct notifier_block *nb)
+{
+	int rc;
+
+	mutex_lock(&media_bay_notifier_lock);
+	rc = raw_notifier_chain_register(&media_bay_notifier_list, nb);
+	mutex_unlock(&media_bay_notifier_lock);
+	return rc;
+}
+EXPORT_SYMBOL_GPL(media_bay_register_notifier);
+
+int media_bay_unregister_notifier(struct notifier_block *nb)
+{
+	int rc;
+
+	mutex_lock(&media_bay_notifier_lock);
+	rc = raw_notifier_chain_unregister(&media_bay_notifier_list, nb);
+	mutex_unlock(&media_bay_notifier_lock);
+	return rc;
+}
+EXPORT_SYMBOL_GPL(media_bay_unregister_notifier);
+
 void lock_media_bay(struct macio_dev *baydev)
 {
 	struct media_bay_info* bay;
@@ -462,6 +524,18 @@ static int mb_broadcast_hotplug(struct device *dev, void *data)
 	return 0;
 }
 
+static void media_bay_broadcast_event(struct media_bay_info *bay)
+{
+	int state = bay->state == mb_up ? bay->content_id : MB_NO;
+
+	if (state == MB_FD1)
+		state = MB_FD;
+	device_for_each_child(&bay->mdev->ofdev.dev, bay, mb_broadcast_hotplug);
+	mutex_lock(&media_bay_notifier_lock);
+	raw_notifier_call_chain(&media_bay_notifier_list, state, NULL);
+	mutex_unlock(&media_bay_notifier_lock);
+}
+
 static void media_bay_step(int i)
 {
 	struct media_bay_info* bay = &media_bays[i];
@@ -502,8 +576,7 @@ static void media_bay_step(int i)
 			pr_debug("mediabay%d: bay is up (kind:%d)\n", i,
 				 bay->content_id);
 			bay->state = mb_up;
-			device_for_each_child(&bay->mdev->ofdev.dev,
-					      bay, mb_broadcast_hotplug);
+			media_bay_broadcast_event(bay);
 			break;
 	    	}
 		pr_debug("mediabay%d: releasing ATA reset (kind:%d)\n",
@@ -516,14 +589,12 @@ static void media_bay_step(int i)
 	case mb_ide_resetting:
 		pr_debug("mediabay%d: bay is up (kind:%d)\n", i, bay->content_id);
 		bay->state = mb_up;
-		device_for_each_child(&bay->mdev->ofdev.dev,
-				      bay, mb_broadcast_hotplug);
+		media_bay_broadcast_event(bay);
 	    	break;
 
 	case mb_powering_down:
 	    	bay->state = mb_empty;
-		device_for_each_child(&bay->mdev->ofdev.dev,
-				      bay, mb_broadcast_hotplug);
+		media_bay_broadcast_event(bay);
 		pr_debug("mediabay%d: end of power down\n", i);
 	    	break;
 	}
@@ -558,33 +629,49 @@ static int media_bay_attach(struct macio_dev *mdev,
 	struct media_bay_info* bay;
 	u32 __iomem *regbase;
 	struct device_node *ofnode;
-	unsigned long base;
-	int i;
+	unsigned long base, size;
+	bool is_nubus;
+	int i, rc, irq;
 
 	ofnode = mdev->ofdev.dev.of_node;
 
 	if (macio_resource_count(mdev) < 1)
 		return -ENODEV;
+	i = READ_ONCE(media_bay_count);
+	if (i >= MAX_BAYS)
+		return -ENODEV;
 	if (macio_request_resources(mdev, "media-bay"))
 		return -EBUSY;
-	/* Media bay registers are located at the beginning of the
-         * mac-io chip, for now, we trick and align down the first
-	 * resource passed in
-         */
-	base = macio_resource_start(mdev, 0) & 0xffff0000u;
-	regbase = (u32 __iomem *)ioremap(base, 0x100);
+	is_nubus = of_device_is_compatible(ofnode, "nubus-media-bay");
+	if (is_nubus) {
+		base = macio_resource_start(mdev, 0);
+		size = macio_resource_len(mdev, 0);
+		if (size < 2) {
+			macio_release_resources(mdev);
+			return -ENODEV;
+		}
+	} else {
+		/* Media bay registers are located at the beginning of the
+		 * mac-io chip, for now, we trick and align down the first
+		 * resource passed in
+		 */
+		base = macio_resource_start(mdev, 0) & 0xffff0000u;
+		size = 0x100;
+	}
+	regbase = (u32 __iomem *)ioremap(base, size);
 	if (regbase == NULL) {
 		macio_release_resources(mdev);
 		return -ENOMEM;
 	}
-	
-	i = media_bay_count++;
+
 	bay = &media_bays[i];
 	bay->mdev = mdev;
 	bay->base = regbase;
 	bay->index = i;
 	bay->ops = match->data;
 	bay->sleeping = 0;
+	bay->irq = 0;
+	bay->pmu_req_busy = false;
 	mutex_init(&bay->lock);
 
 	/* Init HW probing */
@@ -601,15 +688,59 @@ static int media_bay_attach(struct macio_dev *mdev,
 	bay->value_count = msecs_to_jiffies(MB_STABLE_DELAY);
 	bay->state = mb_empty;
 
+	/* Startup kernel thread */
+	if (!media_bay_thread) {
+		struct task_struct *task;
+
+		task = kthread_run(media_bay_task, NULL, "media-bay");
+		if (IS_ERR(task)) {
+			rc = PTR_ERR(task);
+			bay->base = NULL;
+			iounmap(regbase);
+			macio_release_resources(mdev);
+			return rc;
+		}
+		media_bay_thread = task;
+	}
+
 	/* Mark us ready by filling our mdev data */
 	macio_set_drvdata(mdev, bay);
+	WRITE_ONCE(media_bay_count, i + 1);
 
-	/* Startup kernel thread */
-	if (i == 0)
-		kthread_run(media_bay_task, NULL, "media-bay");
+	if (macio_irq_count(mdev) > 0) {
+		irq = macio_irq(mdev, 0);
+		if (irq > 0) {
+			rc = request_irq(irq, media_bay_irq, IRQF_SHARED,
+					 "media-bay", bay);
+			if (rc)
+				pr_warn("mediabay%d: cannot request irq %d (%d)\n",
+					i, irq, rc);
+			else
+				bay->irq = irq;
+		}
+	}
 
 	return 0;
 
+}
+
+static void media_bay_remove(struct macio_dev *mdev)
+{
+	struct media_bay_info *bay = macio_get_drvdata(mdev);
+
+	if (!bay)
+		return;
+	mutex_lock(&bay->lock);
+	WRITE_ONCE(bay->sleeping, 1);
+	mutex_unlock(&bay->lock);
+	if (bay->irq) {
+		free_irq(bay->irq, bay);
+		bay->irq = 0;
+	}
+	iounmap(bay->base);
+	bay->base = NULL;
+	macio_set_drvdata(mdev, NULL);
+	macio_release_resources(mdev);
 }
 
 static int media_bay_suspend(struct macio_dev *mdev, pm_message_t state)
@@ -663,6 +794,111 @@ static int media_bay_resume(struct macio_dev *mdev)
 	return 0;
 }
 
+
+static int nubus_mb_setup_bus(struct media_bay_info *bay, u8 device_id)
+{
+	switch (device_id) {
+	case MB_FD:
+	case MB_FD1:
+		MB_OUT8(bay, 1, 0x56);
+		return 0;
+	case MB_CD:
+		MB_OUT8(bay, 1, 0x37);
+		return 0;
+	}
+	return -ENODEV;
+}
+
+static void nubus_mb_un_reset(struct media_bay_info *bay)
+{
+}
+
+static void nubus_mb_un_reset_ide(struct media_bay_info *bay)
+{
+}
+
+#ifdef CONFIG_ADB_PMU
+static int nubus_mb_pmu_wait(struct media_bay_info *bay,
+			     struct adb_request *req, unsigned int timeout_ms)
+{
+	unsigned long timeout = jiffies + msecs_to_jiffies(timeout_ms);
+
+	while (!READ_ONCE(req->complete)) {
+		if (time_after(jiffies, timeout))
+			return -ETIMEDOUT;
+		pmu_poll();
+		cond_resched();
+	}
+	return 0;
+}
+
+static int nubus_mb_pmu_cmd(struct media_bay_info *bay, unsigned int timeout_ms,
+			    u8 opcode, u8 arg)
+{
+	int rc;
+
+	if (READ_ONCE(bay->pmu_req_busy)) {
+		rc = nubus_mb_pmu_wait(bay, &bay->pmu_req, timeout_ms);
+		if (rc)
+			return rc;
+		WRITE_ONCE(bay->pmu_req_busy, false);
+	}
+	memset(&bay->pmu_req, 0, sizeof(bay->pmu_req));
+	rc = pmu_request(&bay->pmu_req, NULL, 2, opcode, arg);
+	if (rc)
+		return rc;
+	WRITE_ONCE(bay->pmu_req_busy, true);
+	rc = nubus_mb_pmu_wait(bay, &bay->pmu_req, timeout_ms);
+	if (rc)
+		return rc;
+	WRITE_ONCE(bay->pmu_req_busy, false);
+	return 0;
+}
+
+static u8 nubus_mb_content(struct media_bay_info *bay)
+{
+	if (nubus_mb_pmu_cmd(bay, 100, PMU_MEDIABAY_STATE, 1))
+		return MB_NO;
+	if (bay->pmu_req.reply_len < 1)
+		return MB_NO;
+	switch (bay->pmu_req.reply[0]) {
+	case 7:
+		return MB_NO;
+	case 3:
+		return MB_CD;
+	case 2:
+		return MB_FD;
+	}
+	return MB_NO;
+}
+
+static void nubus_mb_power(struct media_bay_info *bay, int on_off)
+{
+	u8 arg = PMU_POW_MEDIABAY | (on_off ? PMU_POW_ON : PMU_POW_OFF);
+
+	if (nubus_mb_pmu_cmd(bay, 500, PMU_POWER_CTRL, arg))
+		pr_warn("mediabay%d: PMU power %s failed\n",
+			bay->index, on_off ? "on" : "off");
+}
+#else
+static u8 nubus_mb_content(struct media_bay_info *bay)
+{
+	return MB_NO;
+}
+
+static void nubus_mb_power(struct media_bay_info *bay, int on_off)
+{
+}
+#endif
+
+static const struct mb_ops nubus_mb_ops = {
+	.name		= "NuBus",
+	.content	= nubus_mb_content,
+	.power		= nubus_mb_power,
+	.setup_bus	= nubus_mb_setup_bus,
+	.un_reset	= nubus_mb_un_reset,
+	.un_reset_ide	= nubus_mb_un_reset_ide,
+};
 
 /* Definitions of "ops" structures.
  */
@@ -720,6 +956,11 @@ static const struct of_device_id media_bay_match[] =
 	.compatible	= "ohare-media-bay",
 	.data		= &ohare_mb_ops,
 	},
+	{
+	.name		= "media-bay",
+	.compatible	= "nubus-media-bay",
+	.data		= &nubus_mb_ops,
+	},
 	{},
 };
 
@@ -730,6 +971,7 @@ static struct macio_driver media_bay_driver =
 		.of_match_table	= media_bay_match,
 	},
 	.probe		= media_bay_attach,
+	.remove		= media_bay_remove,
 	.suspend	= media_bay_suspend,
 	.resume		= media_bay_resume
 };

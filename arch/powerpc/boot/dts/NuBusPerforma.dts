@@ -114,14 +114,12 @@
 			};
 		};
 
-		/*
-		 * TODO: DFAC2 audio codec driver is missing.
-		 * Register and mixer programming are documented in
-		 * MAME src/mame/apple/dfac2.cpp and dfac2.h.
-		 */
 		dfac2@50f14000 {
 			device_type = "sound";
-			reg = <0x50f14000 0x0>;
+			compatible = "asc", "dfac2";
+			reg = <0x50f14000 0x1000 0x50f15000 0x1000>;
+			AAPL,interrupts = <0x0c>;
+			sample-rates = <22050>;
 		};
 
 		/*

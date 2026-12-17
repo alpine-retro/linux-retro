@@ -29,6 +29,7 @@
 #define CUDA_SET_DEVICE_LIST	0x19
 #define CUDA_GET_DEVICE_LIST	0x1a
 #define CUDA_GET_SET_IIC	0x22
+#define CUDA_COMB_FMT_IIC	0x25
 
 
 #endif /* _UAPI_LINUX_CUDA_H */

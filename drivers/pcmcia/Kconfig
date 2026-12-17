@@ -258,6 +258,17 @@ config ELECTRA_CF
 	  Say Y here to support the CompactFlash controller on the
 	  PA Semi Electra eval board.
 
+config PCMCIA_TREX
+	tristate "NuBus PowerMac Trex PCMCIA bridge support"
+	depends on PCMCIA && PPC_PMAC
+	help
+	  Say Y here to include support for the Trex PCMCIA bridge found
+	  in NuBus PowerBook systems.  This driver provides two 16-bit
+	  PCMCIA sockets.
+
+	  To compile this driver as a module, choose M here: the module
+	  will be called trex.
+
 config PCCARD_NONSTATIC
 	bool
 
