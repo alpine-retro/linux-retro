@@ -346,6 +346,7 @@ pgd_t *get_pgd_fast(void)
  * Alignments up to the page size are the same for physical and virtual
  * addresses of the nocache area.
  */
+#ifndef CONFIG_SUN4C
 pgtable_t pte_alloc_one(struct mm_struct *mm)
 {
 	pte_t *ptep;
@@ -377,6 +378,7 @@ void pte_free(struct mm_struct *mm, pgtable_t ptep)
 
 	srmmu_free_nocache(ptep, SRMMU_PTE_TABLE_SIZE);
 }
+#endif /* !CONFIG_SUN4C */
 
 /* context handling - a dynamically sized pool is used */
 #include <asm/ctx_list.h>

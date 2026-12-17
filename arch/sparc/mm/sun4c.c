@@ -1629,12 +1629,12 @@ static void sun4c_pgd_set(pgd_t * pgdp, pmd_t * pmdp)
 {
 }
 
-static void sun4c_pmd_set(pmd_t * pmdp, pte_t * ptep)
+void sun4c_pmd_set(pmd_t * pmdp, pte_t * ptep)
 {
 	*pmdp = PGD_TABLE | (unsigned long) ptep;
 }
 
-static void sun4c_pmd_populate(pmd_t * pmdp, struct page * ptep)
+void sun4c_pmd_populate(pmd_t * pmdp, struct page * ptep)
 {
 	if (page_address(ptep) == NULL) BUG();	/* No highmem on sun4c */
 	*pmdp = PGD_TABLE | (unsigned long) page_address(ptep);
@@ -1791,7 +1791,7 @@ static void sun4c_free_pgd_slow(pgd_t *pgd)
 	free_page((unsigned long)pgd);
 }
 
-static pgd_t *sun4c_get_pgd_fast(void)
+pgd_t *sun4c_get_pgd_fast(void)
 {
 	unsigned long *ret;
 
@@ -1811,7 +1811,7 @@ static pgd_t *sun4c_get_pgd_fast(void)
 	return (pgd_t *)ret;
 }
 
-static void sun4c_free_pgd_fast(pgd_t *pgd)
+void sun4c_free_pgd_fast(pgd_t *pgd)
 {
 	*(unsigned long *)pgd = (unsigned long) pgd_quicklist;
 	pgd_quicklist = (unsigned long *) pgd;
@@ -1832,22 +1832,22 @@ sun4c_pte_alloc_one_fast(struct mm_struct *mm, unsigned long address)
 	return (pte_t *)ret;
 }
 
-static pte_t *sun4c_pte_alloc_one_kernel(struct mm_struct *mm, unsigned long address)
+pte_t *sun4c_pte_alloc_one_kernel(struct mm_struct *mm)
 {
 	pte_t *pte;
 
-	if ((pte = sun4c_pte_alloc_one_fast(mm, address)) != NULL)
+	if ((pte = sun4c_pte_alloc_one_fast(mm, 0)) != NULL)
 		return pte;
 
 	pte = (pte_t *)get_zeroed_page(GFP_KERNEL);
 	return pte;
 }
 
-static pgtable_t sun4c_pte_alloc_one(struct mm_struct *mm, unsigned long address)
+pgtable_t sun4c_pte_alloc_one(struct mm_struct *mm)
 {
 	pte_t *pte;
 
-	pte = sun4c_pte_alloc_one_kernel(mm, address);
+	pte = sun4c_pte_alloc_one_kernel(mm);
 	if (pte == NULL)
 		return NULL;
 	pagetable_pte_ctor(page_ptdesc(virt_to_page(pte)));
@@ -1861,7 +1861,7 @@ static inline void sun4c_free_pte_fast(pte_t *pte)
 	pgtable_cache_size++;
 }
 
-static void sun4c_pte_free(pgtable_t pte)
+void sun4c_pte_free(struct mm_struct *mm, pgtable_t pte)
 {
 	pagetable_pte_dtor(page_ptdesc(virt_to_page(pte)));
 	sun4c_free_pte_fast(pte);
@@ -1870,6 +1870,9 @@ static void sun4c_pte_free(pgtable_t pte)
 /*
  * allocating and freeing a pmd is trivial: the 1-entry pmd is
  * inside the pgd, so has no extra memory associated with it.
+ */
+/* The 1-entry pmd lives inside the pgd, so nothing has to be allocated:
+ * pmd_alloc() short circuits because pud_none() is always false.
  */
 static pmd_t *sun4c_pmd_alloc_one(struct mm_struct *mm, unsigned long address)
 {
@@ -2084,14 +2087,6 @@ void __init ld_mmu_sun4c(void)
 	 * pgd level is always present.  pmd_set/pmd_populate are pgalloc's.
 	 */
 	/* TODO(sun4c): was BTFIXUPSET_CALL(pte_offset_kernel, sun4c_pte_offset_kernel, BTFIXUPCALL_NORM); */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(free_pte_fast, sun4c_free_pte_fast, BTFIXUPCALL_NORM); */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(pte_free, sun4c_pte_free, BTFIXUPCALL_NORM); */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(pte_alloc_one_kernel, sun4c_pte_alloc_one_kernel, BTFIXUPCALL_NORM); */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(pte_alloc_one, sun4c_pte_alloc_one, BTFIXUPCALL_NORM); */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(free_pmd_fast, sun4c_free_pmd_fast, BTFIXUPCALL_NOP); */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(pmd_alloc_one, sun4c_pmd_alloc_one, BTFIXUPCALL_RETO0); */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(free_pgd_fast, sun4c_free_pgd_fast, BTFIXUPCALL_NORM); */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(get_pgd_fast, sun4c_get_pgd_fast, BTFIXUPCALL_NORM); */
 
 	/* TODO(sun4c): was BTFIXUPSET_CALL(update_mmu_cache, sun4c_update_mmu_cache, BTFIXUPCALL_NORM); */
 
