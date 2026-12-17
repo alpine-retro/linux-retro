@@ -59,30 +59,28 @@
 /*
  * TODO: Remaining NuBus PowerMac / MkLinux feature gaps:
  *
- * - Keystone video controller: nbpbook_exp_init() only masks its IRQ;
- *   there is no display/framebuffer driver.
- * - DFAC2 audio (Performa): no Linux driver.  MAME's
- *   src/mame/apple/dfac2.cpp and dfac2.h document the registers/mixer.
+ * - Keystone video controller: offb handles the framebuffer, video power
+ *   and Ariel DAC palette, but undocumented mode/timing table programming
+ *   (registers around 0xfee00000/0xfeefe000) is still missing.
  * - Singer audio: no Linux driver.  PowerBook 500 / AV Quadra designs
  *   use PSC or Pratt/MUNI glue, an optional DSP3210 and an ASCO 2300
  *   codec over a synchronous serial link; PowerBook 5300/1400/Duo
  *   2300 pair Singer with AMIC/M2 DMA.  See arch/m68k/mac/macboing.c,
  *   MkLinux dmasound_awacs.c and DingusPPC machinepdm.cpp for leads.
- * - Trex PCMCIA (PowerBook): the historical 2.4 trex.c driver uses the
- *   obsolete pcmcia-cs API and needs a rewrite for the PCMCIA core.
- * - Baboon (M2 PowerBooks): only ATA IFR handling and M2 IRQ plumbing
- *   exist; media-bay and PCMCIA support is missing.
- * - PDM AWACS-AMIC audio is playback-only; capture is disabled.
- * - PDM video: ariel2 has partial offb support but no mode selection or
- *   monitor sense (historical video_pdm.c); HPV/AV CLUT drivers from
- *   MkLinux (video_hpv.c, video_av.c) are not wired into offb.
  * - SWIM2 floppy is read-only; write and format ioctls are missing.
+ *   Media-bay floppy ejection/insertion is also not handled by the
+ *   modern media-bay driver (historical PPC code only programmed the
+ *   NuBus bay mux; no SWIM media-bay hooks were found).
  * - NCR5380: the DT node's third register range and second interrupt
  *   are not used; verify whether any board needs them.
  *
  * Capella (Performa) is passive PPC-to-m68k bus glue and needs no
  * kernel driver.  ADB already uses the modern adb_driver API through
  * via-cuda/via-pmu; the cuda_init_via() code below is dead legacy code.
+ *
+ * NuBus PowerBook media-bay uses the PMU/NuBus bay mux and Baboon
+ * IRQ cascade (M2 slots 32-34).  PCMCIA is provided by Trex on IRQ 24;
+ * m68k's baboon.c is PowerBook 190 specific.
  */
 #if 0
 #include "nbpmac_node.h"
@@ -870,9 +868,9 @@ nbpbook_exp_init(void)
 	int len;
 
 	/*
-	 * TODO: Keystone video support is not implemented; only mask the
-	 * video IRQ here.  Registers live here (0xfee00000, 1 MiB) and
-	 * the framebuffer is at 0xfe100000, but no driver exists.
+	 * Mask the Keystone video IRQ; offb handles the framebuffer, video
+	 * power and DAC palette.  TODO: undocumented mode/timing table
+	 * programming at 0xfee00000/0xfeefe000.
 	 */
 	keystone = of_find_node_by_name(NULL, "keystone");
 	if (!keystone)
