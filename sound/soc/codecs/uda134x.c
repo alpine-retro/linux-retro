@@ -14,11 +14,13 @@
 #include <linux/io.h>
 #include <linux/delay.h>
 #include <linux/slab.h>
+#include <linux/gpio.h>
 
 #include <sound/core.h>
 #include <sound/pcm.h>
 #include <sound/soc.h>
 #include <sound/tlv.h>
+#include <sound/uda134x.h>
 
 #include <asm/hardware/sa1111.h>
 
@@ -34,11 +36,34 @@
 struct uda134x_priv {
 	void __iomem *l3_base;
 	unsigned int sysclk;
+	struct uda134x_platdata gpio;
 };
+
+/* Bit-banged L3 for the iPAQ H3600, where no SA1111 hardware L3 exists. */
+static void l3_gpio_byte(struct uda134x_priv *priv, u8 byte, int mode)
+{
+	int i;
+
+	gpio_set_value(priv->gpio.gpio_mode, mode);
+	for (i = 0; i < 8; i++) {
+		gpio_set_value(priv->gpio.gpio_clock, 0);
+		gpio_set_value(priv->gpio.gpio_data, !!(byte & 0x80));
+		udelay(1);
+		gpio_set_value(priv->gpio.gpio_clock, 1);
+		udelay(1);
+		byte <<= 1;
+	}
+}
 
 static void l3_write(struct uda134x_priv *priv, u8 addr, u8 data)
 {
 	unsigned int timeout;
+
+	if (priv->gpio.gpio_data > 0) {
+		l3_gpio_byte(priv, addr, 0);
+		l3_gpio_byte(priv, data, 1);
+		return;
+	}
 
 	/* Write the device/register address. */
 	writeb(addr, priv->l3_base + SA1111_L3_CAR);
@@ -150,36 +175,62 @@ static const struct snd_soc_component_driver uda134x_component = {
 	.probe		= uda134x_probe,
 };
 
-static int uda134x_platform_probe(struct platform_device *pdev)
+static int uda134x_common_probe(struct platform_device *pdev, bool use_gpio)
 {
+	struct uda134x_platdata *pdata = dev_get_platdata(&pdev->dev);
 	struct uda134x_priv *priv;
-	struct resource *res;
-	void __iomem *base;
-
-	/* The SA1111 SAC region is also mapped by the CPU DAI driver, so use
-	 * devm_ioremap() rather than devm_platform_ioremap_resource() to avoid
-	 * a conflicting exclusive region request.
-	 */
-	res = platform_get_resource(pdev, IORESOURCE_MEM, 0);
-	if (!res)
-		return -ENXIO;
-	base = devm_ioremap(&pdev->dev, res->start, resource_size(res));
-	if (!base)
-		return -ENOMEM;
+	int ret;
 
 	priv = devm_kzalloc(&pdev->dev, sizeof(*priv), GFP_KERNEL);
 	if (!priv)
 		return -ENOMEM;
-	priv->l3_base = base;
 
-	/* SACR1_L3EN enables the L3 interface; set it here as well as in the
-	 * CPU DAI so this component is self-contained.
-	 */
-	writeb(SACR1_L3EN, base + SA1111_SACR1);
+	if (use_gpio) {
+		if (!pdata)
+			return -EINVAL;
+		priv->gpio = *pdata;
+		ret = devm_gpio_request(&pdev->dev, priv->gpio.gpio_data, "uda134x-l3-data");
+		if (ret)
+			return ret;
+		ret = devm_gpio_request(&pdev->dev, priv->gpio.gpio_clock, "uda134x-l3-clock");
+		if (ret)
+			return ret;
+		ret = devm_gpio_request(&pdev->dev, priv->gpio.gpio_mode, "uda134x-l3-mode");
+		if (ret)
+			return ret;
+		gpio_direction_output(priv->gpio.gpio_data, 0);
+		gpio_direction_output(priv->gpio.gpio_clock, 0);
+		gpio_direction_output(priv->gpio.gpio_mode, 0);
+	} else {
+		struct resource *res;
+		void __iomem *base;
+
+		/* The SA1111 SAC region is also mapped by the CPU DAI driver,
+		 * so use devm_ioremap() to avoid an exclusive region request.
+		 */
+		res = platform_get_resource(pdev, IORESOURCE_MEM, 0);
+		if (!res)
+			return -ENXIO;
+		base = devm_ioremap(&pdev->dev, res->start, resource_size(res));
+		if (!base)
+			return -ENOMEM;
+		priv->l3_base = base;
+		writeb(SACR1_L3EN, base + SA1111_SACR1);
+	}
 
 	dev_set_drvdata(&pdev->dev, priv);
 	return devm_snd_soc_register_component(&pdev->dev, &uda134x_component,
 					       &uda134x_dai, 1);
+}
+
+static int uda134x_platform_probe(struct platform_device *pdev)
+{
+	return uda134x_common_probe(pdev, false);
+}
+
+static int uda134x_gpio_platform_probe(struct platform_device *pdev)
+{
+	return uda134x_common_probe(pdev, true);
 }
 
 static const struct of_device_id uda134x_dt_ids[] = {
@@ -195,7 +246,28 @@ static struct platform_driver uda134x_driver = {
 	},
 	.probe		= uda134x_platform_probe,
 };
-module_platform_driver(uda134x_driver);
+
+static struct platform_driver uda134x_gpio_driver = {
+	.driver		= { .name = "uda134x-gpio" },
+	.probe		= uda134x_gpio_platform_probe,
+};
+
+static int __init uda134x_modinit(void)
+{
+	int ret = platform_driver_register(&uda134x_driver);
+
+	if (ret)
+		return ret;
+	return platform_driver_register(&uda134x_gpio_driver);
+}
+module_init(uda134x_modinit);
+
+static void __exit uda134x_modexit(void)
+{
+	platform_driver_unregister(&uda134x_gpio_driver);
+	platform_driver_unregister(&uda134x_driver);
+}
+module_exit(uda134x_modexit);
 
 MODULE_AUTHOR("HP Jornada 720 community (2.4 original); modern port by CodeBuddy");
 MODULE_DESCRIPTION("UDA1341/UDA1342 L3 codec ASoC driver");

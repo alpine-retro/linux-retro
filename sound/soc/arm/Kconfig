@@ -11,6 +11,26 @@ config SND_SOC_SA1111_I2S
 	  the HP Jornada 720.  Controller FIFO servicing is done in PIO
 	  mode because mainline has no SA1111 SAC DMA channel.
 
+config SND_SOC_SA11X0_SSP
+	tristate "SA-1100 SSP CPU DAI"
+	depends on ARCH_SA1100 || COMPILE_TEST
+	select SND_SOC_GENERIC_DMAENGINE_PCM
+	help
+	  Select this to enable the ASoC CPU DAI and dmaengine PCM driver for
+	  the SA-1100 SSP port, as used on the Compaq iPAQ H3600.
+	  Data is moved over the sa11x0-dma "sa11x0-ssp" channels, so this
+	  replaces the old OSS DMA-based sa1100-audio driver.
+
+config SND_SOC_H3600
+	tristate "ASoC support for Compaq iPAQ H3600"
+	depends on SND_SOC_SA11X0_SSP
+	select SND_SOC_UDA134X
+	help
+	  Say Y or M here to enable audio on the iPAQ H3600, wiring the
+	  SA-1100 SSP to a UDA1341 codec over a bit-banged L3 bus.
+	  The L3 clock and data lines are SA-1100 GPIOs, so no companion
+	  chip is required for codec control.
+
 config SND_SOC_JORNADA720
 	tristate "ASoC support for HP Jornada 720"
 	depends on SND_SOC_SA1111_I2S

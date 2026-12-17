@@ -9,7 +9,9 @@
 #include <linux/init.h>
 #include <linux/kernel.h>
 #include <linux/gpio.h>
+#include <linux/platform_device.h>
 
+#include <sound/uda134x.h>
 #include <video/sa1100fb.h>
 
 #include <asm/mach-types.h>
@@ -114,11 +116,46 @@ static void __init h3600_map_io(void)
 	h3xxx_map_io();
 }
 
+/* UDA1341 L3 interface on the H3600: data GPIO14, clock GPIO16, mode GPIO15. */
+static struct uda134x_platdata h3600_uda134x_data = {
+	.gpio_data	= 14,
+	.gpio_clock	= 16,
+	.gpio_mode	= 15,
+};
+
+static struct platform_device h3600_ssp_device = {
+	.name	= "sa11x0-ssp",
+	.id	= -1,
+};
+
+static struct platform_device h3600_uda134x_device = {
+	.name	= "uda134x-gpio",
+	.id	= -1,
+	.dev	= {
+		.platform_data = &h3600_uda134x_data,
+	},
+};
+
+static struct platform_device h3600_audio_device = {
+	.name	= "h3600-audio",
+	.id	= -1,
+};
+
+static struct platform_device *h3600_audio_devices[] __initdata = {
+	&h3600_ssp_device,
+	&h3600_uda134x_device,
+	&h3600_audio_device,
+};
+
 static void __init h3600_mach_init(void)
 {
 	h3xxx_mach_init();
 
 	sa11x0_register_lcd(&h3600_lcd_info);
+
+	if (machine_is_h3600())
+		platform_add_devices(h3600_audio_devices,
+				     ARRAY_SIZE(h3600_audio_devices));
 }
 
 MACHINE_START(H3600, "Compaq iPAQ H3600")
