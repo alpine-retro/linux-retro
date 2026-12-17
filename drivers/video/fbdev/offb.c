@@ -48,7 +48,7 @@ enum {
 	cmap_gxt2000,		/* IBM GXT2000 */
 	cmap_avivo,		/* ATI R5xx */
 	cmap_qemu,		/* qemu vga */
-	cmap_pdm,		/* PDM ariel2 */
+	cmap_pdm,		/* PDM ariel2 / Keystone DAC */
 	cmap_av,		/* A/V CLUT */
 	cmap_hpv,		/* HPV (VDS) CLUT */
 };
@@ -107,6 +107,9 @@ extern boot_infos_t *boot_infos;
 #define PDM_VIDEO_PIXELDEPTH	1
 #define PDM_MONITOR_ID		2
 #define PDM_CLUT_CONTROL	2
+
+#define KEYSTONE_POWER_REG	0x21
+#define KEYSTONE_DAC_OFFSET	0xe000
 
 /* A/V onboard video CLUT and VBL registers */
 #define AV_VBL_STATUS		0x00
@@ -239,6 +242,7 @@ static const struct offb_pdm_depth offb_pdm_depths[] = {
 static bool offb_is_nbpmac_video(struct device_node *dp)
 {
 	return dp && (of_node_name_eq(dp, "ariel2") ||
+		      of_node_name_eq(dp, "keystone") ||
 		      of_node_name_eq(dp, "av") ||
 		      of_node_name_eq(dp, "hpv"));
 }
@@ -951,6 +955,25 @@ static void offb_init_pdm(struct fb_info *info, struct device_node *dp,
 	par->pdm_screen = offb_pdm_find_current_screen(par, width, height);
 }
 
+static void offb_init_keystone(struct offb_par *par, struct device_node *dp)
+{
+	/*
+	 * TODO: Keystone mode/timing registers and video cmode are
+	 * undocumented; leave the firmware mode alone and only enable
+	 * the DAC and palette.
+	 */
+	par->cmap_map = offb_map_reg(dp, 0, KEYSTONE_DAC_OFFSET, 4);
+	par->aux_map = offb_map_reg(dp, 0, 0, KEYSTONE_POWER_REG + 1);
+	if (!par->cmap_map || !par->aux_map) {
+		offb_unmap_palette(par);
+		return;
+	}
+	writeb(1, par->aux_map + KEYSTONE_POWER_REG);
+	par->cmap_adr = par->cmap_map;
+	par->cmap_data = par->cmap_map + 1;
+	par->cmap_type = cmap_pdm;
+}
+
 static void offb_init_palette_hacks(struct fb_info *info, struct device_node *dp,
 				    unsigned long address)
 {
@@ -1118,6 +1141,8 @@ static void offb_init_fb(struct platform_device *parent, const char *name,
 	spin_lock_init(&par->cmap_lock);
 	if (is_ariel2)
 		offb_init_pdm(info, dp, width, height, depth);
+	else if (dp && of_node_name_eq(dp, "keystone"))
+		offb_init_keystone(par, dp);
 
 	if (depth == 8 || (depth < 8 && offb_is_nbpmac_video(dp))) {
 		if (is_ariel2)

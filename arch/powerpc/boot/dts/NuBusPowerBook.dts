@@ -148,13 +148,16 @@
 		};
 
 		/*
-		 * TODO: Keystone video controller driver is missing.
-		 * Only the IRQ is masked in nbpbook_exp_init(); registers
-		 * are at 0xfee00000 and the framebuffer at 0xfe100000.
+		 * Keystone video controller: register/DAC window at
+		 * 0xfee00000 and framebuffer at 0xfe100000.  offb handles
+		 * the framebuffer, video power and Ariel DAC palette; the
+		 * IRQ is masked in nbpbook_exp_init().
+		 * TODO: undocumented mode/timing table programming
+		 * (registers around 0xfee00000/0xfeefe000).
 		 */
 		keystone@fee00000 {
 			device_type = "display";
-			reg = <0xfee00000 0x100000>;
+			reg = <0xfee00000 0x100000 0xfe100000 0x80000>;
 			AAPL,interrupts = <0x1d>;
 			address = <0xfe100000>;
 		};
