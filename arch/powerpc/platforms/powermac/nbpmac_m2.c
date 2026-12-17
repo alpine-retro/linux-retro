@@ -1,15 +1,14 @@
 #define CONFIG_ADB_PMU_NBPMAC_ALT
 #define USE_SPINLOCK
 #undef DEBUG
-#undef HANDLE_BABOON
+#define HANDLE_BABOON
 
 /*
- * TODO: Baboon support is incomplete.  The ATA driver uses the Baboon
- * IFR register and pmac_m2_init() maps/clears it, but HANDLE_BABOON
- * IRQ dispatch is disabled and there is no media-bay or PCMCIA driver.
- * Historical PPC drivers/macintosh/baboon.c and asm-ppc/baboon.h were
- * not found in the NuBus PowerMac SourceForge trees; only the m68k
- * Baboon driver exists in this tree.
+ * M2 Baboon cascade: slot IRQ 27 latches IDE/media-bay sub-IRQs 32-34
+ * in the Baboon flag byte at media-bay register + 0x9.  Media-bay
+ * hotplug is handled by drivers/macintosh/mediabay.c, and PCMCIA uses
+ * the Trex driver.  There is no separate PPC Baboon driver; the m68k
+ * drivers/macintosh/baboon.c is PowerBook 190 specific.
  */
 /*
  *
@@ -248,80 +247,103 @@ __m2_retrigger(unsigned int irq_nr)
 }
 #endif
 
-#define toggle_enable(a)	\
-	if (flag)		\
-		*ena |= (a);	\
-	else			\
-		*ena &= ~(a);
+static inline void
+m2_set_via_ier(u8 __iomem *ier, u8 *ena, u8 bit, bool enable)
+{
+	u8 hw = in_8(ier);
+
+	if (enable) {
+		if (!(hw & bit))
+			out_8(ier, IER_SET | bit);
+		*ena |= bit;
+	} else {
+		if (hw & bit)
+			out_8(ier, IER_CLR | bit);
+		*ena &= ~bit;
+	}
+}
 
 static inline void
-__m2_set_irq_mask(unsigned int irq_nr, u8 shutdown)
+m2_update_icr_ena(void)
+{
+	icr_ena = 0;
+	if (via1_ena & 0x7f)
+		icr_ena |= 0x01;
+	if (via2_ena & 0x7f)
+		icr_ena |= 0x02;
+	if (slot_ena & 0x7f)
+		icr_ena |= 0x04;
+}
+
+static inline void
+m2_update_slot_cascade(void)
+{
+	bool enable = (slot_ena & 0x7f) != 0;
+
+	m2_set_via_ier(&m2_irq.via2[IER], &via2_ena, CA1_INT, enable);
+	m2_update_icr_ena();
+}
+
+static inline void
+m2_update_baboon_cascade(void)
+{
+	if (baboon_ena & BABOON_MASK)
+		slot_ena |= SLOT_BABOON;
+	else
+		slot_ena &= ~SLOT_BABOON;
+	m2_update_slot_cascade();
+}
+
+static inline void
+__m2_set_irq_mask(unsigned int irq_nr)
 {
 	int i = irq_nr >> 3;
-	volatile __iomem u8 *ctrler;
-	u8 bit, *ena, flag;
+	u8 bit;
+	bool enable;
 
 	if (irq_nr >= max_irqs)
 		return;
 
-	bit = 1U << ((i)?(irq_nr & 0x7):0);
-	flag = test_bit(irq_nr, ppc_cached_irq_mask)? bit: 0;
+	bit = 1U << (irq_nr & 0x7);
+	enable = test_bit(irq_nr, ppc_cached_irq_mask);
 
 	switch (i) {
 	case 0:
-		ena = &icr_ena;
-		toggle_enable(bit);
 		return;
 	case 1:
-		ena = &icr_ena;
-		toggle_enable(0x01);
 #ifdef CONFIG_ADB_PMU_NBPMAC_ALT
-		ctrler = &m2_irq.via1[IER];
-		ena = &via1_ena;
-#else
+		if (bit == 0x80)
+			return;
+		m2_set_via_ier(&m2_irq.via1[IER], &via1_ena, bit, enable);
+		m2_update_icr_ena();
+#endif
 		return;
-#endif
-		break;
-#ifdef HANDLE_BABOON
-	case 4:
-		if (is_PB500PPC)
-			return;
-		ena = &baboon_ena;
-		toggle_enable(bit);
-		bit = SLOT_BABOON;
-		if (flag)
-			flag = bit;
-#endif
-	case 3:
-		ena = &slot_ena;
-		toggle_enable(bit);
-		bit = CA1_INT;
-		if (flag)
-			flag = bit;
-		// Only permanently disable VIA2 CA1_INT when all slot interrupts disabled
-		else if (shutdown && slot_ena)
-			// There still is some slot interrupt enabled, so return
-			return;
-		fallthrough;
 	case 2:
-		ena = &icr_ena;
-		toggle_enable(0x02);
-		ctrler = &m2_irq.via2[IER];
-		ena = &via2_ena;
-		break;
+		if (bit == 0x80 || bit == CA1_INT)
+			return;
+		m2_set_via_ier(&m2_irq.via2[IER], &via2_ena, bit, enable);
+		m2_update_icr_ena();
+		return;
+	case 3:
+		if (bit == 0x80 || bit == SLOT_BABOON)
+			return;
+		if (enable)
+			slot_ena |= bit;
+		else
+			slot_ena &= ~bit;
+		m2_update_slot_cascade();
+		return;
+	case 4:
+		if (is_PB500PPC || (bit & ~BABOON_MASK))
+			return;
+		if (enable)
+			baboon_ena |= bit;
+		else
+			baboon_ena &= ~bit;
+		m2_update_baboon_cascade();
+		return;
 	default:
 		return;
-	}
-	if (flag && (!(*ena & bit))) {
-		if ((in_8(ctrler) & bit) != bit) {
-			out_8(ctrler, IER_SET | bit);
-		}
-		*ena |= bit;
-	} else if (!flag && (*ena & bit)) {
-		if ((in_8(ctrler) & bit) == bit) {
-			out_8(ctrler, IER_CLR | bit);
-		}
-		*ena &= ~bit;
 	}
 }
 
@@ -344,6 +366,7 @@ __m2_ack_irq(unsigned int irq_nr)
 		if (is_PB500PPC)
 			break;
 		out_8(m2_irq.baboon_flag, in_8(m2_irq.baboon_flag) & ~bit);
+		fallthrough;
 #endif
 	case 3:
 		bit = CA1_INT;
@@ -403,16 +426,16 @@ static unsigned int m2_startup_irq(struct irq_data *d)
 	spin_lock_irqsave(&m2_lock, flags);
 #endif
 
-        if (!irqd_is_level_type(d))
+	if (!irqd_is_level_type(d))
 		__m2_ack_irq(src);
-        __set_bit(src, ppc_cached_irq_mask);
-        __m2_set_irq_mask(src, 0);
+	__set_bit(src, ppc_cached_irq_mask);
+	__m2_set_irq_mask(src);
 
 #ifdef USE_SPINLOCK
 	spin_unlock_irqrestore(&m2_lock, flags);
 #endif
 
-        return 0;
+	return 0;
 }
 
 static void
@@ -432,7 +455,7 @@ m2_disable_irq(struct irq_data *d)
 #endif
 
 	__clear_bit(src, ppc_cached_irq_mask);
-	__m2_set_irq_mask(src, 1);
+	__m2_set_irq_mask(src);
 
 #ifdef USE_SPINLOCK
 	spin_unlock_irqrestore(&m2_lock, flags);
@@ -464,7 +487,7 @@ m2_enable_irq(struct irq_data *d)
 #endif
 
 	__set_bit(src, ppc_cached_irq_mask);
-	__m2_set_irq_mask(src, 0);
+	__m2_set_irq_mask(src);
 
 #if 0
 	icr_pen = in_8(m2_irq.icr);
@@ -529,7 +552,7 @@ m2_disable_and_ack_irq(struct irq_data *d)
 	__clear_bit(src, ppc_cached_irq_mask);
         if (__test_and_clear_bit(src, ppc_lost_interrupts))
                 atomic_dec(&ppc_n_lost_interrupts);
-	__m2_set_irq_mask(src, 0);
+	__m2_set_irq_mask(src);
 	__m2_ack_irq(src);
 
 #ifdef USE_SPINLOCK
@@ -613,19 +636,33 @@ __m2_check_irq(u8 bits, s8 mask)
 		via2_pen |= in_8(&m2_irq.via2[IFR]);
 		slot_pen |= in_8(&m2_irq.via2[ANH]);
 #ifdef HANDLE_BABOON
-		if (!is_PB500PPC) {
+		if (!is_PB500PPC)
 			baboon_pen |= in_8(m2_irq.baboon_flag);
-		}
 #endif
 	} else {
 #ifdef CONFIG_ADB_PMU_NBPMAC_ALT
-		via1_pen = M2_MASK(via1_pen) & in_8(&m2_irq.via1[IER]);
+		via1_pen = M2_MASK(via1_pen) & in_8(&m2_irq.via1[IER]) &
+			   via1_ena;
 #endif
-		via2_pen = M2_MASK(via2_pen) & in_8(&m2_irq.via2[IER]);
+		via2_pen = M2_MASK(via2_pen) & in_8(&m2_irq.via2[IER]) &
+			   via2_ena;
 		slot_pen = M2_MASK(~slot_pen);
 #ifdef HANDLE_BABOON
-		if (!is_PB500PPC)
-			baboon_pen = baboon_pen/* & baboon_ena*/ & BABOON_MASK;
+		if (!is_PB500PPC) {
+			u8 raw = baboon_pen & BABOON_MASK;
+			u8 disabled = raw & ~baboon_ena;
+
+			if (disabled) {
+				out_8(m2_irq.baboon_flag,
+				      in_8(m2_irq.baboon_flag) & ~disabled);
+				pr_err_ratelimited(
+					"m2: disabled baboon interrupt pending (0x%02x)\n",
+					disabled);
+			}
+			baboon_pen = raw & baboon_ena;
+		} else {
+			baboon_pen = 0;
+		}
 #endif
 #if 0
 		if ((via1_pen & M2_IRQ_PENDING) && !(icr_pen & 0x7)) {
@@ -662,6 +699,7 @@ m2_get_irq(void)
 	unsigned int counter = 0;
 	u8 bit, recheck = 0;
 	u8 i;
+	u8 slot_disabled;
 	int irq;
 #ifdef USE_SPINLOCK
 	unsigned long flags;
@@ -672,6 +710,7 @@ m2_get_irq(void)
 #endif
 
 again:
+	via1_pen = via2_pen = slot_pen = baboon_pen = 0;
 	icr_pen = in_8(m2_irq.icr);
 	for(counter = 0 ;((icr_pen & 0x87) == 0) && (counter < 0xFFFFFFFF) && (m2_irq_got == 0); counter++) {
 //		mb();
@@ -703,6 +742,13 @@ again:
 
 	__m2_check_irq(icr_pen, 0);
 	__m2_check_irq(icr_pen, 1);
+
+	slot_disabled = slot_pen & ~slot_ena;
+	if (slot_disabled)
+		pr_err_ratelimited(
+			"m2: disabled slot interrupt pending (0x%02x)\n",
+			slot_disabled);
+	slot_pen &= slot_ena;
 
 again_slot:
 	irq = icr_pen & 0x7;
@@ -747,25 +793,31 @@ again_slot:
 
 	switch (irq) {
 		case 17:
-			if (slot_pen && ((slot_pen & slot_ena) == 0)) {
-				printk(KERN_ERR "disabled slot interrupt pending\n");
-				printk(KERN_DEBUG "autovector IRQ level: %d\n", irq);
+			if (slot_disabled) {
 				recheck = 0;
 				irq = -1;
-			} else
+			} else if (slot_pen) {
 				recheck = 1;
+			} else {
+				pr_err_ratelimited(
+					"m2: unexpected slot interrupt\n");
+				recheck = 0;
+				irq = -1;
+			}
 			break;
 		case 2:
-			printk(KERN_ERR "unknown via2 interrupt pending\n");
-			printk(KERN_DEBUG "autovector IRQ level: %d\n", irq);
+			pr_err_ratelimited(
+				"m2: unknown via2 interrupt pending\n");
 			recheck = 0;
+			irq = -1;
 			break;
 		case 1:
 #ifdef CONFIG_ADB_PMU_NBPMAC_ALT
-			printk(KERN_ERR "unknown via1 interrupt pending\n");
-			printk(KERN_DEBUG "autovector IRQ level: %d\n", irq);
+			pr_err_ratelimited(
+				"m2: unknown via1 interrupt pending\n");
 #endif
 			recheck = 0;
+			irq = -1;
 			break;
 
 		case 6:
@@ -783,7 +835,9 @@ again_slot:
 			fallthrough;
 		case -1:
 			if (m2_irq_got == 1) {
-				if((slot_pen & slot_ena) && (via2_pen |= in_8(&m2_irq.via2[IFR])) & CA1_INT) {
+				via2_pen |= in_8(&m2_irq.via2[IFR]) & 0x7f;
+				if ((slot_pen & slot_ena) &&
+				    (via2_pen & CA1_INT)) {
 					printk(KERN_DEBUG "m2_irq_get: enabled slot interrupt pending while VIA2 CA1_INT disabled\n");
 					printk(KERN_DEBUG "autovector IRQ level: %d\n", irq);
 					icr_pen &= ~0x7;
@@ -792,7 +846,10 @@ again_slot:
 					goto again_slot;
 				}
 #ifdef HANDLE_BABOON
-				if((baboon_pen & baboon_ena) && ((slot_pen |= ~in_8(&m2_irq.via2[ANH])) & SLOT_BABOON) && ((via2_pen |= in_8(&m2_irq.via2[IFR])) & CA1_INT)) {
+				if (!is_PB500PPC &&
+				    (baboon_pen & baboon_ena) &&
+				    (slot_pen & SLOT_BABOON) &&
+				    (via2_pen & CA1_INT)) {
 					printk(KERN_DEBUG "m2_irq_get: enabled baboon interrupt pending while VIA2 CA1_INT disabled\n");
 					printk(KERN_DEBUG "autovector IRQ level: %d\n", irq);
 					icr_pen &= ~0x7;
@@ -808,14 +865,14 @@ again_slot:
 		default:
 #ifdef HANDLE_BABOON
 			if (irq == IRQ_BABOON) {
-				if (baboon_pen && ((baboon_pen & baboon_ena) == 0)) {
-					printk(KERN_ERR "disabled baboon interrupt pending\n");
-					printk(KERN_DEBUG "autovector IRQ level: %d\n", irq);
+				if (!baboon_pen) {
+					pr_err_ratelimited(
+						"m2: spurious baboon interrupt\n");
 					recheck = 0;
 					irq = -1;
-				}
-				else
+				} else {
 					recheck = 1;
+				}
 				break;
 			} else {
 #endif
@@ -862,7 +919,7 @@ pmac_m2_init(void)
 	struct device_node *irqctrler, *other;
 	const u32 *reg;
 	u8 __iomem *icr, *via1, *via2;
-	unsigned long addr, size;
+	unsigned long addr;
 	u32 __iomem *sonic = NULL;
 	int len;
 
@@ -893,23 +950,26 @@ pmac_m2_init(void)
 	m2_irq.via1 = via1;
 	m2_irq.via2 = via2;
 #ifdef HANDLE_BABOON
-	reg = of_get_property(irqctrler, "AAPL,interrupts", NULL);
+	reg = of_get_property(irqctrler, "AAPL,interrupts", &len);
+	if (!reg || len < 5 * sizeof(u32)) {
+		of_node_put(irqctrler);
+		panic("Invalid M2 interrupts property\n");
+	}
 	IRQ_BABOON = (u8)reg[4];
+	SLOT_BABOON = 1U << (IRQ_BABOON & 0x7);
 #endif
 
-	other = of_find_node_by_name(NULL, "baboon");
+	other = of_find_node_by_name(NULL, "media-bay");
 	if (other) {
 		reg = of_get_property(other, "reg", &len);
-		if (!reg || len < 6 * sizeof(u32)) {
+		if (!reg || len < 2 * sizeof(u32)) {
 			of_node_put(other);
 			of_node_put(irqctrler);
-			panic("Invalid baboon register property\n");
+			panic("Invalid media-bay register property\n");
 		}
-		addr = reg[4];
-		size = reg[5];
-		m2_irq.baboon_flag = (u8 __iomem *)
-				ioremap(addr + 0x9, size);
+		addr = reg[0];
 		of_node_put(other);
+		m2_irq.baboon_flag = (u8 __iomem *)ioremap(addr + 0x9, 4);
 		if (!m2_irq.baboon_flag) {
 			of_node_put(irqctrler);
 			panic("Failed to map baboon register\n");

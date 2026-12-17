@@ -12,21 +12,38 @@
 #include <linux/kernel.h>
 #include <linux/libata.h>
 #include <linux/module.h>
+#include <linux/notifier.h>
 #include <linux/of.h>
 #include <linux/of_address.h>
 #include <linux/of_irq.h>
 #include <linux/platform_device.h>
 #include <scsi/scsi_host.h>
 
+#include <asm/mediabay.h>
 #include <asm/nubus.h>
 
 #define DRV_NAME		"pata_nbpmac"
 #define NBPMAC_REG_SHIFT	2
 #define NBPMAC_CONTROL		0x38
-#define NBPMAC_IFR_OFFSET	0x9
 
 struct pata_nbpmac_platform_data {
 	bool baboon;
+};
+
+struct pata_nbpmac_port_irq {
+	struct ata_port *ap;
+};
+
+struct pata_nbpmac_priv {
+	struct ata_host *host;
+	unsigned int irqs[2];
+	int nr_irq;
+	bool mediabay;
+#ifdef CONFIG_PMAC_MEDIABAY
+	struct notifier_block mb_nb;
+	bool mb_registered;
+#endif
+	struct pata_nbpmac_port_irq port_irq[2];
 };
 
 static const struct scsi_host_template pata_nbpmac_sht = {
@@ -48,36 +65,72 @@ static int pata_nbpmac_set_mode(struct ata_link *link,
 	return 0;
 }
 
-static bool pata_nbpmac_irq_check(struct ata_port *ap)
-{
-	u8 __iomem *ifr = ap->private_data;
-	u8 flag = ap->port_no ? 0x1 : 0x2;
-
-	return in_8(ifr) & flag;
-}
-
-static void pata_nbpmac_irq_clear(struct ata_port *ap)
-{
-	u8 __iomem *ifr = ap->private_data;
-	u8 flag = ap->port_no ? 0x1 : 0x2;
-	u8 val = in_8(ifr);
-
-	out_8(ifr, val & ~flag);
-}
-
 static struct ata_port_operations pata_nbpmac_ops = {
 	.inherits	= &ata_sff_port_ops,
 	.cable_detect	= ata_cable_unknown,
 	.set_mode	= pata_nbpmac_set_mode,
 };
 
-static struct ata_port_operations pata_nbpmac_baboon_ops = {
-	.inherits	= &ata_sff_port_ops,
-	.sff_irq_check	= pata_nbpmac_irq_check,
-	.sff_irq_clear	= pata_nbpmac_irq_clear,
-	.cable_detect	= ata_cable_unknown,
-	.set_mode	= pata_nbpmac_set_mode,
+static int pata_nbpmac_bay_prereset(struct ata_link *link,
+				    unsigned long deadline)
+{
+#ifdef CONFIG_PMAC_MEDIABAY
+	if (media_bay_content() != MB_CD)
+		return -ENOENT;
+#endif
+	return ata_sff_prereset(link, deadline);
+}
+
+static struct ata_port_operations pata_nbpmac_bay_ops = {
+	.inherits	= &pata_nbpmac_ops,
+	.prereset	= pata_nbpmac_bay_prereset,
 };
+
+#ifdef CONFIG_PMAC_MEDIABAY
+static int pata_nbpmac_media_bay_event(struct notifier_block *nb,
+				       unsigned long event, void *data)
+{
+	struct pata_nbpmac_priv *priv =
+		container_of(nb, struct pata_nbpmac_priv, mb_nb);
+	struct ata_port *ap = priv->host->ports[1];
+	struct ata_eh_info *ehi;
+	struct ata_device *dev;
+	unsigned long flags;
+
+	spin_lock_irqsave(ap->lock, flags);
+	ehi = &ap->link.eh_info;
+	if (event == MB_CD) {
+		ata_ehi_push_desc(ehi, "mediabay plug");
+		ata_ehi_hotplugged(ehi);
+		ata_port_freeze(ap);
+	} else {
+		ata_ehi_push_desc(ehi, "mediabay unplug");
+		ata_for_each_dev(dev, &ap->link, ALL)
+			dev->flags |= ATA_DFLAG_DETACH;
+		ata_port_abort(ap);
+	}
+	spin_unlock_irqrestore(ap->lock, flags);
+
+	return NOTIFY_OK;
+}
+#endif
+
+static irqreturn_t pata_nbpmac_interrupt(int irq, void *dev_id)
+{
+	struct pata_nbpmac_port_irq *port_irq = dev_id;
+	struct ata_port *ap = port_irq->ap;
+	struct ata_queued_cmd *qc;
+	unsigned long flags;
+	unsigned int handled = 0;
+
+	spin_lock_irqsave(&ap->host->lock, flags);
+	qc = ata_qc_from_tag(ap, ap->link.active_tag);
+	if (qc && !(qc->tf.flags & ATA_TFLAG_POLLING))
+		handled = ata_sff_port_intr(ap, qc);
+	spin_unlock_irqrestore(&ap->host->lock, flags);
+
+	return IRQ_RETVAL(handled);
+}
 
 static void pata_nbpmac_setup_port(struct ata_port *ap, void __iomem *base)
 {
@@ -98,9 +151,10 @@ static void pata_nbpmac_setup_port(struct ata_port *ap, void __iomem *base)
 	ioaddr->ctl_addr	= base + NBPMAC_CONTROL;
 }
 
-static int pata_nbpmac_activate_performa(struct ata_host *host,
-					 struct platform_device *pdev,
-					 const unsigned int *irqs)
+static int pata_nbpmac_activate(struct ata_host *host,
+				struct platform_device *pdev,
+				struct pata_nbpmac_priv *priv,
+				bool use_irq)
 {
 	int i, requested = 0;
 	int rc;
@@ -109,34 +163,67 @@ static int pata_nbpmac_activate_performa(struct ata_host *host,
 	if (rc)
 		return rc;
 
-	for (i = 0; i < host->n_ports; i++) {
-		rc = devm_request_irq(&pdev->dev, irqs[i], ata_sff_interrupt,
-				      IRQF_SHARED, DRV_NAME, host);
+	if (use_irq) {
+		for (i = 0; i < host->n_ports; i++) {
+			priv->port_irq[i].ap = host->ports[i];
+			rc = devm_request_irq(&pdev->dev, priv->irqs[i],
+					      pata_nbpmac_interrupt,
+					      IRQF_SHARED, DRV_NAME,
+					      &priv->port_irq[i]);
+			if (rc)
+				goto err_free_irq;
+			requested++;
+			ata_port_desc_misc(host->ports[i], priv->irqs[i]);
+		}
+		priv->nr_irq = requested;
+	}
+
+#ifdef CONFIG_PMAC_MEDIABAY
+	if (priv->mediabay) {
+		priv->mb_nb.notifier_call = pata_nbpmac_media_bay_event;
+		rc = media_bay_register_notifier(&priv->mb_nb);
 		if (rc)
-			break;
-		requested++;
-		ata_port_desc_misc(host->ports[i], irqs[i]);
+			goto err_free_irq;
+		priv->mb_registered = true;
 	}
+#endif
 
-	if (!rc)
-		rc = ata_host_register(host, &pata_nbpmac_sht);
-
+	rc = ata_host_register(host, &pata_nbpmac_sht);
 	if (rc) {
-		while (requested > 0)
-			devm_free_irq(&pdev->dev, irqs[--requested], host);
-		ata_host_undo_start(host);
+#ifdef CONFIG_PMAC_MEDIABAY
+		if (priv->mb_registered) {
+			media_bay_unregister_notifier(&priv->mb_nb);
+			priv->mb_registered = false;
+		}
+#endif
+		goto err_free_irq;
 	}
 
+#ifdef CONFIG_PMAC_MEDIABAY
+	if (priv->mb_registered && media_bay_content() == MB_CD)
+		pata_nbpmac_media_bay_event(&priv->mb_nb, MB_CD, NULL);
+#endif
+
+	return 0;
+
+err_free_irq:
+	while (requested > 0) {
+		requested--;
+		devm_free_irq(&pdev->dev, priv->irqs[requested],
+			      &priv->port_irq[requested]);
+	}
+	priv->nr_irq = 0;
+	ata_host_undo_start(host);
 	return rc;
 }
 
 static int pata_nbpmac_probe(struct platform_device *pdev)
 {
 	const struct pata_nbpmac_platform_data *pdata;
-	struct resource *mem_res[2], *ifr_res;
+	struct pata_nbpmac_priv *priv;
+	struct resource *mem_res[2];
 	struct ata_host *host;
 	void __iomem *base[2];
-	u8 __iomem *ifr = NULL;
 	unsigned int irqs[2] = { 0, 0 };
 	unsigned int nr_ports;
 	bool use_irq = true;
@@ -157,19 +244,10 @@ static int pata_nbpmac_probe(struct platform_device *pdev)
 			return -ENOMEM;
 	}
 
-	nr_ports = hwreg_present(base[1]) ? 2 : 1;
-
-	if (pdata->baboon) {
-		ifr_res = platform_get_resource(pdev, IORESOURCE_MEM, 2);
-		if (!ifr_res)
-			return -EINVAL;
-
-		ifr = devm_ioremap(&pdev->dev, ifr_res->start,
-				   resource_size(ifr_res));
-		if (!ifr)
-			return -ENOMEM;
-		ifr += NBPMAC_IFR_OFFSET;
-	}
+	if (pdata->baboon)
+		nr_ports = 2;
+	else
+		nr_ports = hwreg_present(base[1]) ? 2 : 1;
 
 	for (i = 0; i < 2; i++) {
 		struct resource *irq_res;
@@ -179,14 +257,10 @@ static int pata_nbpmac_probe(struct platform_device *pdev)
 			irqs[i] = irq_res->start;
 	}
 
-	if (pdata->baboon) {
-		use_irq = irqs[0] > 0;
-	} else {
-		for (i = 0; i < nr_ports; i++) {
-			if (!irqs[i]) {
-				use_irq = false;
-				break;
-			}
+	for (i = 0; i < nr_ports; i++) {
+		if (!irqs[i]) {
+			use_irq = false;
+			break;
 		}
 	}
 
@@ -194,11 +268,20 @@ static int pata_nbpmac_probe(struct platform_device *pdev)
 	if (!host)
 		return -ENOMEM;
 
+	priv = devm_kzalloc(&pdev->dev, sizeof(*priv), GFP_KERNEL);
+	if (!priv)
+		return -ENOMEM;
+	priv->host = host;
+	priv->mediabay = pdata->baboon;
+	for (i = 0; i < 2; i++)
+		priv->irqs[i] = irqs[i];
+	host->private_data = priv;
+
 	for (i = 0; i < nr_ports; i++) {
 		struct ata_port *ap = host->ports[i];
 
-		if (pdata->baboon)
-			ap->ops = &pata_nbpmac_baboon_ops;
+		if (pdata->baboon && i == 1)
+			ap->ops = &pata_nbpmac_bay_ops;
 		else
 			ap->ops = &pata_nbpmac_ops;
 
@@ -209,9 +292,6 @@ static int pata_nbpmac_probe(struct platform_device *pdev)
 
 		pata_nbpmac_setup_port(ap, base[i]);
 
-		if (pdata->baboon)
-			ap->private_data = ifr;
-
 		ata_port_desc(ap, "mmio cmd 0x%llx ctl 0x%llx",
 			      (unsigned long long)mem_res[i]->start,
 			      (unsigned long long)(mem_res[i]->start +
@@ -220,19 +300,38 @@ static int pata_nbpmac_probe(struct platform_device *pdev)
 			ata_port_desc(ap, "no IRQ, using PIO polling");
 	}
 
-	if (!use_irq)
-		return ata_host_activate(host, 0, NULL, 0, &pata_nbpmac_sht);
+	return pata_nbpmac_activate(host, pdev, priv, use_irq);
+}
 
-	if (pdata->baboon)
-		return ata_host_activate(host, irqs[0], ata_sff_interrupt,
-					 IRQF_SHARED, &pata_nbpmac_sht);
+static void pata_nbpmac_remove(struct platform_device *pdev)
+{
+	struct ata_host *host = dev_get_drvdata(&pdev->dev);
+	struct pata_nbpmac_priv *priv;
+	int i;
 
-	return pata_nbpmac_activate_performa(host, pdev, irqs);
+	if (!host)
+		return;
+	priv = host->private_data;
+	if (!priv) {
+		ata_host_detach(host);
+		return;
+	}
+#ifdef CONFIG_PMAC_MEDIABAY
+	if (priv->mb_registered) {
+		media_bay_unregister_notifier(&priv->mb_nb);
+		priv->mb_registered = false;
+	}
+#endif
+	for (i = 0; i < priv->nr_irq; i++)
+		devm_free_irq(&pdev->dev, priv->irqs[i], &priv->port_irq[i]);
+	priv->nr_irq = 0;
+	host->private_data = NULL;
+	ata_host_detach(host);
 }
 
 static struct platform_driver pata_nbpmac_driver = {
 	.probe		= pata_nbpmac_probe,
-	.remove		= ata_platform_remove_one,
+	.remove		= pata_nbpmac_remove,
 	.driver		= {
 		.name	= DRV_NAME,
 	},
@@ -245,7 +344,7 @@ static int __init pata_nbpmac_init(void)
 	struct pata_nbpmac_platform_data pdata = { };
 	struct platform_device_info pdevinfo = { };
 	struct device_node *np;
-	struct resource res[4] = { };
+	struct resource res[3] = { };
 	unsigned int nres = 0;
 	int i, ret;
 
@@ -268,17 +367,8 @@ static int __init pata_nbpmac_init(void)
 		nres++;
 	}
 
-	if (pdata.baboon) {
-		ret = of_address_to_resource(np, 2, &res[nres]);
-		if (ret)
-			goto err_put;
-		nres++;
-	}
-
 	if (irq_get_default_host()) {
-		int nr_irqs = pdata.baboon ? 1 : 2;
-
-		for (i = 0; i < nr_irqs; i++) {
+		for (i = 0; i < 2; i++) {
 			unsigned int irq;
 
 			irq = irq_of_parse_and_map(np, i);

@@ -82,14 +82,17 @@
 			AAPL,interrupts = <0x13 0x10>;
 		};
 
-		/*
-		 * TODO: Baboon support is partial (ATA IFR/IRQ only).
-		 * Media-bay and PCMCIA functionality are not implemented.
-		 */
 		baboon@50f1a000 {
 			device_type = "ATA";
-			reg = <0x50f1a000 0x40 0x50f1a080 0x40 0x50f1a0d0 0x10>;
-			AAPL,interrupts = <0x1b 0x21 0x20 0x22>;
+			reg = <0x50f1a000 0x40 0x50f1a080 0x40>;
+			AAPL,interrupts = <0x21 0x20>;
+		};
+
+		media-bay@50f1a0d0 {
+			device_type = "media-bay";
+			compatible = "nubus-media-bay";
+			reg = <0x50f1a0d0 0x10>;
+			AAPL,interrupts = <0x22>;
 		};
 
 		m2@50f2a003 {
