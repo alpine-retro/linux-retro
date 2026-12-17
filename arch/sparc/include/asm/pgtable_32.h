@@ -27,7 +27,11 @@
 #include <linux/spinlock.h>
 #include <linux/mm_types.h>
 #include <asm/types.h>
+#ifdef CONFIG_SUN4C
+#include <asm/pgtsun4c.h>
+#else
 #include <asm/pgtsrmmu.h>
+#endif
 #include <asm/vaddrs.h>
 #include <asm/oplib.h>
 #include <asm/cpu_type.h>

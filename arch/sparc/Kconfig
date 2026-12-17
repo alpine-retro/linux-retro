@@ -201,6 +201,15 @@ config EMULATED_CMPXCHG
 	  Sparc32 does not have a CAS instruction like sparc64. cmpxchg()
 	  is emulated, and therefore it is not completely atomic.
 
+config SUN4C
+	bool "Sun4c support (SPARCstation 1/2/IPC/IPX/SLC/ELC)"
+	depends on SPARC32 && !SMP
+	help
+	  Say Y here to include support for the Sun4c generation of
+	  SPARCstation machines (SS-1, SS-1+, SS-2, IPC, IPX, SLC, ELC).
+	  These use a three level page table and their own interrupt
+	  controller instead of the SRMMU found on sun4m and later.
+
 # Makefile helpers
 config SPARC32_SMP
 	bool
