@@ -452,6 +452,11 @@ void switch_mm(struct mm_struct *old_mm, struct mm_struct *mm,
 {
 	unsigned long flags;
 
+#ifdef CONFIG_SUN4C
+	sun4c_switch_mm(old_mm, mm, tsk, raw_smp_processor_id());
+	return;
+#endif
+
 	if (mm->context == NO_CONTEXT) {
 		spin_lock_irqsave(&srmmu_context_spinlock, flags);
 		alloc_context(old_mm, mm);
@@ -976,6 +981,11 @@ void mmu_info(struct seq_file *m)
 
 int init_new_context(struct task_struct *tsk, struct mm_struct *mm)
 {
+#ifdef CONFIG_SUN4C
+	/* sun4c contexts are fixed in number and always reset to NO_CONTEXT. */
+	mm->context = NO_CONTEXT;
+	return 0;
+#endif
 	mm->context = NO_CONTEXT;
 	return 0;
 }
@@ -983,6 +993,11 @@ int init_new_context(struct task_struct *tsk, struct mm_struct *mm)
 void destroy_context(struct mm_struct *mm)
 {
 	unsigned long flags;
+
+#ifdef CONFIG_SUN4C
+	sun4c_destroy_context(mm);
+	return;
+#endif
 
 	if (mm->context != NO_CONTEXT) {
 		flush_cache_mm(mm);

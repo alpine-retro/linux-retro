@@ -146,6 +146,31 @@ static inline int srmmu_device_memory(unsigned long x)
 	return ((x & 0xF0000000) != 0);
 }
 
+#ifdef CONFIG_SUN4C
+/* A sun4c PMD entry holds the address of the page table itself (there is
+ * no nocache alias and no PTD encoding), so the plain page address is
+ * what both the MMU-less walkers and the fault handler want.
+ */
+static inline unsigned long pmd_page_vaddr(pmd_t pmd)
+{
+	return pmd_val(pmd) & PAGE_MASK;
+}
+
+static inline struct page *pmd_page(pmd_t pmd)
+{
+	return virt_to_page(pmd_page_vaddr(pmd));
+}
+
+static inline unsigned long pmd_pfn(pmd_t pmd)
+{
+	return page_to_pfn(pmd_page(pmd));
+}
+
+static inline unsigned long __pmd_page(pmd_t pmd)
+{
+	return pmd_page_vaddr(pmd);
+}
+#else
 static inline unsigned long pmd_pfn(pmd_t pmd)
 {
 	return (pmd_val(pmd) & SRMMU_PTD_PMASK) >> (PAGE_SHIFT-4);
@@ -174,6 +199,19 @@ static inline unsigned long pmd_page_vaddr(pmd_t pmd)
 	unsigned long v = pmd_val(pmd) & SRMMU_PTD_PMASK;
 	return (unsigned long)__nocache_va(v << 4);
 }
+#endif
+
+#ifdef CONFIG_SUN4C
+/* sun4c has no hardware page table walker, so these two hooks cannot be
+ * no-ops or fall back to the generic versions.
+ */
+#define pte_offset_kernel(dir, address) \
+	sun4c_pte_offset_kernel((dir), (address))
+#define update_mmu_cache(vma, address, ptep) \
+	sun4c_update_mmu_cache((vma), (address), (ptep))
+#define update_mmu_cache_range(vmf, vma, address, ptep, nr) \
+	update_mmu_cache((vma), (address), (ptep))
+#endif
 
 static inline pmd_t *pud_pgtable(pud_t pud)
 {
@@ -356,8 +394,10 @@ void mmu_info(struct seq_file *m);
 #define FAULT_CODE_WRITE    0x2
 #define FAULT_CODE_USER     0x4
 
+#ifndef update_mmu_cache
 #define update_mmu_cache(vma, address, ptep) do { } while (0)
 #define update_mmu_cache_range(vmf, vma, address, ptep, nr) do { } while (0)
+#endif
 
 void srmmu_mapiorange(unsigned int bus, unsigned long xpa,
                       unsigned long xva, unsigned int len);

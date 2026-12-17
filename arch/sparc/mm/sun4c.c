@@ -1547,7 +1547,8 @@ static void sun4c_alloc_context(struct mm_struct *old_mm, struct mm_struct *mm)
 }
 
 /* Switch the current MM context. */
-static void sun4c_switch_mm(struct mm_struct *old_mm, struct mm_struct *mm, struct task_struct *tsk, int cpu)
+void sun4c_switch_mm(struct mm_struct *old_mm, struct mm_struct *mm,
+		     struct task_struct *tsk, int cpu)
 {
 	struct ctx_list *ctx;
 	int dirty = 0;
@@ -1565,7 +1566,7 @@ static void sun4c_switch_mm(struct mm_struct *old_mm, struct mm_struct *mm, stru
 		sun4c_set_context(mm->context);
 }
 
-static void sun4c_destroy_context(struct mm_struct *mm)
+void sun4c_destroy_context(struct mm_struct *mm)
 {
 	struct ctx_list *ctx_old;
 
@@ -2026,6 +2027,24 @@ static pgprot_t sun4c_pgprot_noncached(pgprot_t prot)
 	return prot;
 }
 
+/* Cache and TLB operations are indirected through this table since 4.x;
+ * 3.4 patched the call sites through btfup.  The sun4c MMU and VAC are
+ * per-machine, but unlike the srmmu variants there is only one of them.
+ */
+static const struct sparc32_cachetlb_ops sun4c_ops = {
+	.cache_all	= sun4c_flush_cache_all,
+	.cache_mm	= sun4c_flush_cache_mm,
+	.cache_page	= sun4c_flush_cache_page,
+	.cache_range	= sun4c_flush_cache_range,
+	.tlb_all	= sun4c_flush_tlb_all,
+	.tlb_mm		= sun4c_flush_tlb_mm,
+	.tlb_page	= sun4c_flush_tlb_page,
+	.tlb_range	= sun4c_flush_tlb_range,
+	.page_to_ram	= sun4c_flush_page_to_ram,
+	.sig_insns	= sun4c_flush_sig_insns,
+	.page_for_dma	= sun4c_flush_page_to_ram,
+};
+
 /* Load up routines and constants for sun4c mmu */
 void __init ld_mmu_sun4c(void)
 {
@@ -2052,7 +2071,7 @@ void __init ld_mmu_sun4c(void)
 	/* TODO(sun4c): was BTFIXUPSET_CALL(___xchg32, ___xchg32_sun4c, BTFIXUPCALL_NORM); */
 	/* TODO(sun4c): was BTFIXUPSET_CALL(do_check_pgt_cache, sun4c_check_pgt_cache, BTFIXUPCALL_NORM); */
 	
-	/* TODO(sun4c): was BTFIXUPSET_CALL(flush_cache_all, sun4c_flush_cache_all, BTFIXUPCALL_NORM); */
+	sparc32_cachetlb_ops = &sun4c_ops;
 
 	if (sun4c_vacinfo.do_hwflushes) {
 		sun4c_flush_page = sun4c_flush_page_hw;
@@ -2064,18 +2083,8 @@ void __init ld_mmu_sun4c(void)
 		sun4c_flush_context = sun4c_flush_context_sw;
 	}
 
-	/* TODO(sun4c): was BTFIXUPSET_CALL(flush_tlb_mm, sun4c_flush_tlb_mm, BTFIXUPCALL_NORM); */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(flush_cache_mm, sun4c_flush_cache_mm, BTFIXUPCALL_NORM); */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(destroy_context, sun4c_destroy_context, BTFIXUPCALL_NORM); */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(switch_mm, sun4c_switch_mm, BTFIXUPCALL_NORM); */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(flush_cache_page, sun4c_flush_cache_page, BTFIXUPCALL_NORM); */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(flush_tlb_page, sun4c_flush_tlb_page, BTFIXUPCALL_NORM); */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(flush_tlb_range, sun4c_flush_tlb_range, BTFIXUPCALL_NORM); */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(flush_cache_range, sun4c_flush_cache_range, BTFIXUPCALL_NORM); */
 	/* TODO(sun4c): was BTFIXUPSET_CALL(__flush_page_to_ram, sun4c_flush_page_to_ram, BTFIXUPCALL_NORM); */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(flush_tlb_all, sun4c_flush_tlb_all, BTFIXUPCALL_NORM); */
 
-	/* TODO(sun4c): was BTFIXUPSET_CALL(flush_sig_insns, sun4c_flush_sig_insns, BTFIXUPCALL_NOP); */
 
 	/* TODO(sun4c): was BTFIXUPSET_CALL(set_pte, sun4c_set_pte, BTFIXUPCALL_STO1O0); */
 

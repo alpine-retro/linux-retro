@@ -95,6 +95,9 @@ extern void sun4c_complete_all_stores(void);
 extern pte_t *sun4c_pte_offset_kernel(pmd_t *dir, unsigned long address);
 extern void sun4c_update_mmu_cache(struct vm_area_struct *vma,
 				   unsigned long address, pte_t *ptep);
+extern void sun4c_switch_mm(struct mm_struct *old_mm, struct mm_struct *mm,
+			    struct task_struct *tsk, int cpu);
+extern void sun4c_destroy_context(struct mm_struct *mm);
 
 static inline unsigned long sun4c_get_synchronous_error(void)
 {
