@@ -190,7 +190,7 @@ config PCMCIA_HD64465
 
 config PCMCIA_HD64461
 	tristate "HD64461 PCMCIA socket support"
-	depends on PCMCIA && SH_HP6XX
+	depends on PCMCIA && (SH_HP6XX || SH_HPW50PAD || SH_HPW230JC)
 	help
 	  Say Y or M here to enable the PCMCIA socket of the Hitachi HD64461
 	  companion chip found in HP Jornada 620/660/680/690 handhelds.

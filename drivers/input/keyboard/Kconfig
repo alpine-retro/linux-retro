@@ -370,7 +370,7 @@ config KEYBOARD_HIL
 
 config KEYBOARD_HP6XX
 	tristate "HP Jornada 6xx keyboard"
-	depends on SH_HP6XX
+	depends on SH_HP6XX || SH_HPW50PAD || SH_HPW230JC
 	help
 	  Say Y here if you have a HP Jornada 620/660/680/690 and want to
 	  support the built-in keyboard.
@@ -397,6 +397,15 @@ config KEYBOARD_J820
 
 	  To compile this driver as a module, choose M here: the
 	  module will be called jornada820_kbd.
+
+config KEYBOARD_CASSIOPEIA
+	tristate "Casio Cassiopeia A-50/A-51/A-55V keyboard"
+	depends on SH_CASSIOPEIA || COMPILE_TEST
+	help
+	  Matrix keyboard driver for the Casio Cassiopeia A-50/A-51/A-55V
+	  (SH7093 + FM-7403 ASIC).  The ASIC register and 9x8 matrix details
+	  come from the sh3-emu hardware documentation.  The default keymap
+	  is best-effort and can be overridden via platform data.
 
 config KEYBOARD_LM8323
 	tristate "LM8323 keypad chip"

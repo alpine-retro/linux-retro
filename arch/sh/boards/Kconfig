@@ -135,6 +135,48 @@ config SH_HPW650PA
 	  LCD and keyboard are not implemented yet.  See NetBSD hpcsh for
 	  the hardware details.
 
+config SH_HPW50PAD
+	bool "Hitachi PERSONA HPW-50PAD"
+	depends on CPU_SUBTYPE_SH7709
+	select HD6446X_SERIES
+	select HD64461
+	help
+	  Hitachi PERSONA HPW-50PAD handheld (SH7709R, HD64461, 640x240
+	  64K colour, 32MB).  Reuses the HP Jornada 6xx HD64461 stack
+	  for CF/PCMCIA, framebuffer and keyboard.  Speaker, touchscreen
+	  and backlight GPIO wiring are not verified.
+
+config SH_HPW230JC
+	bool "Hitachi PERSONA HPW-230JC"
+	depends on CPU_SUBTYPE_SH7709
+	select HD6446X_SERIES
+	select HD64461
+	help
+	  Hitachi PERSONA HPW-230JC handheld.  Same hardware family as
+	  the HPW-50PAD; shares the HD64461-based board setup.  Based on
+	  the NetBSD hpcsh support status table: SH7709R, 640x240 64K,
+	  32MB and PCMCIA.
+
+config SH_JORNADA548
+	bool "HP Jornada 548"
+	depends on CPU_SUBTYPE_SH7709
+	help
+	  HP Jornada 548 handheld (SH7709A 133MHz, HP F1796 ASIC).  The
+	  F1796 register map is not documented anywhere, so this brings
+	  up the serial console only.  LCD, keyboard and PCMCIA remain
+	  TODO until the ASIC can be characterized.
+
+config SH_CASSIOPEIA
+	bool "Casio Cassiopeia A-50/A-51/A-55V"
+	depends on CPU_SUBTYPE_SH7093
+	select FB_CASSIOPEIA if FB
+	select KEYBOARD_CASSIOPEIA if INPUT
+	help
+	  Casio Cassiopeia A-50/A-51/A-55V handhelds (SH7093/SH7093R,
+	  FM-7403 ASIC, 640x240 2bpp greyscale).  Serial console,
+	  framebuffer and matrix keyboard are supported; PCMCIA, touch
+	  and audio remain TODO.
+
 config SH_PDK7105
 	bool "ST PDK7105 (STi7105)"
 	depends on CPU_SUBTYPE_ST40

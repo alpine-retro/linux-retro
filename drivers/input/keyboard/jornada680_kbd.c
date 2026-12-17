@@ -21,6 +21,7 @@
 #include <linux/module.h>
 #include <linux/platform_device.h>
 #include <linux/slab.h>
+#include <linux/platform_data/jornada680_kbd.h>
 
 #include <asm/delay.h>
 #include <asm/io.h>
@@ -177,8 +178,10 @@ static void jornadakbd680_poll(struct input_dev *input)
 
 static int jornada680kbd_probe(struct platform_device *pdev)
 {
+	struct jornada680_kbd_pdata *pdata = dev_get_platdata(&pdev->dev);
 	struct jornadakbd *jornadakbd;
 	struct input_dev *input_dev;
+	int map_size;
 	int i, error;
 
 	jornadakbd = devm_kzalloc(&pdev->dev, sizeof(struct jornadakbd),
@@ -194,8 +197,16 @@ static int jornada680kbd_probe(struct platform_device *pdev)
 
 	jornadakbd->input = input_dev;
 
-	memcpy(jornadakbd->keymap, jornada_scancodes,
-		sizeof(jornadakbd->keymap));
+	map_size = ARRAY_SIZE(jornada_scancodes);
+	if (pdata && pdata->keymap) {
+		map_size = min_t(int, pdata->keymap_size,
+				 ARRAY_SIZE(jornada_scancodes));
+		memcpy(jornadakbd->keymap, pdata->keymap,
+		       map_size * sizeof(unsigned short));
+	} else {
+		memcpy(jornadakbd->keymap, jornada_scancodes,
+			sizeof(jornadakbd->keymap));
+	}
 
 	input_set_drvdata(input_dev, jornadakbd);
 	input_dev->evbit[0] = BIT(EV_KEY) | BIT(EV_REP);
@@ -203,10 +214,10 @@ static int jornada680kbd_probe(struct platform_device *pdev)
 	input_dev->phys = "jornadakbd/input0";
 	input_dev->keycode = jornadakbd->keymap;
 	input_dev->keycodesize = sizeof(unsigned short);
-	input_dev->keycodemax = ARRAY_SIZE(jornada_scancodes);
+	input_dev->keycodemax = map_size;
 	input_dev->id.bustype = BUS_HOST;
 
-	for (i = 0; i < 128; i++)
+	for (i = 0; i < map_size; i++)
 		if (jornadakbd->keymap[i])
 			__set_bit(jornadakbd->keymap[i], input_dev->keybit);
 	__clear_bit(KEY_RESERVED, input_dev->keybit);
