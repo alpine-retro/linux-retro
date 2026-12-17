@@ -314,6 +314,15 @@ config CPU_SUBTYPE_SH7709
 	help
 	  Select SH7709 if you have a  80 Mhz SH-3 HD6417709 CPU.
 
+config CPU_SUBTYPE_SH7093
+	bool "Support SH7093 processor"
+	select CPU_SH3
+	help
+	  Select SH7093 if you have a 40MHz SH-3 HD6417093 (Cassiopeia
+	  A-50/A-51) or 80MHz SH7093R (A-55V).  These use an SCIF at
+	  0xfffffe70 and on-chip timers at 0xfffffe20/0xfffffe40, as
+	  documented by the sh3-emu hardware reference.
+
 config CPU_SUBTYPE_SH7710
 	bool "Support SH7710 processor"
 	select CPU_SH3

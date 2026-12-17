@@ -1474,6 +1474,19 @@ config FB_HIT
 	  This is the frame buffer device driver for the Hitachi HD64461 LCD
 	  frame buffer card.
 
+config FB_CASSIOPEIA
+	tristate "Casio Cassiopeia A-50/A-51/A-55V framebuffer"
+	depends on FB && (SH_CASSIOPEIA || COMPILE_TEST)
+	select FB_CFB_FILLRECT
+	select FB_CFB_COPYAREA
+	select FB_CFB_IMAGEBLIT
+	select FB_IOMEM_FOPS
+	help
+	  Framebuffer driver for the 2bpp greyscale LCD of the Casio
+	  Cassiopeia A-50/A-51/A-55V (SH7093 + FM-7403 ASIC).  VRAM and
+	  geometry come from platform data; the register information is
+	  derived from the sh3-emu hardware documentation.
+
 config FB_PMAG_AA
 	tristate "PMAG-AA TURBOchannel framebuffer support"
 	depends on FB && TC
