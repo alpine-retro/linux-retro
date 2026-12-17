@@ -179,6 +179,15 @@ config PCMCIA_XXS1500
 
 	  This driver is also available as a module called xxs1500_ss.ko
 
+config PCMCIA_HD64465
+	tristate "HD64465 PCMCIA socket support"
+	depends on PCMCIA && HD64465
+	help
+	  Say Y or M here to enable the two PCMCIA sockets of the Hitachi
+	  HD64465 companion chip (Hitachi PERSONA HPW-650PA handheld).
+	  Card voltages are controlled through the TPS2206 power switch.
+	  Socket memory uses fixed static windows.
+
 config PCMCIA_HD64461
 	tristate "HD64461 PCMCIA socket support"
 	depends on PCMCIA && SH_HP6XX

@@ -22,6 +22,7 @@ obj-$(CONFIG_SH_DEVICE_TREE)	+= of-generic.o
 
 obj-$(CONFIG_SOLUTION_ENGINE)	+= mach-se/
 obj-$(CONFIG_SH_HP6XX)		+= mach-hp6xx/
+obj-$(CONFIG_SH_HPW650PA)	+= mach-hpw650pa/
 obj-$(CONFIG_SH_DREAMCAST)	+= mach-dreamcast/
 obj-$(CONFIG_SH_SH03)		+= mach-sh03/
 obj-$(CONFIG_SH_RTS7751R2D)	+= mach-r2d/

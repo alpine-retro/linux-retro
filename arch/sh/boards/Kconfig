@@ -124,6 +124,17 @@ config SH_HP6XX
 	  More information (hardware only) at
 	  <http://www.hp.com/jornada/>.
 
+config SH_HPW650PA
+	bool "Hitachi PERSONA HPW-650PA"
+	depends on CPU_SUBTYPE_SH7750
+	select HD6446X_SERIES
+	select HD64465
+	help
+	  Select this for the Hitachi PERSONA HPW-650PA handheld (SH7750V,
+	  HD64465 companion chip).  Serial console and PCMCIA are supported;
+	  LCD and keyboard are not implemented yet.  See NetBSD hpcsh for
+	  the hardware details.
+
 config SH_PDK7105
 	bool "ST PDK7105 (STi7105)"
 	depends on CPU_SUBTYPE_ST40

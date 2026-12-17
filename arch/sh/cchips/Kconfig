@@ -23,6 +23,14 @@ config HD64461
 	  Say Y if you want support for the HD64461.
 	  Otherwise, say N.
 
+config HD64465
+	bool "Hitachi HD64465 companion chip support"
+	help
+	  The Hitachi HD64465 is a companion chip for SH-4 CPUs, providing
+	  PCMCIA (2 slots), GPIO, IrDA, USB, timers, A/D and a keyboard
+	  controller.  Used in the Hitachi PERSONA HPW-650PA handheld.
+	  It multiplexes 16 interrupt sources onto one parent IRQ.
+
 endchoice
 
 # These will also be split into the Kconfig's below
@@ -42,5 +50,17 @@ config HD64461_ENABLER
 	  Say Y here if you want to enable PCMCIA support
 	  via the HD64461 companion chip.
 	  Otherwise, say N.
+
+config HD64465_IOBASE
+	hex "HD64465 I/O base address"
+	depends on HD64465
+	default 0xb0000000
+
+config HD64465_IRQ
+	int "HD64465 parent IRQ"
+	depends on HD64465
+	default 5
+	help
+	  The parent interrupt the HD64465 multiplexes its 16 sources onto.
 
 endmenu
