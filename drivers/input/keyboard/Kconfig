@@ -388,6 +388,16 @@ config KEYBOARD_HP7XX
 	  To compile this driver as a module, choose M here: the
 	  module will be called jornada720_kbd.
 
+config KEYBOARD_J820
+	tristate "HP Jornada 820 keyboard"
+	depends on SA1100_JORNADA820 && SA1100_SSP
+	help
+	  Say Y here to support the SSP-attached keyboard of the HP Jornada 820.
+	  The keymap and scancode protocol come from the original 2.4 driver.
+
+	  To compile this driver as a module, choose M here: the
+	  module will be called jornada820_kbd.
+
 config KEYBOARD_LM8323
 	tristate "LM8323 keypad chip"
 	depends on I2C

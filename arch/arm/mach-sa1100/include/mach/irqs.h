@@ -95,7 +95,17 @@
 #define NR_IRQS_LOCOMO		0
 #endif
 
-#ifndef NR_IRQS
-#define NR_IRQS (IRQ_BOARD_START + NR_IRQS_LOCOMO)
+/*
+ * The Jornada 820 has an SA-1101 companion chip cascaded from GPIO14 with
+ * 64 interrupt sources.  They occupy the board-specific IRQ range.
+ */
+#ifdef CONFIG_SA1100_JORNADA820
+#define NR_IRQS_SA1101		64
+#else
+#define NR_IRQS_SA1101		0
 #endif
-#define SA1100_NR_IRQS (IRQ_BOARD_START + NR_IRQS_LOCOMO)
+
+#ifndef NR_IRQS
+#define NR_IRQS (IRQ_BOARD_START + NR_IRQS_LOCOMO + NR_IRQS_SA1101)
+#endif
+#define SA1100_NR_IRQS (IRQ_BOARD_START + NR_IRQS_LOCOMO + NR_IRQS_SA1101)

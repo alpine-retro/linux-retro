@@ -13,6 +13,8 @@ obj-$(CONFIG_SA1100_COLLIE)		+= collie.o
 obj-$(CONFIG_SA1100_H3600)		+= h3600.o h3xxx.o
 obj-$(CONFIG_SA1100_JORNADA720)		+= jornada720.o
 obj-$(CONFIG_SA1100_JORNADA720_SSP)	+= jornada720_ssp.o
+obj-$(CONFIG_SA1100_JORNADA820)		+= jornada820.o
+obj-$(CONFIG_SA1101)			+= sa1101.o
 
 # Miscellaneous functions
 obj-$(CONFIG_PM)			+= pm.o sleep.o

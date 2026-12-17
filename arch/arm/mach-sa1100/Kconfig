@@ -85,4 +85,18 @@ config SA1100_SSP
 	  This isn't for audio support, but for attached sensors and
 	  other devices, eg for BadgePAD 4 sensor support.
 
+config SA1101
+	bool
+
+config SA1100_JORNADA820
+	bool "HP Jornada 820"
+	select SA1101
+	select SA1100_SSP
+	select FB_SA1100
+	select KEYBOARD_J820
+	help
+	  Say Y here to build a kernel for the HP Jornada 820 handheld.
+	  This SA-1100 based machine uses an SA-1101 companion chip for
+	  PCMCIA/CF, an SSP-attached keyboard and a 640x480 8-bit display.
+
 endif
