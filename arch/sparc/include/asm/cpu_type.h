@@ -13,9 +13,9 @@ enum sparc_cpu {
   sun_unknown = 0x04,
   ap1000      = 0x05, /* almost a sun4m */
   sparc_leon  = 0x06, /* Leon SoC */
-#ifdef CONFIG_SUN4C
-  sun4c       = 0x07, /* removed in 3.5, restored here */
-#endif
+  sun4c       = 0x07, /* removed in 3.5, restored here; only probed
+		       * and handled with CONFIG_SUN4C=y
+		       */
 };
 
 #ifdef CONFIG_SPARC32

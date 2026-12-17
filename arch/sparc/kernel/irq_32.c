@@ -339,6 +339,12 @@ void sparc_floppy_irq(int irq, void *dev_id, struct pt_regs *regs)
 void __init init_IRQ(void)
 {
 	switch (sparc_cpu_model) {
+#ifdef CONFIG_SUN4C
+	case sun4c:
+		sun4c_init_IRQ();
+		break;
+#endif
+
 	case sun4m:
 		pcic_probe();
 		if (pcic_present())

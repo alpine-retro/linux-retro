@@ -17,6 +17,7 @@
 #include <asm/io.h>
 
 #include "irq.h"
+#include "kernel.h"
 
 /* Sun4c interrupts are typically laid out as follows:
  *
@@ -174,7 +175,14 @@ static void sun4c_load_profile_irq(int cpu, unsigned int limit)
 	/* Errm.. not sure how to do this.. */
 }
 
-static void __init sun4c_init_timers(irq_handler_t counter_fn)
+/* The sun4c level 10 counter runs at 1MHz; the limit field is shifted
+ * left by 10 (two more bits than the 2MHz SBus counters, see
+ * timer_value() in asm/timer_32.h).
+ */
+#define SUN4C_CLOCK_RATE	1000000
+#define sun4c_timer_value(x)	((((x) + 1) << 10))
+
+static void __init sun4c_init_timers(void)
 {
 	const struct linux_prom_irqs *prom_irqs;
 	struct device_node *dp;
@@ -207,12 +215,16 @@ static void __init sun4c_init_timers(irq_handler_t counter_fn)
 	 * level 14 timer limit since we are letting the prom handle
 	 * them until we have a real console driver so L1-A works.
 	 */
-	sbus_writel((((1000000/HZ) + 1) << 10), &sun4c_timers->l10_limit);
+	sparc_config.cs_period = SUN4C_CLOCK_RATE / HZ;
+	sparc_config.clock_rate = SUN4C_CLOCK_RATE;
+	sparc_config.features |= FEAT_L10_CLOCKEVENT | FEAT_L10_CLOCKSOURCE;
+	sbus_writel(sun4c_timer_value(sparc_config.cs_period),
+		    &sun4c_timers->l10_limit);
 
 	master_l10_counter = &sun4c_timers->l10_count;
 
 	irq = sun4c_build_device_irq(NULL, prom_irqs[0].pri);
-	err = request_irq(irq, counter_fn, IRQF_TIMER, "timer", NULL);
+	err = request_irq(irq, timer_interrupt, IRQF_TIMER, "timer", NULL);
 	if (err) {
 		prom_printf("sun4c_init_timers: request_irq() fails with %d\n", err);
 		prom_halt();
@@ -221,12 +233,6 @@ static void __init sun4c_init_timers(irq_handler_t counter_fn)
 	/* disable timer interrupt */
 	sun4c_mask_irq(irq_get_irq_data(irq));
 }
-
-#ifdef CONFIG_SMP
-static void sun4c_nop(void)
-{
-}
-#endif
 
 void __init sun4c_init_IRQ(void)
 {
@@ -248,12 +254,16 @@ void __init sun4c_init_IRQ(void)
 
 	interrupt_enable = (void __iomem *) (unsigned long) addr[0];
 
-	/* TODO(sun4c): 3.4 patched clear_clock_irq/load_profile_irq in with
-	 * btfixup and handed init_timers/build_device_irq to the core through
-	 * sparc_irq_config.  Both mechanisms are gone in 6.x: the sparc32 IRQ
-	 * controllers are irqchip drivers now (see sun4m_irq.c), so this
-	 * needs the same treatment before the port can boot.
+	/* 3.4 patched the clock hooks in through btfup and handed the rest
+	 * to the core through sparc_irq_config; both are gone, so publish
+	 * everything through sparc_config like sun4m_irq.c and sun4d_irq.c.
 	 */
+	sparc_config.init_timers      = sun4c_init_timers;
+	sparc_config.build_device_irq = sun4c_build_device_irq;
+	sparc_config.clock_rate       = SUN4C_CLOCK_RATE;
+	sparc_config.clear_clock_irq  = sun4c_clear_clock_irq;
+	sparc_config.load_profile_irq = sun4c_load_profile_irq;
+
 	sbus_writeb(SUN4C_INT_ENABLE, interrupt_enable);
 	/* Cannot enable interrupts until OBP ticker is disabled. */
 }
