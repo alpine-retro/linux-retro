@@ -11,12 +11,20 @@
 
 #include <linux/const.h>
 
+#ifdef CONFIG_SUN4C
+/* sun4c folds the pmd level into the pgd: 1024-entry tables, 4MB per entry
+ * (SUN4C_PMD_SHIFT == SUN4C_PGDIR_SHIFT == 22 in pgtsun4c.h).
+ */
+#define PMD_SHIFT		22
+#define PGDIR_SHIFT     	22
+#else
 #define PMD_SHIFT		18
+#define PGDIR_SHIFT     	24
+#endif
 #define PMD_SIZE        	(1UL << PMD_SHIFT)
 #define PMD_MASK        	(~(PMD_SIZE-1))
 #define PMD_ALIGN(__addr) 	(((__addr) + ~PMD_MASK) & PMD_MASK)
 
-#define PGDIR_SHIFT     	24
 #define PGDIR_SIZE      	(1UL << PGDIR_SHIFT)
 #define PGDIR_MASK      	(~(PGDIR_SIZE-1))
 #define PGDIR_ALIGN(__addr) 	(((__addr) + ~PGDIR_MASK) & PGDIR_MASK)
@@ -51,17 +59,31 @@ unsigned long __init bootmem_init(unsigned long *pages_avail);
 #define pmd_ERROR(e)   __builtin_trap()
 #define pgd_ERROR(e)   __builtin_trap()
 
+#ifdef CONFIG_SUN4C
+#define PTRS_PER_PTE    	1024
+#define PTRS_PER_PMD    	1
+#define PTRS_PER_PGD    	1024
+#else
 #define PTRS_PER_PTE    	64
 #define PTRS_PER_PMD    	64
 #define PTRS_PER_PGD    	256
+#endif
 #define USER_PTRS_PER_PGD	PAGE_OFFSET / PGDIR_SIZE
 #define PTE_SIZE		(PTRS_PER_PTE*4)
 
+#ifdef CONFIG_SUN4C
+#define PAGE_NONE	SUN4C_PAGE_NONE
+#define PAGE_SHARED	SUN4C_PAGE_SHARED
+#define PAGE_COPY	SUN4C_PAGE_COPY
+#define PAGE_READONLY	SUN4C_PAGE_READONLY
+#define PAGE_KERNEL	SUN4C_PAGE_KERNEL
+#else
 #define PAGE_NONE	SRMMU_PAGE_NONE
 #define PAGE_SHARED	SRMMU_PAGE_SHARED
 #define PAGE_COPY	SRMMU_PAGE_COPY
 #define PAGE_READONLY	SRMMU_PAGE_RDONLY
 #define PAGE_KERNEL	SRMMU_PAGE_KERNEL
+#endif
 
 /* Top-level page directory - dummy used by init-mm.
  * srmmu.c will assign the real one (which is dynamically sized) */

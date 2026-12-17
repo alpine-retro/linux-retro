@@ -65,6 +65,10 @@ static unsigned long pgtable_cache_size;
 
 int num_segmaps, num_contexts;
 
+/* 6.12 has no static swapper_pg_dir for sparc32; srmmu keeps its own,
+ * sun4c keeps this one. */
+static pgd_t *sun4c_swapper_pg_dir;
+
 extern unsigned long page_kernel;
 
 /* That's it, we prom_halt() on sun4c if the cache size is something other than 65536.
@@ -1976,17 +1980,35 @@ extern void sparc_context_init(int);
 void __init sun4c_paging_init(void)
 {
 	int i, cnt;
-	unsigned long kernel_end;
+	unsigned long kernel_end, vaddr;
 	extern struct resource sparc_iomap;
 
 	kernel_end = SUN4C_REAL_PGDIR_ALIGN((unsigned long) &_end);
 
-	/* TODO(sun4c): the boot page tables are the remaining gap.  3.4
-	 * memset(pg0..pg3) and filled swapper_pg_dir by hand; 6.12 has
-	 * swapper_pg_dir == NULL and no pg0..pg3, so this has to be
-	 * rebuilt on top of memblock + pgd_alloc() before the port can
-	 * boot.  Everything below is the sun4c MMU bring-up proper.
+	/* 3.4 had a static swapper_pg_dir and four static page tables
+	 * (pg0..pg3) in head_32.S for the VMALLOC window.  6.12 allocates
+	 * the page directory at run time instead (srmmu does the same in
+	 * srmmu_paging_init), so carve the equivalent out of memblock here.
+	 * The four entries cover 4 * SUN4C_PGDIR_SIZE, as pg0..pg3 did.
 	 */
+	sun4c_swapper_pg_dir = memblock_alloc(PAGE_SIZE, PAGE_SIZE);
+	if (!sun4c_swapper_pg_dir)
+		panic("sun4c: cannot allocate the page directory\n");
+	memset(sun4c_swapper_pg_dir, 0, PAGE_SIZE);
+	init_mm.pgd = sun4c_swapper_pg_dir;
+
+	vaddr = VMALLOC_START;
+	for (i = 0; i < 4; i++) {
+		pmd_t *pt = memblock_alloc(PAGE_SIZE, PAGE_SIZE);
+
+		if (!pt)
+			panic("sun4c: cannot allocate a page table\n");
+		memset(pt, 0, PAGE_SIZE);
+		sun4c_swapper_pg_dir[vaddr >> SUN4C_PGDIR_SHIFT] =
+			__pgd((unsigned long)pt);
+		vaddr += SUN4C_PGDIR_SIZE;
+	}
+
 	sun4c_probe_mmu();
 	invalid_segment = (num_segmaps - 1);
 	sun4c_init_mmu_entry_pool();
