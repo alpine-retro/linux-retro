@@ -970,6 +970,11 @@ void __init srmmu_paging_init(void)
 
 void mmu_info(struct seq_file *m)
 {
+#ifdef CONFIG_SUN4C
+	sun4c_mmu_info(m);
+	return;
+#endif
+
 	seq_printf(m,
 		   "MMU type\t: %s\n"
 		   "contexts\t: %d\n"

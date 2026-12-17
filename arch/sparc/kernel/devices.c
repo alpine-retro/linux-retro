@@ -16,6 +16,9 @@
 
 #include <asm/page.h>
 #include <asm/oplib.h>
+#ifdef CONFIG_SUN4C
+#include <asm/pgtsun4c.h>
+#endif
 #include <asm/prom.h>
 #include <asm/smp.h>
 #include <asm/cpudata.h>
@@ -135,4 +138,9 @@ void __init device_scan(void)
 
 	auxio_probe();
 	auxio_power_probe();
+
+#ifdef CONFIG_SUN4C
+	if (sparc_cpu_model == sun4c)
+		sun4c_probe_memerr_reg();
+#endif
 }

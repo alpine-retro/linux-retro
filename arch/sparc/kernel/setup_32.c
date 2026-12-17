@@ -322,6 +322,10 @@ void __init setup_arch(char **cmdline_p)
 	}
 
 	idprom_init();
+#ifdef CONFIG_SUN4C
+	if (sparc_cpu_model == sun4c)
+		sun4c_probe_vac();
+#endif
 	load_mmu();
 
 	phys_base = 0xffffffffUL;

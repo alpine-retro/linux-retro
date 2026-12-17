@@ -46,8 +46,14 @@
  */
 int invalid_segment;
 
-/* 3.4 had this in asm/pgtable_32.h */
-#define PTE_FILE_MAX_BITS	24
+/* 3.4 had these in asm/pgtable_32.h / pgalloc_32.h */
+/* Freed page tables are cached here rather than returned to the buddy
+ * allocator straight away.  3.4 trimmed this cache from
+ * do_check_pgt_cache(), a hook that no longer exists, so the lists are
+ * simply capped and pages past the cap go back to the allocator.
+ */
+#define SUN4C_PGT_CACHE_MAX	32
+
 static unsigned long *pgd_quicklist;
 static unsigned long *pte_quicklist;
 static unsigned long pgtable_cache_size;
@@ -64,7 +70,6 @@ static unsigned long pgtable_cache_size;
  */
 
 int num_segmaps, num_contexts;
-
 
 extern unsigned long page_kernel;
 
@@ -127,9 +132,9 @@ static void sun4c_flush_segment_hw(unsigned long addr)
 	}
 }
 
-/* File local boot time fixups. */
-/* TODO(sun4c): 3.4 selected hw vs sw flushers through btfixup; pick one
- * at init time instead of patching the call sites.
+/* The VAC flusher flavour (hardware flush instruction or not) is picked
+ * once at boot by ld_mmu_sun4c() instead of patching call sites as 3.4
+ * did through btfup.
  */
 static void (*sun4c_flush_page)(unsigned long);
 static void (*sun4c_flush_segment)(unsigned long);
@@ -463,7 +468,7 @@ static inline void sun4c_init_ss2_cache_bug(void)
 }
 
 /* Addr is always aligned on a page boundary for us already. */
-static int sun4c_map_dma_area(struct device *dev, dma_addr_t *pba, unsigned long va,
+static int __maybe_unused sun4c_map_dma_area(struct device *dev, dma_addr_t *pba, unsigned long va,
 			      unsigned long addr, int len)
 {
 	unsigned long page, end;
@@ -486,7 +491,7 @@ static int sun4c_map_dma_area(struct device *dev, dma_addr_t *pba, unsigned long
 	return 0;
 }
 
-static void sun4c_unmap_dma_area(struct device *dev, unsigned long busa, int len)
+static void __maybe_unused sun4c_unmap_dma_area(struct device *dev, unsigned long busa, int len)
 {
 	/* Fortunately for us, bus_addr == uncached_virt in sun4c. */
 	/* XXX Implement this */
@@ -938,7 +943,7 @@ static inline void garbage_collect(int entry)
 	free_locked_segment(BUCKET_ADDR(entry));
 }
 
-static struct thread_info *sun4c_alloc_thread_info_node(int node)
+static __maybe_unused struct thread_info *sun4c_alloc_thread_info_node(int node)
 {
 	unsigned long addr, pages;
 	int entry;
@@ -978,7 +983,7 @@ static struct thread_info *sun4c_alloc_thread_info_node(int node)
 	return (struct thread_info *) addr;
 }
 
-static void sun4c_free_thread_info(struct thread_info *ti)
+static void __maybe_unused sun4c_free_thread_info(struct thread_info *ti)
 {
 	unsigned long tiaddr = (unsigned long) ti;
 	unsigned long pages = BUCKET_PTE_PAGE(sun4c_get_pte(tiaddr));
@@ -1115,7 +1120,7 @@ static void sun4c_unlockarea(char *vaddr, unsigned long size)
  * by implication and fool the page locking code above
  * if passed to by mistake.
  */
-static __u32 sun4c_get_scsi_one(struct device *dev, char *bufptr, unsigned long len)
+static __u32 __maybe_unused sun4c_get_scsi_one(struct device *dev, char *bufptr, unsigned long len)
 {
 	unsigned long page;
 
@@ -1127,7 +1132,7 @@ static __u32 sun4c_get_scsi_one(struct device *dev, char *bufptr, unsigned long 
 	return (__u32)sun4c_lockarea(bufptr, len);
 }
 
-static void sun4c_get_scsi_sgl(struct device *dev, struct scatterlist *sg, int sz)
+static void __maybe_unused sun4c_get_scsi_sgl(struct device *dev, struct scatterlist *sg, int sz)
 {
 	while (sz != 0) {
 		--sz;
@@ -1137,14 +1142,14 @@ static void sun4c_get_scsi_sgl(struct device *dev, struct scatterlist *sg, int s
 	}
 }
 
-static void sun4c_release_scsi_one(struct device *dev, __u32 bufptr, unsigned long len)
+static void __maybe_unused sun4c_release_scsi_one(struct device *dev, __u32 bufptr, unsigned long len)
 {
 	if (bufptr < sun4c_iobuffer_start)
 		return; /* On kernel stack or similar, see above */
 	sun4c_unlockarea((char *)bufptr, len);
 }
 
-static void sun4c_release_scsi_sgl(struct device *dev, struct scatterlist *sg, int sz)
+static void __maybe_unused sun4c_release_scsi_sgl(struct device *dev, struct scatterlist *sg, int sz)
 {
 	while (sz != 0) {
 		--sz;
@@ -1502,7 +1507,7 @@ static inline void sun4c_mapioaddr(unsigned long physaddr, unsigned long virt_ad
 	sun4c_put_pte(virt_addr, page_entry);
 }
 
-static void sun4c_mapiorange(unsigned int bus, unsigned long xpa,
+static void __maybe_unused sun4c_mapiorange(unsigned int bus, unsigned long xpa,
     unsigned long xva, unsigned int len)
 {
 	while (len != 0) {
@@ -1513,7 +1518,7 @@ static void sun4c_mapiorange(unsigned int bus, unsigned long xpa,
 	}
 }
 
-static void sun4c_unmapiorange(unsigned long virt_addr, unsigned int len)
+static void __maybe_unused sun4c_unmapiorange(unsigned long virt_addr, unsigned int len)
 {
 	while (len != 0) {
 		len -= PAGE_SIZE;
@@ -1579,7 +1584,7 @@ void sun4c_destroy_context(struct mm_struct *mm)
 	}
 }
 
-static void sun4c_mmu_info(struct seq_file *m)
+void sun4c_mmu_info(struct seq_file *m)
 {
 	int used_user_entries, i;
 
@@ -1620,15 +1625,6 @@ static void sun4c_mmu_info(struct seq_file *m)
  * manipulate the software page tables.  Some defines since we are
  * emulating the i386 page directory layout.
  */
-static void sun4c_set_pte(pte_t *ptep, pte_t pte)
-{
-	*ptep = pte;
-}
-
-static void sun4c_pgd_set(pgd_t * pgdp, pmd_t * pmdp)
-{
-}
-
 void sun4c_pmd_set(pmd_t * pmdp, pte_t * ptep)
 {
 	*pmdp = PGD_TABLE | (unsigned long) ptep;
@@ -1640,110 +1636,10 @@ void sun4c_pmd_populate(pmd_t * pmdp, struct page * ptep)
 	*pmdp = PGD_TABLE | (unsigned long) page_address(ptep);
 }
 
-static int sun4c_pte_present(pte_t pte)
-{
-	return ((pte_val(pte) & (_SUN4C_PAGE_PRESENT | _SUN4C_PAGE_PRIV)) != 0);
-}
-static void sun4c_pte_clear(pte_t *ptep)	{ *ptep = __pte(0); }
-
-static int sun4c_pmd_bad(pmd_t pmd)
-{
-	return (((pmd_val(pmd) & ~PAGE_MASK) != PGD_TABLE) ||
-		(!virt_addr_valid(pmd_val(pmd))));
-}
-
-static int sun4c_pmd_present(pmd_t pmd)
-{
-	return ((pmd_val(pmd) & PGD_PRESENT) != 0);
-}
-
-#if 0 /* if PMD takes one word */
-static void sun4c_pmd_clear(pmd_t *pmdp)	{ *pmdp = __pmd(0); }
-#else /* if pmd_t is a longish aggregate */
-static void sun4c_pmd_clear(pmd_t *pmdp) {
-	memset((void *)pmdp, 0, sizeof(pmd_t));
-}
-#endif
-
-static int sun4c_pgd_none(pgd_t pgd)		{ return 0; }
-static int sun4c_pgd_bad(pgd_t pgd)		{ return 0; }
-static int sun4c_pgd_present(pgd_t pgd)	        { return 1; }
-static void sun4c_pgd_clear(pgd_t * pgdp)	{ }
-
-/*
- * The following only work if pte_present() is true.
- * Undefined behaviour if not..
- */
-static pte_t sun4c_pte_mkwrite(pte_t pte)
-{
-	pte = __pte(pte_val(pte) | _SUN4C_PAGE_WRITE);
-	if (pte_val(pte) & _SUN4C_PAGE_MODIFIED)
-		pte = __pte(pte_val(pte) | _SUN4C_PAGE_SILENT_WRITE);
-	return pte;
-}
-
-static pte_t sun4c_pte_mkdirty(pte_t pte)
-{
-	pte = __pte(pte_val(pte) | _SUN4C_PAGE_MODIFIED);
-	if (pte_val(pte) & _SUN4C_PAGE_WRITE)
-		pte = __pte(pte_val(pte) | _SUN4C_PAGE_SILENT_WRITE);
-	return pte;
-}
-
-static pte_t sun4c_pte_mkyoung(pte_t pte)
-{
-	pte = __pte(pte_val(pte) | _SUN4C_PAGE_ACCESSED);
-	if (pte_val(pte) & _SUN4C_PAGE_READ)
-		pte = __pte(pte_val(pte) | _SUN4C_PAGE_SILENT_READ);
-	return pte;
-}
-
-/*
- * Conversion functions: convert a page and protection to a page entry,
- * and a page entry and page directory to the page they refer to.
- */
-static pte_t sun4c_mk_pte(struct page *page, pgprot_t pgprot)
-{
-	return __pte(page_to_pfn(page) | pgprot_val(pgprot));
-}
-
-static pte_t sun4c_mk_pte_phys(unsigned long phys_page, pgprot_t pgprot)
-{
-	return __pte((phys_page >> PAGE_SHIFT) | pgprot_val(pgprot));
-}
-
-static pte_t sun4c_mk_pte_io(unsigned long page, pgprot_t pgprot, int space)
-{
-	return __pte(((page - PAGE_OFFSET) >> PAGE_SHIFT) | pgprot_val(pgprot));
-}
-
-static unsigned long sun4c_pte_pfn(pte_t pte)
-{
-	return pte_val(pte) & SUN4C_PFN_MASK;
-}
-
-static pte_t sun4c_pgoff_to_pte(unsigned long pgoff)
-{
-	return __pte(pgoff | _SUN4C_PAGE_FILE);
-}
-
-static unsigned long sun4c_pte_to_pgoff(pte_t pte)
-{
-	return pte_val(pte) & ((1UL << PTE_FILE_MAX_BITS) - 1);
-}
-
-
 static inline unsigned long sun4c_pmd_page_v(pmd_t pmd)
 {
 	return (pmd_val(pmd) & PAGE_MASK);
 }
-
-static struct page *sun4c_pmd_page(pmd_t pmd)
-{
-	return virt_to_page(sun4c_pmd_page_v(pmd));
-}
-
-static unsigned long sun4c_pgd_page(pgd_t pgd) { return 0; }
 
 /* to find an entry in a page-table-directory */
 static inline pgd_t *sun4c_pgd_offset(struct mm_struct * mm, unsigned long address)
@@ -1751,44 +1647,13 @@ static inline pgd_t *sun4c_pgd_offset(struct mm_struct * mm, unsigned long addre
 	return mm->pgd + (address >> SUN4C_PGDIR_SHIFT);
 }
 
-/* Find an entry in the second-level page table.. */
-static pmd_t *sun4c_pmd_offset(pgd_t * dir, unsigned long address)
-{
-	return (pmd_t *) dir;
-}
-
-/* Find an entry in the third-level page table.. */ 
+/* Find an entry in the third-level page table.  The second level is
+ * folded into the page directory on a sun4c (PTRS_PER_PMD == 1).
+ */
 pte_t *sun4c_pte_offset_kernel(pmd_t * dir, unsigned long address)
 {
 	return (pte_t *) sun4c_pmd_page_v(*dir) +
 			((address >> PAGE_SHIFT) & (SUN4C_PTRS_PER_PTE - 1));
-}
-
-static unsigned long sun4c_swp_type(swp_entry_t entry)
-{
-	return (entry.val & SUN4C_SWP_TYPE_MASK);
-}
-
-static unsigned long sun4c_swp_offset(swp_entry_t entry)
-{
-	return (entry.val >> SUN4C_SWP_OFF_SHIFT) & SUN4C_SWP_OFF_MASK;
-}
-
-static swp_entry_t sun4c_swp_entry(unsigned long type, unsigned long offset)
-{
-	return (swp_entry_t) {
-		  (offset & SUN4C_SWP_OFF_MASK) << SUN4C_SWP_OFF_SHIFT
-		| (type & SUN4C_SWP_TYPE_MASK) };
-}
-
-static void sun4c_free_pte_slow(pte_t *pte)
-{
-	free_page((unsigned long)pte);
-}
-
-static void sun4c_free_pgd_slow(pgd_t *pgd)
-{
-	free_page((unsigned long)pgd);
 }
 
 pgd_t *sun4c_get_pgd_fast(void)
@@ -1813,11 +1678,14 @@ pgd_t *sun4c_get_pgd_fast(void)
 
 void sun4c_free_pgd_fast(pgd_t *pgd)
 {
+	if (pgtable_cache_size >= SUN4C_PGT_CACHE_MAX) {
+		free_page((unsigned long)pgd);
+		return;
+	}
 	*(unsigned long *)pgd = (unsigned long) pgd_quicklist;
 	pgd_quicklist = (unsigned long *) pgd;
 	pgtable_cache_size++;
 }
-
 
 static inline pte_t *
 sun4c_pte_alloc_one_fast(struct mm_struct *mm, unsigned long address)
@@ -1856,6 +1724,10 @@ pgtable_t sun4c_pte_alloc_one(struct mm_struct *mm)
 
 static inline void sun4c_free_pte_fast(pte_t *pte)
 {
+	if (pgtable_cache_size >= SUN4C_PGT_CACHE_MAX) {
+		free_page((unsigned long)pte);
+		return;
+	}
 	*(unsigned long *)pte = (unsigned long) pte_quicklist;
 	pte_quicklist = (unsigned long *) pte;
 	pgtable_cache_size++;
@@ -1874,25 +1746,6 @@ void sun4c_pte_free(struct mm_struct *mm, pgtable_t pte)
 /* The 1-entry pmd lives inside the pgd, so nothing has to be allocated:
  * pmd_alloc() short circuits because pud_none() is always false.
  */
-static pmd_t *sun4c_pmd_alloc_one(struct mm_struct *mm, unsigned long address)
-{
-	BUG();
-	return NULL;
-}
-
-static void sun4c_free_pmd_fast(pmd_t * pmd) { }
-
-static void sun4c_check_pgt_cache(int low, int high)
-{
-	if (pgtable_cache_size > high) {
-		do {
-			if (pgd_quicklist)
-				sun4c_free_pgd_slow(sun4c_get_pgd_fast());
-			if (pte_quicklist)
-				sun4c_free_pte_slow(sun4c_pte_alloc_one_fast(NULL, 0));
-		} while (pgtable_cache_size > low);
-	}
-}
 
 /* An experiment, turn off by default for now... -DaveM */
 #define SUN4C_PRELOAD_PSEG
@@ -2016,13 +1869,6 @@ void __init sun4c_paging_init(void)
 	printk("SUN4C: %d mmu entries for the kernel\n", cnt);
 }
 
-static pgprot_t sun4c_pgprot_noncached(pgprot_t prot)
-{
-	prot |= __pgprot(_SUN4C_PAGE_IO | _SUN4C_PAGE_NOCACHE);
-
-	return prot;
-}
-
 /* Cache and TLB operations are indirected through this table since 4.x;
  * 3.4 patched the call sites through btfup.  The sun4c MMU and VAC are
  * per-machine, but unlike the srmmu variants there is only one of them.
@@ -2041,32 +1887,18 @@ static const struct sparc32_cachetlb_ops sun4c_ops = {
 	.page_for_dma	= sun4c_flush_page_to_ram,
 };
 
-/* Load up routines and constants for sun4c mmu */
+/* Load up routines and constants for sun4c mmu.
+ *
+ * Everything 3.4 patched through btfup here is now resolved at compile
+ * time (the PGDIR and PTRS_PER constants, the PAGE_ protection values,
+ * pte_offset_kernel, update_mmu_cache and the swap encoding in
+ * pgtable_32.h) or through sun4c_ops above, so all that is left to do at
+ * boot is pick the VAC flush flavour.
+ */
 void __init ld_mmu_sun4c(void)
 {
-	extern void ___xchg32_sun4c(void);
-	
 	printk("Loading sun4c MMU routines\n");
 
-	/* First the constants */
-	/* TODO(sun4c): was BTFIXUPSET_SIMM13(pgdir_shift, SUN4C_PGDIR_SHIFT); */
-	/* TODO(sun4c): was BTFIXUPSET_SETHI(pgdir_size, SUN4C_PGDIR_SIZE); */
-	/* TODO(sun4c): was BTFIXUPSET_SETHI(pgdir_mask, SUN4C_PGDIR_MASK); */
-
-	/* TODO(sun4c): was BTFIXUPSET_SIMM13(ptrs_per_pmd, SUN4C_PTRS_PER_PMD); */
-	/* TODO(sun4c): was BTFIXUPSET_SIMM13(ptrs_per_pgd, SUN4C_PTRS_PER_PGD); */
-	/* TODO(sun4c): was BTFIXUPSET_SIMM13(user_ptrs_per_pgd, KERNBASE / SUN4C_PGDIR_SIZE); */
-
-	/* TODO(sun4c): was BTFIXUPSET_INT(page_none, pgprot_val(SUN4C_PAGE_NONE)); */
-	/* TODO(sun4c): was BTFIXUPSET_INT(page_copy, pgprot_val(SUN4C_PAGE_COPY)); */
-	/* TODO(sun4c): was BTFIXUPSET_INT(page_readonly, pgprot_val(SUN4C_PAGE_READONLY)); */
-	/* TODO(sun4c): was BTFIXUPSET_INT(page_kernel, pgprot_val(SUN4C_PAGE_KERNEL)); */
-
-	/* Functions */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(pgprot_noncached, sun4c_pgprot_noncached, BTFIXUPCALL_NORM); */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(___xchg32, ___xchg32_sun4c, BTFIXUPCALL_NORM); */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(do_check_pgt_cache, sun4c_check_pgt_cache, BTFIXUPCALL_NORM); */
-	
 	sparc32_cachetlb_ops = &sun4c_ops;
 
 	if (sun4c_vacinfo.do_hwflushes) {
@@ -2079,42 +1911,21 @@ void __init ld_mmu_sun4c(void)
 		sun4c_flush_context = sun4c_flush_context_sw;
 	}
 
-	/* TODO(sun4c): was BTFIXUPSET_CALL(__flush_page_to_ram, sun4c_flush_page_to_ram, BTFIXUPCALL_NORM); */
-
-
-	/* page directory helpers live in pgtable_32.h under CONFIG_SUN4C:
-	 * pmd_page/pmd_page_vaddr/pmd_bad/pmd_present/pmd_clear, and the folded
-	 * pgd level is always present.  pmd_set/pmd_populate are pgalloc's.
+	/* Not wired yet, and no btfup entry point to hang them on:
+	 *
+	 *  - sun4c_lockarea()/sun4c_unlockarea(), sun4c_get_scsi_one()/
+	 *    _sgl(), sun4c_release_scsi_one()/_sgl(),
+	 *    sun4c_map_dma_area()/sun4c_unmap_dma_area() need to become one
+	 *    sun4c dma_map_ops table (the SBus on a sun4c has no IOMMU, so
+	 *    it is a VAC flush plus the physical address), and
+	 *    sun4c_mapiorange()/sun4c_unmapiorange() go with it.
+	 *
+	 *  - sun4c_alloc_thread_info_node()/sun4c_free_thread_info() place
+	 *    the thread_info and its window buffers in the low MMU
+	 *    "buckets".  alloc_thread_stack_node() in kernel/fork.c is
+	 *    static, so this needs an arch hook rather than a btfup.
+	 *
+	 *  - sun4c_mmu_info() is already reachable as the mmu_info
+	 *    implementation.
 	 */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(pte_offset_kernel, sun4c_pte_offset_kernel, BTFIXUPCALL_NORM); */
-
-	/* TODO(sun4c): was BTFIXUPSET_CALL(update_mmu_cache, sun4c_update_mmu_cache, BTFIXUPCALL_NORM); */
-
-
-	/* TODO(sun4c): was BTFIXUPSET_CALL(mmu_lockarea, sun4c_lockarea, BTFIXUPCALL_NORM); */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(mmu_unlockarea, sun4c_unlockarea, BTFIXUPCALL_NORM); */
-
-	/* TODO(sun4c): was BTFIXUPSET_CALL(mmu_get_scsi_one, sun4c_get_scsi_one, BTFIXUPCALL_NORM); */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(mmu_get_scsi_sgl, sun4c_get_scsi_sgl, BTFIXUPCALL_NORM); */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(mmu_release_scsi_one, sun4c_release_scsi_one, BTFIXUPCALL_NORM); */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(mmu_release_scsi_sgl, sun4c_release_scsi_sgl, BTFIXUPCALL_NORM); */
-
-	/* TODO(sun4c): was BTFIXUPSET_CALL(mmu_map_dma_area, sun4c_map_dma_area, BTFIXUPCALL_NORM); */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(mmu_unmap_dma_area, sun4c_unmap_dma_area, BTFIXUPCALL_NORM); */
-
-	/* TODO(sun4c): was BTFIXUPSET_CALL(sparc_mapiorange, sun4c_mapiorange, BTFIXUPCALL_NORM); */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(sparc_unmapiorange, sun4c_unmapiorange, BTFIXUPCALL_NORM); */
-
-	/* TODO(sun4c): was BTFIXUPSET_CALL(__swp_type, sun4c_swp_type, BTFIXUPCALL_NORM); */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(__swp_offset, sun4c_swp_offset, BTFIXUPCALL_NORM); */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(__swp_entry, sun4c_swp_entry, BTFIXUPCALL_NORM); */
-
-	/* TODO(sun4c): was BTFIXUPSET_CALL(alloc_thread_info_node, sun4c_alloc_thread_info_node, BTFIXUPCALL_NORM); */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(free_thread_info, sun4c_free_thread_info, BTFIXUPCALL_NORM); */
-
-	/* TODO(sun4c): was BTFIXUPSET_CALL(mmu_info, sun4c_mmu_info, BTFIXUPCALL_NORM); */
-
-	/* These should _never_ get called with two level tables. */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(pgd_set, sun4c_pgd_set, BTFIXUPCALL_NOP); */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(pgd_page_vaddr, sun4c_pgd_page, BTFIXUPCALL_RETO0); */
 }

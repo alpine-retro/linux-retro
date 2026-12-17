@@ -108,6 +108,11 @@ extern void sun4c_update_mmu_cache(struct vm_area_struct *vma,
 extern void sun4c_switch_mm(struct mm_struct *old_mm, struct mm_struct *mm,
 			    struct task_struct *tsk, int cpu);
 extern void sun4c_destroy_context(struct mm_struct *mm);
+extern void sun4c_mmu_info(struct seq_file *m);
+extern unsigned long sun4c_kernel_faults;
+extern void sun4c_grow_kernel_ring(void);
+extern void sun4c_probe_vac(void);
+extern void sun4c_probe_memerr_reg(void);
 
 static inline unsigned long sun4c_get_synchronous_error(void)
 {

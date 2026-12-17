@@ -29,6 +29,9 @@
 
 #include <asm/auxio.h>
 #include <asm/oplib.h>
+#ifdef CONFIG_SUN4C
+#include <asm/pgtsun4c.h>
+#endif
 #include <linux/uaccess.h>
 #include <asm/page.h>
 #include <asm/delay.h>
@@ -66,9 +69,40 @@ extern void fpsave(unsigned long *, unsigned long *, void *, unsigned long *);
 struct task_struct *last_task_used_math = NULL;
 struct thread_info *current_set[NR_CPUS];
 
+#ifdef CONFIG_SUN4C
+#define SUN4C_FAULT_HIGH	100
+#endif
+
 /* Idle loop support. */
 void arch_cpu_idle(void)
 {
+#ifdef CONFIG_SUN4C
+	/* A sun4c takes a TLB trap per new page touched, so when the
+	 * kernel fault rate gets high the kernel ring is grown from here.
+	 */
+	if (sparc_cpu_model == sun4c) {
+		static int count = HZ;
+		static unsigned long last_jiffies;
+		static unsigned long last_faults;
+		static unsigned long fps;
+		unsigned long now, faults;
+
+		local_irq_disable();
+		now = jiffies;
+		count -= (now - last_jiffies);
+		last_jiffies = now;
+		if (count < 0) {
+			count += HZ;
+			faults = sun4c_kernel_faults;
+			fps = (fps + (faults - last_faults)) >> 1;
+			last_faults = faults;
+			if (fps >= SUN4C_FAULT_HIGH)
+				sun4c_grow_kernel_ring();
+		}
+		local_irq_enable();
+	}
+#endif
+
 	if (sparc_idle)
 		(*sparc_idle)();
 }
