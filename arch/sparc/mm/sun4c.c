@@ -65,9 +65,6 @@ static unsigned long pgtable_cache_size;
 
 int num_segmaps, num_contexts;
 
-/* 6.12 has no static swapper_pg_dir for sparc32; srmmu keeps its own,
- * sun4c keeps this one. */
-static pgd_t *sun4c_swapper_pg_dir;
 
 extern unsigned long page_kernel;
 
@@ -1977,29 +1974,31 @@ void __init sun4c_paging_init(void)
 
 	kernel_end = SUN4C_REAL_PGDIR_ALIGN((unsigned long) &_end);
 
-	/* 3.4 had a static swapper_pg_dir and four static page tables
+	/* Like 3.4, swapper_pg_dir and pg0..pg3 live in the image
 	 * (pg0..pg3) in head_32.S for the VMALLOC window.  6.12 allocates
-	 * the page directory at run time instead (srmmu does the same in
-	 * srmmu_paging_init), so carve the equivalent out of memblock here.
-	 * The four entries cover 4 * SUN4C_PGDIR_SIZE, as pg0..pg3 did.
+	 * (head_32.S) because entry.S addresses them directly; just clear
+	 * them and point the VMALLOC slots at the four tables.
 	 */
-	sun4c_swapper_pg_dir = memblock_alloc(PAGE_SIZE, PAGE_SIZE);
-	if (!sun4c_swapper_pg_dir)
-		panic("sun4c: cannot allocate the page directory\n");
-	memset(sun4c_swapper_pg_dir, 0, PAGE_SIZE);
-	init_mm.pgd = sun4c_swapper_pg_dir;
+	memset(swapper_pg_dir, 0, PAGE_SIZE);
+	memset(pg0, 0, PAGE_SIZE);
+	memset(pg1, 0, PAGE_SIZE);
+	memset(pg2, 0, PAGE_SIZE);
+	memset(pg3, 0, PAGE_SIZE);
+	init_mm.pgd = swapper_pg_dir;
 
+	/* Save work later: the four entries the kernel itself lives in. */
 	vaddr = VMALLOC_START;
-	for (i = 0; i < 4; i++) {
-		pmd_t *pt = memblock_alloc(PAGE_SIZE, PAGE_SIZE);
-
-		if (!pt)
-			panic("sun4c: cannot allocate a page table\n");
-		memset(pt, 0, PAGE_SIZE);
-		sun4c_swapper_pg_dir[vaddr >> SUN4C_PGDIR_SHIFT] =
-			__pgd((unsigned long)pt);
-		vaddr += SUN4C_PGDIR_SIZE;
-	}
+	swapper_pg_dir[vaddr >> SUN4C_PGDIR_SHIFT] =
+		__pgd(PGD_TABLE | (unsigned long)pg0);
+	vaddr += SUN4C_PGDIR_SIZE;
+	swapper_pg_dir[vaddr >> SUN4C_PGDIR_SHIFT] =
+		__pgd(PGD_TABLE | (unsigned long)pg1);
+	vaddr += SUN4C_PGDIR_SIZE;
+	swapper_pg_dir[vaddr >> SUN4C_PGDIR_SHIFT] =
+		__pgd(PGD_TABLE | (unsigned long)pg2);
+	vaddr += SUN4C_PGDIR_SIZE;
+	swapper_pg_dir[vaddr >> SUN4C_PGDIR_SHIFT] =
+		__pgd(PGD_TABLE | (unsigned long)pg3);
 
 	sun4c_probe_mmu();
 	invalid_segment = (num_segmaps - 1);

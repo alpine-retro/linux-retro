@@ -64,6 +64,20 @@ sun4e_notsup:
 empty_zero_page:	.skip PAGE_SIZE
 EXPORT_SYMBOL(empty_zero_page)
 
+#ifdef CONFIG_SUN4C
+/* sun4c keeps its page directory and the four kernel page tables in the
+ * image, the way 3.4 did: the trap handlers in entry.S address
+ * swapper_pg_dir directly, and the tables must never move.
+ */
+	.align PAGE_SIZE
+	.globl swapper_pg_dir, pg0, pg1, pg2, pg3
+swapper_pg_dir:		.skip PAGE_SIZE
+pg0:			.skip PAGE_SIZE
+pg1:			.skip PAGE_SIZE
+pg2:			.skip PAGE_SIZE
+pg3:			.skip PAGE_SIZE
+#endif
+
 	.global root_flags
 	.global ram_flags
 	.global root_dev

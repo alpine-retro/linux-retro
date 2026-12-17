@@ -87,7 +87,13 @@ unsigned long __init bootmem_init(unsigned long *pages_avail);
 
 /* Top-level page directory - dummy used by init-mm.
  * srmmu.c will assign the real one (which is dynamically sized) */
+#ifdef CONFIG_SUN4C
+extern pgd_t swapper_pg_dir[];
+/* The four static kernel page tables, one per VMALLOC slot. */
+extern pte_t pg0[], pg1[], pg2[], pg3[];
+#else
 #define swapper_pg_dir NULL
+#endif
 
 void paging_init(void);
 
