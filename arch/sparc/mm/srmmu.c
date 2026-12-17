@@ -1747,6 +1747,12 @@ static struct sparc32_cachetlb_ops smp_cachetlb_ops __ro_after_init = {
 /* Load up routines and constants for sun4m and sun4d mmu */
 void __init load_mmu(void)
 {
+#ifdef CONFIG_SUN4C
+	if (sparc_cpu_model == sun4c) {
+		ld_mmu_sun4c();
+		return;
+	}
+#endif
 	/* Functions */
 	get_srmmu_type();
 

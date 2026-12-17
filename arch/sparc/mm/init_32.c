@@ -209,7 +209,12 @@ unsigned long __init bootmem_init(unsigned long *pages_avail)
  */
 void __init paging_init(void)
 {
-	srmmu_paging_init();
+#ifdef CONFIG_SUN4C
+	if (sparc_cpu_model == sun4c)
+		sun4c_paging_init();
+	else
+#endif
+		srmmu_paging_init();
 	prom_build_devicetree();
 	of_fill_in_cpu_data();
 	device_scan();

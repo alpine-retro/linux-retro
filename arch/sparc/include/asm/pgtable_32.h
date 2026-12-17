@@ -91,6 +91,11 @@ unsigned long __init bootmem_init(unsigned long *pages_avail);
 
 void paging_init(void);
 
+#ifdef CONFIG_SUN4C
+void sun4c_paging_init(void);
+void ld_mmu_sun4c(void);
+#endif
+
 extern unsigned long ptr_in_current_pgd;
 
 /* First physical page can be anywhere, the following is needed so that

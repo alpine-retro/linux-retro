@@ -275,6 +275,10 @@ void __init sparc32_start_kernel(struct linux_romvec *rp)
 		sparc_cpu_model = sun4u;
 	if (!strncmp(&cputypval[0], "leon" , 4))
 		sparc_cpu_model = sparc_leon;
+#ifdef CONFIG_SUN4C
+	if (!strcmp(&cputypval[0], "sun4c"))
+		sparc_cpu_model = sun4c;
+#endif
 
 	leon_patch();
 	start_kernel();
