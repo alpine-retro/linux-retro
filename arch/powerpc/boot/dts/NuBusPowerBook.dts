@@ -157,11 +157,8 @@
 		};
 
 		/*
-		 * TODO: Trex PCMCIA bridge driver is missing.  The
-		 * historical 2.4 drivers/pcmcia/trex.{c,h} driver uses
-		 * the obsolete pcmcia-cs API and needs a modern rewrite.
-		 * Config at 0x50f1c000, IRQ 24, two sockets at
-		 * 0x80000000 and 0x88000000.
+		 * Trex PCMCIA bridge: config at 0x50f1c000, IRQ 24,
+		 * two sockets at 0x80000000 and 0x88000000.
 		 */
 		trex@50f1c000 {
 			device_type = "pcmcia";
