@@ -379,36 +379,14 @@ void pte_free(struct mm_struct *mm, pgtable_t ptep)
 }
 
 /* context handling - a dynamically sized pool is used */
-#define NO_CONTEXT	-1
+#include <asm/ctx_list.h>
 
-struct ctx_list {
-	struct ctx_list *next;
-	struct ctx_list *prev;
-	unsigned int ctx_number;
-	struct mm_struct *ctx_mm;
-};
-
-static struct ctx_list *ctx_list_pool;
-static struct ctx_list ctx_free;
-static struct ctx_list ctx_used;
+struct ctx_list *ctx_list_pool;
+struct ctx_list ctx_free;
+struct ctx_list ctx_used;
 
 /* At boot time we determine the number of contexts */
 static int num_contexts;
-
-static inline void remove_from_ctx_list(struct ctx_list *entry)
-{
-	entry->next->prev = entry->prev;
-	entry->prev->next = entry->next;
-}
-
-static inline void add_to_ctx_list(struct ctx_list *head, struct ctx_list *entry)
-{
-	entry->next = head;
-	(entry->prev = head->prev)->next = entry;
-	head->prev = entry;
-}
-#define add_to_free_ctxlist(entry) add_to_ctx_list(&ctx_free, entry)
-#define add_to_used_ctxlist(entry) add_to_ctx_list(&ctx_used, entry)
 
 
 static inline void alloc_context(struct mm_struct *old_mm, struct mm_struct *mm)

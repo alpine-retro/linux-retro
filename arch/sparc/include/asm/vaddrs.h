@@ -69,3 +69,7 @@ enum fixed_addresses {
 #define DVMA_END		0xfffc0000
 
 #endif /* !(_SPARC_VADDRS_H) */
+
+#ifdef CONFIG_SUN4C
+#define SUN4C_LOCK_VADDR	0xff000000
+#endif

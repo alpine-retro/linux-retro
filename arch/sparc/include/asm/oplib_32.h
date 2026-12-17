@@ -182,3 +182,7 @@ int cpu_get_hwmid(phandle prom_node);
 extern spinlock_t prom_lock;
 
 #endif /* !(__SPARC_OPLIB_H) */
+
+#ifdef CONFIG_SUN4C
+extern void prom_putsegment(int context, unsigned long virt_addr, int physical_segment);
+#endif

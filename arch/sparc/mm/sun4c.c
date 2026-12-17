@@ -37,6 +37,17 @@
 #include <asm/highmem.h>
 #include <asm/cacheflush.h>
 #include <asm/tlbflush.h>
+#include <asm/ctx_list.h>
+#include <asm/vac-ops.h>
+
+/* 3.4 kept these in asm/pgtable_32.h and asm/pgalloc_32.h; both are gone,
+ * so sun4c carries its own copies now.  The page table quicklists are
+ * per-cpu in modern kernels, which sun4c cannot use as-is (TODO).
+ */
+int invalid_segment;
+static unsigned long *pgd_quicklist;
+static unsigned long *pte_quicklist;
+static unsigned long pgtable_cache_size;
 
 /* Because of our dynamic kernel TLB miss strategy, and how
  * our DVMA mapping allocation works, you _MUST_:
@@ -925,7 +936,7 @@ static struct thread_info *sun4c_alloc_thread_info_node(int node)
 	unsigned long addr, pages;
 	int entry;
 
-	pages = __get_free_pages(GFP_KERNEL, THREAD_INFO_ORDER);
+	pages = __get_free_pages(GFP_KERNEL, THREAD_SIZE_ORDER);
 	if (!pages)
 		return NULL;
 
@@ -933,7 +944,7 @@ static struct thread_info *sun4c_alloc_thread_info_node(int node)
 		if (sun4c_bucket[entry] == BUCKET_EMPTY)
 			break;
 	if (entry == NR_TASK_BUCKETS) {
-		free_pages(pages, THREAD_INFO_ORDER);
+		free_pages(pages, THREAD_SIZE_ORDER);
 		return NULL;
 	}
 	if (entry >= sun4c_lowbucket_avail)
@@ -954,7 +965,7 @@ static struct thread_info *sun4c_alloc_thread_info_node(int node)
 	sun4c_put_pte(addr + PAGE_SIZE, BUCKET_PTE(pages + PAGE_SIZE));
 
 #ifdef CONFIG_DEBUG_STACK_USAGE
-	memset((void *)addr, 0, PAGE_SIZE << THREAD_INFO_ORDER);
+	memset((void *)addr, 0, PAGE_SIZE << THREAD_SIZE_ORDER);
 #endif /* DEBUG_STACK_USAGE */
 
 	return (struct thread_info *) addr;
@@ -977,7 +988,7 @@ static void sun4c_free_thread_info(struct thread_info *ti)
 	if (entry < sun4c_lowbucket_avail)
 		sun4c_lowbucket_avail = entry;
 
-	free_pages(pages, THREAD_INFO_ORDER);
+	free_pages(pages, THREAD_SIZE_ORDER);
 	garbage_collect(entry);
 }
 
@@ -985,7 +996,7 @@ static void __init sun4c_init_buckets(void)
 {
 	int entry;
 
-	if (sizeof(union thread_union) != (PAGE_SIZE << THREAD_INFO_ORDER)) {
+	if (sizeof(union thread_union) != (PAGE_SIZE << THREAD_SIZE_ORDER)) {
 		extern void thread_info_size_is_bolixed_pete(void);
 		thread_info_size_is_bolixed_pete();
 	}

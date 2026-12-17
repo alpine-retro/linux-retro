@@ -28,10 +28,13 @@
 #include <linux/mm_types.h>
 #include <asm/types.h>
 #ifdef CONFIG_SUN4C
+/* 3.4 included both and picked at run time; sun4c needs its page table
+ * macros next to the srmmu ones until the runtime selection is restored.
+ */
 #include <asm/pgtsun4c.h>
-#else
-#include <asm/pgtsrmmu.h>
+#include <asm/vac-ops.h>
 #endif
+#include <asm/pgtsrmmu.h>
 #include <asm/vaddrs.h>
 #include <asm/oplib.h>
 #include <asm/cpu_type.h>

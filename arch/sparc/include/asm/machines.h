@@ -49,3 +49,13 @@ struct Sun_Machine_Models {
 /* Sun4u machines -- N/A */
 
 #endif /* !(_SPARC_MACHINES_H) */
+
+/* sun4c machine types (removed with sun4c support in 3.5) */
+#define SM_SUN4C      0x50
+#define SM_4C_SS1     0x01
+#define SM_4C_SS1PLUS 0x02
+#define SM_4C_SLC     0x03
+#define SM_4C_ELC     0x04
+#define SM_4C_SS2     0x05
+#define SM_4C_IPC     0x06
+#define SM_4C_IPX     0x07
