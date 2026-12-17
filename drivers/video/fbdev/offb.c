@@ -49,6 +49,8 @@ enum {
 	cmap_avivo,		/* ATI R5xx */
 	cmap_qemu,		/* qemu vga */
 	cmap_pdm,		/* PDM ariel2 */
+	cmap_av,		/* A/V CLUT */
+	cmap_hpv,		/* HPV (VDS) CLUT */
 };
 
 struct offb_par {
@@ -105,6 +107,19 @@ extern boot_infos_t *boot_infos;
 #define PDM_VIDEO_PIXELDEPTH	1
 #define PDM_MONITOR_ID		2
 #define PDM_CLUT_CONTROL	2
+
+/* A/V onboard video CLUT and VBL registers */
+#define AV_VBL_STATUS		0x00
+#define AV_CLEAR_VBL		0x120
+#define AV_CLUT_DATA_OFFSET	0x10
+
+/* HPV (Radacal VDS) video CLUT and VBL registers */
+#define HPV_OVERFLOW_REG	0xf0
+#define HPV_INT_MASK_REG	0x108
+#define HPV_INT_STATUS_REG	0x110
+#define HPV_CLEAR_VBL_REG	0x128
+#define HPV_CLUT_ADDR_REG	0x207
+#define HPV_CLUT_DATA_REG	0x237
 
 enum {
 	OFFB_PDM_SCREEN_512x384_60,
@@ -223,7 +238,9 @@ static const struct offb_pdm_depth offb_pdm_depths[] = {
 
 static bool offb_is_nbpmac_video(struct device_node *dp)
 {
-	return dp && of_node_name_eq(dp, "ariel2");
+	return dp && (of_node_name_eq(dp, "ariel2") ||
+		      of_node_name_eq(dp, "av") ||
+		      of_node_name_eq(dp, "hpv"));
 }
 
 static u8 offb_cmap_hw_index(unsigned int regno, unsigned int bpp)
@@ -375,6 +392,50 @@ static int offb_pdm_set_par(struct fb_info *info)
 	return 0;
 }
 
+static void offb_av_wait_vbl(struct offb_par *par)
+{
+	writeb(0, par->aux_map + AV_CLEAR_VBL);
+	writeb(1, par->aux_map + AV_CLEAR_VBL);
+	while (!(readb(par->aux_map + AV_VBL_STATUS) & 1)) {
+		/* Order the status read before the next palette write. */
+		rmb();
+	}
+}
+
+static void offb_hpv_wait_vbl(struct offb_par *par)
+{
+	writeb(0, par->aux_map + HPV_OVERFLOW_REG);
+	writeb(1, par->aux_map + HPV_INT_MASK_REG);
+	readb(par->aux_map + HPV_CLEAR_VBL_REG);
+	while (!(readb(par->aux_map + HPV_INT_STATUS_REG) & 1)) {
+		readb(par->aux_map + HPV_OVERFLOW_REG);
+		/* Order the status read before the next palette write. */
+		rmb();
+	}
+	readb(par->aux_map + HPV_OVERFLOW_REG);
+	writeb(0, par->aux_map + HPV_OVERFLOW_REG);
+	writeb(0, par->aux_map + HPV_INT_MASK_REG);
+}
+
+static void offb_av_write_color(struct offb_par *par, u8 index,
+				u8 red, u8 green, u8 blue)
+{
+	writeb(index, par->cmap_adr);
+	writeb(red, par->cmap_data);
+	writeb(green, par->cmap_data);
+	writeb(blue, par->cmap_data);
+	writeb(0, par->cmap_data);
+}
+
+static void offb_hpv_write_color(struct offb_par *par, u8 index,
+				 u8 red, u8 green, u8 blue)
+{
+	writeb(index, par->cmap_adr);
+	writeb(red, par->cmap_data);
+	writeb(green, par->cmap_data);
+	writeb(blue, par->cmap_data);
+}
+
     /*
      *  Set a single color register. The values supplied are already
      *  rounded down to the hardware's capabilities (according to the
@@ -479,8 +540,89 @@ static int offb_setcolreg(u_int regno, u_int red, u_int green, u_int blue,
 		spin_unlock_irqrestore(&par->cmap_lock, flags);
 		break;
 	}
+	case cmap_av: {
+		unsigned int bpp = info->var.bits_per_pixel;
+		unsigned long flags;
+
+		spin_lock_irqsave(&par->cmap_lock, flags);
+		offb_av_wait_vbl(par);
+		offb_av_write_color(par, offb_cmap_hw_index(regno, bpp),
+				    red, green, blue);
+		spin_unlock_irqrestore(&par->cmap_lock, flags);
+		break;
+	}
+	case cmap_hpv: {
+		unsigned int bpp = info->var.bits_per_pixel;
+		unsigned long flags;
+
+		spin_lock_irqsave(&par->cmap_lock, flags);
+		offb_hpv_wait_vbl(par);
+		offb_hpv_write_color(par, offb_cmap_hw_index(regno, bpp),
+				     red, green, blue);
+		spin_unlock_irqrestore(&par->cmap_lock, flags);
+		break;
+	}
 	}
 
+	return 0;
+}
+
+static int offb_setcmap(struct fb_cmap *cmap, struct fb_info *info)
+{
+	struct offb_par *par = (struct offb_par *)info->par;
+	unsigned int bpp = info->var.bits_per_pixel;
+	unsigned int i;
+
+	if ((par->cmap_type == cmap_av || par->cmap_type == cmap_hpv) &&
+	    par->cmap_adr && info->fix.visual != FB_VISUAL_TRUECOLOR) {
+		unsigned int count = bpp < 8 ? 1U << bpp : 256;
+		unsigned long flags;
+
+		if (par->blanked)
+			return 0;
+		spin_lock_irqsave(&par->cmap_lock, flags);
+		if (par->cmap_type == cmap_av)
+			offb_av_wait_vbl(par);
+		else
+			offb_hpv_wait_vbl(par);
+		for (i = 0; i < count; i++) {
+			u16 r, g, b;
+			u8 index = offb_cmap_hw_index(i, bpp);
+
+			if (i >= cmap->start && i - cmap->start < cmap->len) {
+				unsigned int off = i - cmap->start;
+
+				r = cmap->red[off];
+				g = cmap->green[off];
+				b = cmap->blue[off];
+			} else if (i >= info->cmap.start &&
+				   i - info->cmap.start < info->cmap.len) {
+				unsigned int off = i - info->cmap.start;
+
+				r = info->cmap.red[off];
+				g = info->cmap.green[off];
+				b = info->cmap.blue[off];
+			} else {
+				continue;
+			}
+			if (par->cmap_type == cmap_av)
+				offb_av_write_color(par, index, r >> 8,
+						    g >> 8, b >> 8);
+			else
+				offb_hpv_write_color(par, index, r >> 8,
+						     g >> 8, b >> 8);
+		}
+		spin_unlock_irqrestore(&par->cmap_lock, flags);
+		return 0;
+	}
+
+	for (i = 0; i < cmap->len; i++) {
+		if (offb_setcolreg(cmap->start + i, cmap->red[i],
+				   cmap->green[i], cmap->blue[i],
+				   cmap->transp ? cmap->transp[i] : 0xffff,
+				   info))
+			break;
+	}
 	return 0;
 }
 
@@ -499,6 +641,22 @@ static void offb_pdm_blank(struct fb_info *info)
 		writeb(0, par->cmap_data);
 		writeb(0, par->cmap_data);
 	}
+	spin_unlock_irqrestore(&par->cmap_lock, flags);
+}
+
+static void offb_hpv_blank(struct fb_info *info)
+{
+	struct offb_par *par = (struct offb_par *)info->par;
+	unsigned int bpp = info->var.bits_per_pixel;
+	unsigned int count = bpp < 8 ? 1U << bpp : 256;
+	unsigned long flags;
+	unsigned int i;
+
+	spin_lock_irqsave(&par->cmap_lock, flags);
+	offb_hpv_wait_vbl(par);
+	for (i = 0; i < count; i++)
+		offb_hpv_write_color(par, offb_cmap_hw_index(i, bpp),
+				     0, 0, 0);
 	spin_unlock_irqrestore(&par->cmap_lock, flags);
 }
 
@@ -522,8 +680,14 @@ static int offb_blank(int blank, struct fb_info *info)
 
 	if (blank) {
 		switch (par->cmap_type) {
+		case cmap_av:
+			/* The A/V CLUT has no soft blanking; keep colors. */
+			break;
 		case cmap_pdm:
 			offb_pdm_blank(info);
+			break;
+		case cmap_hpv:
+			offb_hpv_blank(info);
 			break;
 		default:
 			for (i = 0; i < 256; i++) {
@@ -646,6 +810,7 @@ static const struct fb_ops offb_ops = {
 	FB_DEFAULT_IOMEM_OPS,
 	.fb_destroy	= offb_destroy,
 	.fb_setcolreg	= offb_setcolreg,
+	.fb_setcmap	= offb_setcmap,
 	.fb_set_par	= offb_set_par,
 	.fb_blank	= offb_blank,
 };
@@ -656,6 +821,7 @@ static const struct fb_ops offb_pdm_ops = {
 	.fb_destroy	= offb_destroy,
 	.fb_check_var	= offb_pdm_check_var,
 	.fb_setcolreg	= offb_setcolreg,
+	.fb_setcmap	= offb_setcmap,
 	.fb_set_par	= offb_set_par,
 	.fb_blank	= offb_blank,
 };
@@ -831,6 +997,23 @@ static void offb_init_palette_hacks(struct fb_info *info, struct device_node *dp
 			par->cmap_adr = par->cmap_map;
 			par->cmap_data = par->cmap_adr + 2;
 			par->cmap_type = cmap_simple;
+		}
+	} else if (dp && of_node_name_eq(dp, "av")) {
+		par->aux_map = offb_map_reg(dp, 1, 0, 0x400);
+		par->cmap_map = offb_map_reg(dp, 2, 0x10000, 0x100);
+		if (!par->aux_map || !par->cmap_map) {
+			offb_unmap_palette(par);
+		} else {
+			par->cmap_adr = par->cmap_map;
+			par->cmap_data = par->cmap_map + AV_CLUT_DATA_OFFSET;
+			par->cmap_type = cmap_av;
+		}
+	} else if (dp && of_node_name_eq(dp, "hpv")) {
+		par->aux_map = offb_map_reg(dp, 1, 0, 0x1000);
+		if (par->aux_map) {
+			par->cmap_adr = par->aux_map + HPV_CLUT_ADDR_REG;
+			par->cmap_data = par->aux_map + HPV_CLUT_DATA_REG;
+			par->cmap_type = cmap_hpv;
 		}
 	} else if (dp && (of_device_is_compatible(dp, "pci1014,b7") ||
 			  of_device_is_compatible(dp, "pci1014,21c"))) {

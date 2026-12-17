@@ -148,5 +148,22 @@
 			AAPL,interrupts = <0x1e>;
 			address = <0x100000>;
 		};
+
+		/*
+		 * Alternative onboard displays.  AppleBoot marks only the
+		 * node whose address matches dispDeviceBase with linux,opened,
+		 * so only the active boot display is instantiated.
+		 */
+		av@e0036000 {
+			device_type = "display";
+			reg = <0xe0100000 0x800000 0xe0036000 0x1000 0xe0f20000 0x11000>;
+			address = <0xe0100000>;
+		};
+
+		hpv@fec00000 {
+			device_type = "display";
+			reg = <0xfe000000 0x800000 0xfec00000 0x1000>;
+			address = <0xfe000000>;
+		};
 	};
 };
