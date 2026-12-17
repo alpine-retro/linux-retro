@@ -348,6 +348,7 @@ static void free_thread_stack(struct task_struct *tsk)
 
 #  else /* !CONFIG_VMAP_STACK */
 
+#ifndef arch_alloc_thread_stack_node
 static void thread_stack_free_rcu(struct rcu_head *rh)
 {
 	__free_pages(virt_to_page(rh), THREAD_SIZE_ORDER);
@@ -359,9 +360,18 @@ static void thread_stack_delayed_free(struct task_struct *tsk)
 
 	call_rcu(rh, thread_stack_free_rcu);
 }
+#endif
 
 static int alloc_thread_stack_node(struct task_struct *tsk, int node)
 {
+#ifdef arch_alloc_thread_stack_node
+	struct thread_info *ti = arch_alloc_thread_stack_node(node);
+
+	if (!ti)
+		return -ENOMEM;
+	tsk->stack = (void *)ti;
+	return 0;
+#else
 	struct page *page = alloc_pages_node(node, THREADINFO_GFP,
 					     THREAD_SIZE_ORDER);
 
@@ -370,11 +380,16 @@ static int alloc_thread_stack_node(struct task_struct *tsk, int node)
 		return 0;
 	}
 	return -ENOMEM;
+#endif
 }
 
 static void free_thread_stack(struct task_struct *tsk)
 {
+#ifdef arch_free_thread_stack
+	arch_free_thread_stack(task_thread_info(tsk));
+#else
 	thread_stack_delayed_free(tsk);
+#endif
 	tsk->stack = NULL;
 }
 

@@ -25,6 +25,16 @@
  * If you change this, change the TI_* offsets below to match.
  */
 #define NSWINS 8
+
+#ifdef CONFIG_SUN4C
+/* A sun4c keeps the thread_info and its window buffers in the low MMU
+ * "buckets", so the arch code owns stack allocation (sun4c.c).
+ */
+struct thread_info *sun4c_alloc_thread_info_node(int node);
+void sun4c_free_thread_info(struct thread_info *ti);
+#define arch_alloc_thread_stack_node(node) sun4c_alloc_thread_info_node(node)
+#define arch_free_thread_stack(ti) sun4c_free_thread_info(ti)
+#endif
 struct thread_info {
 	unsigned long		uwinmask;
 	struct task_struct	*task;		/* main task structure */

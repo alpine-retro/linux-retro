@@ -955,7 +955,7 @@ static inline void garbage_collect(int entry)
 	free_locked_segment(BUCKET_ADDR(entry));
 }
 
-static __maybe_unused struct thread_info *sun4c_alloc_thread_info_node(int node)
+struct thread_info *sun4c_alloc_thread_info_node(int node)
 {
 	unsigned long addr, pages;
 	int entry;
@@ -995,7 +995,7 @@ static __maybe_unused struct thread_info *sun4c_alloc_thread_info_node(int node)
 	return (struct thread_info *) addr;
 }
 
-static void __maybe_unused sun4c_free_thread_info(struct thread_info *ti)
+void sun4c_free_thread_info(struct thread_info *ti)
 {
 	unsigned long tiaddr = (unsigned long) ti;
 	unsigned long pages = BUCKET_PTE_PAGE(sun4c_get_pte(tiaddr));
