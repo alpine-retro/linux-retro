@@ -33,6 +33,12 @@
 #include <asm/io.h>
 #include <asm/oplib.h>
 #include <asm/openprom.h>
+#include <linux/dma-map-ops.h>
+#include <linux/of.h>
+#include <linux/of_platform.h>
+#include <linux/platform_device.h>
+
+#include <asm/device.h>
 #include <asm/mmu_context.h>
 #include <asm/highmem.h>
 #include <asm/cacheflush.h>
@@ -468,7 +474,7 @@ static inline void sun4c_init_ss2_cache_bug(void)
 }
 
 /* Addr is always aligned on a page boundary for us already. */
-static int __maybe_unused sun4c_map_dma_area(struct device *dev, dma_addr_t *pba, unsigned long va,
+static int sun4c_map_dma_area(struct device *dev, dma_addr_t *pba, unsigned long va,
 			      unsigned long addr, int len)
 {
 	unsigned long page, end;
@@ -491,10 +497,16 @@ static int __maybe_unused sun4c_map_dma_area(struct device *dev, dma_addr_t *pba
 	return 0;
 }
 
-static void __maybe_unused sun4c_unmap_dma_area(struct device *dev, unsigned long busa, int len)
+static void sun4c_unmap_dma_area(struct device *dev, unsigned long busa, int len)
 {
-	/* Fortunately for us, bus_addr == uncached_virt in sun4c. */
-	/* XXX Implement this */
+	/* bus_addr == the DVMA virtual address, drop the PTEs again. */
+	unsigned long end = PAGE_ALIGN(busa + len);
+
+	busa &= PAGE_MASK;
+	while (busa < end) {
+		sun4c_put_pte(busa, 0);
+		busa += PAGE_SIZE;
+	}
 }
 
 /* TLB management. */
@@ -1115,48 +1127,160 @@ static void sun4c_unlockarea(char *vaddr, unsigned long size)
 	local_irq_restore(flags);
 }
 
-/* Note the scsi code at init time passes to here buffers
- * which sit on the kernel stack, those are already locked
- * by implication and fool the page locking code above
- * if passed to by mistake.
+/* DMA on a sun4c.
+ *
+ * The SBus has no IOMMU, so a device address is a *virtual* address the
+ * MMU translates: buffers are copied into the "iobuffer" window with
+ * non-cacheable PTEs (sun4c_lockarea()) and the alias is what the device
+ * is programmed with.  The cached mapping is flushed when the alias is
+ * created so that both views agree.
  */
-static __u32 __maybe_unused sun4c_get_scsi_one(struct device *dev, char *bufptr, unsigned long len)
+static dma_addr_t sun4c_dma_map_page(struct device *dev, struct page *page,
+				     unsigned long offset, size_t size,
+				     enum dma_data_direction dir,
+				     unsigned long attrs)
 {
-	unsigned long page;
+	void *va = page_address(page) + offset;
 
-	page = ((unsigned long)bufptr) & PAGE_MASK;
-	if (!virt_addr_valid(page)) {
-		sun4c_flush_page(page);
-		return (__u32)bufptr; /* already locked */
-	}
-	return (__u32)sun4c_lockarea(bufptr, len);
+	if (!(attrs & DMA_ATTR_SKIP_CPU_SYNC))
+		sun4c_flush_page((unsigned long)va);
+
+	return (dma_addr_t)(unsigned long)sun4c_lockarea(va, size);
 }
 
-static void __maybe_unused sun4c_get_scsi_sgl(struct device *dev, struct scatterlist *sg, int sz)
+static void sun4c_dma_unmap_page(struct device *dev, dma_addr_t dma_handle,
+				 size_t size, enum dma_data_direction dir,
+				 unsigned long attrs)
 {
-	while (sz != 0) {
-		--sz;
-		sg->dma_address = (__u32)sun4c_lockarea(sg_virt(sg), sg->length);
+	sun4c_unlockarea((char *)(unsigned long)dma_handle, size);
+}
+
+static int sun4c_dma_map_sg(struct device *dev, struct scatterlist *sg,
+			    int nents, enum dma_data_direction dir,
+			    unsigned long attrs)
+{
+	int i;
+
+	for_each_sg(sg, sg, nents, i) {
+		void *va = sg_virt(sg);
+
+		if (!(attrs & DMA_ATTR_SKIP_CPU_SYNC))
+			sun4c_flush_page((unsigned long)va & PAGE_MASK);
+		sg->dma_address = (dma_addr_t)(unsigned long)
+			sun4c_lockarea(va, sg->length);
 		sg->dma_length = sg->length;
-		sg = sg_next(sg);
 	}
+
+	return nents;
 }
 
-static void __maybe_unused sun4c_release_scsi_one(struct device *dev, __u32 bufptr, unsigned long len)
+static void sun4c_dma_unmap_sg(struct device *dev, struct scatterlist *sg,
+			       int nents, enum dma_data_direction dir,
+			       unsigned long attrs)
 {
-	if (bufptr < sun4c_iobuffer_start)
-		return; /* On kernel stack or similar, see above */
-	sun4c_unlockarea((char *)bufptr, len);
+	int i;
+
+	for_each_sg(sg, sg, nents, i)
+		sun4c_unlockarea((char *)(unsigned long)sg->dma_address,
+				 sg->length);
 }
 
-static void __maybe_unused sun4c_release_scsi_sgl(struct device *dev, struct scatterlist *sg, int sz)
+/* Coherent memory comes from the DVMA window: reserve an address range
+ * there and point the PTEs of the new pages at it, non-cacheable.  That
+ * is the sun4c_map_dma_area() the 3.4 ioport code called.
+ */
+static void *sun4c_dma_alloc(struct device *dev, size_t size,
+			     dma_addr_t *dma_handle, gfp_t gfp,
+			     unsigned long attrs)
 {
-	while (sz != 0) {
-		--sz;
-		sun4c_unlockarea((char *)sg->dma_address, sg->length);
-		sg = sg_next(sg);
+	unsigned long va, busa;
+	int order = get_order(size);
+
+	va = __get_free_pages(gfp | __GFP_ZERO, order);
+	if (!va)
+		return NULL;
+
+	busa = sparc_dma_alloc_resource(dev, size);
+	if (!busa) {
+		free_pages(va, order);
+		return NULL;
 	}
+
+	if (sun4c_map_dma_area(dev, dma_handle, va, busa, size) != 0) {
+		sparc_dma_free_resource((void *)busa, size);
+		free_pages(va, order);
+		return NULL;
+	}
+
+	return (void *)va;
 }
+
+static void sun4c_dma_free(struct device *dev, size_t size, void *cpu_addr,
+			   dma_addr_t dma_handle, unsigned long attrs)
+{
+	sun4c_unmap_dma_area(dev, (unsigned long)dma_handle, size);
+	sparc_dma_free_resource((void *)(unsigned long)dma_handle, size);
+	free_pages((unsigned long)cpu_addr, get_order(size));
+}
+
+/* The device only ever sees the non-cacheable alias, so the CPU side has
+ * nothing to do here; the alias is torn down by unmap.
+ */
+static void sun4c_dma_sync_single_for_cpu(struct device *dev,
+					  dma_addr_t dma_handle, size_t size,
+					  enum dma_data_direction dir)
+{
+}
+
+static void sun4c_dma_sync_single_for_device(struct device *dev,
+					     dma_addr_t dma_handle, size_t size,
+					     enum dma_data_direction dir)
+{
+}
+
+static void sun4c_dma_sync_sg_for_cpu(struct device *dev,
+				      struct scatterlist *sg, int nents,
+				      enum dma_data_direction dir)
+{
+}
+
+static void sun4c_dma_sync_sg_for_device(struct device *dev,
+					 struct scatterlist *sg, int nents,
+					 enum dma_data_direction dir)
+{
+}
+
+static const struct dma_map_ops sun4c_dma_ops = {
+	.alloc			= sun4c_dma_alloc,
+	.free			= sun4c_dma_free,
+	.map_page		= sun4c_dma_map_page,
+	.unmap_page		= sun4c_dma_unmap_page,
+	.map_sg			= sun4c_dma_map_sg,
+	.unmap_sg		= sun4c_dma_unmap_sg,
+	.sync_single_for_cpu	= sun4c_dma_sync_single_for_cpu,
+	.sync_single_for_device	= sun4c_dma_sync_single_for_device,
+	.sync_sg_for_cpu	= sun4c_dma_sync_sg_for_cpu,
+	.sync_sg_for_device	= sun4c_dma_sync_sg_for_device,
+};
+
+/* Every SBus device on a sun4c DMAs through the iobuffer window. */
+static int __init sun4c_dma_init(void)
+{
+	struct device_node *dp;
+
+	for_each_node_by_name(dp, "sbus") {
+		struct platform_device *op = of_find_device_by_node(dp);
+
+		if (!op)
+			continue;
+		op->dev.dma_ops = &sun4c_dma_ops;
+		of_propagate_archdata(op);
+		of_node_put(dp);
+	}
+
+	return 0;
+}
+subsys_initcall(sun4c_dma_init);
 
 #define TASK_ENTRY_SIZE    BUCKET_SIZE /* see above */
 #define LONG_ALIGN(x) (((x)+(sizeof(long))-1)&~((sizeof(long))-1))
@@ -1507,7 +1631,7 @@ static inline void sun4c_mapioaddr(unsigned long physaddr, unsigned long virt_ad
 	sun4c_put_pte(virt_addr, page_entry);
 }
 
-static void __maybe_unused sun4c_mapiorange(unsigned int bus, unsigned long xpa,
+void sun4c_mapiorange(unsigned int bus, unsigned long xpa,
     unsigned long xva, unsigned int len)
 {
 	while (len != 0) {
@@ -1518,7 +1642,7 @@ static void __maybe_unused sun4c_mapiorange(unsigned int bus, unsigned long xpa,
 	}
 }
 
-static void __maybe_unused sun4c_unmapiorange(unsigned long virt_addr, unsigned int len)
+void sun4c_unmapiorange(unsigned long virt_addr, unsigned int len)
 {
 	while (len != 0) {
 		len -= PAGE_SIZE;
@@ -1911,21 +2035,14 @@ void __init ld_mmu_sun4c(void)
 		sun4c_flush_context = sun4c_flush_context_sw;
 	}
 
-	/* Not wired yet, and no btfup entry point to hang them on:
-	 *
-	 *  - sun4c_lockarea()/sun4c_unlockarea(), sun4c_get_scsi_one()/
-	 *    _sgl(), sun4c_release_scsi_one()/_sgl(),
-	 *    sun4c_map_dma_area()/sun4c_unmap_dma_area() need to become one
-	 *    sun4c dma_map_ops table (the SBus on a sun4c has no IOMMU, so
-	 *    it is a VAC flush plus the physical address), and
-	 *    sun4c_mapiorange()/sun4c_unmapiorange() go with it.
+	/* Still not wired, and no btfup entry point to hang it on:
 	 *
 	 *  - sun4c_alloc_thread_info_node()/sun4c_free_thread_info() place
 	 *    the thread_info and its window buffers in the low MMU
 	 *    "buckets".  alloc_thread_stack_node() in kernel/fork.c is
 	 *    static, so this needs an arch hook rather than a btfup.
 	 *
-	 *  - sun4c_mmu_info() is already reachable as the mmu_info
-	 *    implementation.
+	 * DMA is wired through sun4c_dma_ops below, and the SBus ioremap
+	 * path picks sun4c_mapiorange()/_unmapiorange() in ioport.c.
 	 */
 }

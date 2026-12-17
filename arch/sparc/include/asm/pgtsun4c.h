@@ -113,6 +113,9 @@ extern unsigned long sun4c_kernel_faults;
 extern void sun4c_grow_kernel_ring(void);
 extern void sun4c_probe_vac(void);
 extern void sun4c_probe_memerr_reg(void);
+void sun4c_mapiorange(unsigned int bus, unsigned long xpa,
+		      unsigned long xva, unsigned int len);
+void sun4c_unmapiorange(unsigned long virt_addr, unsigned int len);
 
 static inline unsigned long sun4c_get_synchronous_error(void)
 {

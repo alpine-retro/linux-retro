@@ -216,7 +216,12 @@ _sparc_ioremap(struct resource *res, u32 bus, u32 pa, int sz)
 	}
 
 	pa &= PAGE_MASK;
-	srmmu_mapiorange(bus, pa, res->start, resource_size(res));
+#ifdef CONFIG_SUN4C
+	if (sparc_cpu_model == sun4c)
+		sun4c_mapiorange(bus, pa, res->start, resource_size(res));
+	else
+#endif
+		srmmu_mapiorange(bus, pa, res->start, resource_size(res));
 
 	return (void __iomem *)(unsigned long)(res->start + offset);
 }
@@ -230,7 +235,12 @@ static void _sparc_free_io(struct resource *res)
 
 	plen = resource_size(res);
 	BUG_ON((plen & (PAGE_SIZE-1)) != 0);
-	srmmu_unmapiorange(res->start, plen);
+#ifdef CONFIG_SUN4C
+	if (sparc_cpu_model == sun4c)
+		sun4c_unmapiorange(res->start, plen);
+	else
+#endif
+		srmmu_unmapiorange(res->start, plen);
 	release_resource(res);
 }
 
