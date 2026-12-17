@@ -354,11 +354,15 @@ void prom_putsegment(int context, unsigned long virt_addr, int physical_segment)
 {
 }
 
-extern unsigned long num_context_patch1, num_context_patch1_16;
-extern unsigned long num_context_patch2_16;
-extern unsigned long vac_linesize_patch, vac_linesize_patch_32;
-extern unsigned long vac_hwflush_patch1, vac_hwflush_patch1_on;
-extern unsigned long vac_hwflush_patch2, vac_hwflush_patch2_on;
+/* TODO(sun4c): like the invalid_segment_* markers above, these were real
+ * instruction labels in 3.4 entry.S that PATCH_INSN() rewrites at boot.
+ * Placeholders only, so that the kernel links today.
+ */
+unsigned long num_context_patch1, num_context_patch1_16;
+unsigned long num_context_patch2_16;
+unsigned long vac_linesize_patch, vac_linesize_patch_32;
+unsigned long vac_hwflush_patch1, vac_hwflush_patch1_on;
+unsigned long vac_hwflush_patch2, vac_hwflush_patch2_on;
 
 #define PATCH_INSN(src, dst) do {	\
 		daddr = &(dst);		\
