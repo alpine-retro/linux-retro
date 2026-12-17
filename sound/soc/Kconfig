@@ -86,6 +86,7 @@ config SND_SOC_ACPI
 
 # All the supported SoCs
 source "sound/soc/adi/Kconfig"
+source "sound/soc/arm/Kconfig"
 source "sound/soc/amd/Kconfig"
 source "sound/soc/apple/Kconfig"
 source "sound/soc/atmel/Kconfig"

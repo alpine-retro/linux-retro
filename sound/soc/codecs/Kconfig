@@ -2114,6 +2114,14 @@ config SND_SOC_UDA1334
 	  and has basic features such as de-emphasis (at 44.1 kHz sampling
 	  rate) and mute.
 
+config SND_SOC_UDA134X
+	tristate "UDA1341/UDA1342 L3 codec"
+	depends on ARCH_SA1100 || COMPILE_TEST
+	help
+	  Select this to enable the Philips UDA1341/UDA1342 stereo codec,
+	  controlled over the L3 bus.  On the HP Jornada 720 the L3 bus is
+	  provided by the SA1111 companion chip's hardware L3 interface.
+
 config SND_SOC_UDA1380
 	tristate
 	depends on I2C

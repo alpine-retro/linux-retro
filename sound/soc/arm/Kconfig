@@ -1,0 +1,22 @@
+#
+# SoC audio for ARM machines
+#
+
+config SND_SOC_SA1111_I2S
+	tristate "SA1111 Serial Audio Controller (I2S)"
+	depends on ARCH_SA1100 || COMPILE_TEST
+	help
+	  Select this to enable the I2S CPU DAI and PIO PCM driver for the
+	  Serial Audio Controller in the SA1111 companion chip, as used on
+	  the HP Jornada 720.  Controller FIFO servicing is done in PIO
+	  mode because mainline has no SA1111 SAC DMA channel.
+
+config SND_SOC_JORNADA720
+	tristate "ASoC support for HP Jornada 720"
+	depends on SND_SOC_SA1111_I2S
+	select SND_SOC_UDA134X
+	help
+	  Say Y or M here to enable audio on the HP Jornada 720 handheld.
+	  This wires the SA1111 SAC to a Philips UDA1341 codec over the
+	  hardware L3 bus, and switches the speaker/microphone through the
+	  board's GPIOs.

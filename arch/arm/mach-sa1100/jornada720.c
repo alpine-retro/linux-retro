@@ -248,12 +248,53 @@ static struct platform_device jornada_ts_device = {
 	.id		= -1,
 };
 
+/* StrongARM on-chip USB device controller (Ser0 UDC) */
+static struct resource sa1100_udc_resources[] = {
+	DEFINE_RES_MEM(0x80000000, 0x40),
+	DEFINE_RES_IRQ(IRQ_Ser0UDC),
+};
+
+static struct platform_device sa1100_udc_device = {
+	.name		= "sa1100-udc",
+	.id		= -1,
+	.num_resources	= ARRAY_SIZE(sa1100_udc_resources),
+	.resource	= sa1100_udc_resources,
+};
+
+/* SA1111 Serial Audio Controller (I2S + hardware L3 for the UDA1341) */
+static struct resource jornada720_audio_resources[] = {
+	DEFINE_RES_MEM(SA1111REGSTART + SA1111_SERAUDIO, 0x100),
+};
+
+static struct platform_device sa1111_i2s_device = {
+	.name		= "sa1111-i2s",
+	.id		= -1,
+	.num_resources	= ARRAY_SIZE(jornada720_audio_resources),
+	.resource	= jornada720_audio_resources,
+};
+
+static struct platform_device uda134x_device = {
+	.name		= "uda134x-codec",
+	.id		= -1,
+	.num_resources	= ARRAY_SIZE(jornada720_audio_resources),
+	.resource	= jornada720_audio_resources,
+};
+
+static struct platform_device jornada720_audio_device = {
+	.name		= "jornada720-audio",
+	.id		= -1,
+};
+
 static struct platform_device *devices[] __initdata = {
 	&sa1111_device,
 	&jornada_ssp_device,
 	&s1d13xxxfb_device,
 	&jornada_kbd_device,
 	&jornada_ts_device,
+	&sa1100_udc_device,
+	&sa1111_i2s_device,
+	&uda134x_device,
+	&jornada720_audio_device,
 };
 
 static int __init jornada720_init(void)

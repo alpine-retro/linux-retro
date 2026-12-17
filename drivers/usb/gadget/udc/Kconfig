@@ -465,6 +465,21 @@ source "drivers/usb/gadget/udc/aspeed-vhub/Kconfig"
 
 source "drivers/usb/gadget/udc/cdns2/Kconfig"
 
+config USB_SA1100_UDC
+	tristate "SA-1100/SA-1110 USB Device Controller"
+	depends on ARCH_SA1100 && USB_GADGET
+	help
+	  Say "y" here to enable the on-chip USB Device Controller found in
+	  the StrongARM SA-1100 and SA-1110 processors (e.g. HP Jornada 720).
+	  The controller provides endpoint zero plus a bulk-IN and a bulk-OUT
+	  endpoint.  Data transfers are handled in PIO mode; DMA is not used.
+
+	  This is a peripheral (device-side) controller: it needs CONFIG_USB_GADGET
+	  and one gadget driver, for example "Ethernet Gadget" or "Serial Gadget",
+	  to do anything useful.
+
+	  Say "m" to build the driver as a module called "sa1100-udc".
+
 #
 # LAST -- dummy/emulated controller
 #
