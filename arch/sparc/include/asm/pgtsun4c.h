@@ -26,6 +26,16 @@
 /* 16 bit PFN on sun4c */
 #define SUN4C_PFN_MASK 0xffff
 
+/* Software page directory bits.  The sun4c MMU never sees these: they
+ * exist so that the generic MM code can walk the page tables.
+ */
+#define PGD_PRESENT	0x001
+#define PGD_RW		0x002
+#define PGD_USER	0x004
+#define PGD_ACCESSED	0x020
+#define PGD_DIRTY	0x040
+#define PGD_TABLE	(PGD_PRESENT | PGD_RW | PGD_USER | PGD_ACCESSED | PGD_DIRTY)
+
 /* Don't increase these unless the structures in sun4c.c are fixed */
 #define SUN4C_MAX_SEGMAPS 256
 #define SUN4C_MAX_CONTEXTS 16

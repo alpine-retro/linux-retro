@@ -1620,13 +1620,6 @@ static void sun4c_mmu_info(struct seq_file *m)
  * manipulate the software page tables.  Some defines since we are
  * emulating the i386 page directory layout.
  */
-#define PGD_PRESENT  0x001
-#define PGD_RW       0x002
-#define PGD_USER     0x004
-#define PGD_ACCESSED 0x020
-#define PGD_DIRTY    0x040
-#define PGD_TABLE    (PGD_PRESENT | PGD_RW | PGD_USER | PGD_ACCESSED | PGD_DIRTY)
-
 static void sun4c_set_pte(pte_t *ptep, pte_t pte)
 {
 	*ptep = pte;
@@ -2086,35 +2079,10 @@ void __init ld_mmu_sun4c(void)
 	/* TODO(sun4c): was BTFIXUPSET_CALL(__flush_page_to_ram, sun4c_flush_page_to_ram, BTFIXUPCALL_NORM); */
 
 
-	/* TODO(sun4c): was BTFIXUPSET_CALL(set_pte, sun4c_set_pte, BTFIXUPCALL_STO1O0); */
-
-	/* TODO(sun4c): was BTFIXUPSET_CALL(pte_pfn, sun4c_pte_pfn, BTFIXUPCALL_NORM); */
-#if 0 /* PAGE_SHIFT <= 12 */ /* Eek. Investigate. XXX */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(pmd_page, sun4c_pmd_page, BTFIXUPCALL_ANDNINT(PAGE_SIZE - 1)); */
-#else
-	/* TODO(sun4c): was BTFIXUPSET_CALL(pmd_page, sun4c_pmd_page, BTFIXUPCALL_NORM); */
-#endif
-	/* TODO(sun4c): was BTFIXUPSET_CALL(pmd_set, sun4c_pmd_set, BTFIXUPCALL_NORM); */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(pmd_populate, sun4c_pmd_populate, BTFIXUPCALL_NORM); */
-
-	/* TODO(sun4c): was BTFIXUPSET_CALL(pte_present, sun4c_pte_present, BTFIXUPCALL_NORM); */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(pte_clear, sun4c_pte_clear, BTFIXUPCALL_STG0O0); */
-
-	/* TODO(sun4c): was BTFIXUPSET_CALL(pmd_bad, sun4c_pmd_bad, BTFIXUPCALL_NORM); */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(pmd_present, sun4c_pmd_present, BTFIXUPCALL_NORM); */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(pmd_clear, sun4c_pmd_clear, BTFIXUPCALL_STG0O0); */
-
-	/* TODO(sun4c): was BTFIXUPSET_CALL(pgd_none, sun4c_pgd_none, BTFIXUPCALL_RETINT(0)); */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(pgd_bad, sun4c_pgd_bad, BTFIXUPCALL_RETINT(0)); */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(pgd_present, sun4c_pgd_present, BTFIXUPCALL_RETINT(1)); */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(pgd_clear, sun4c_pgd_clear, BTFIXUPCALL_NOP); */
-
-	/* TODO(sun4c): was BTFIXUPSET_CALL(mk_pte, sun4c_mk_pte, BTFIXUPCALL_NORM); */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(mk_pte_phys, sun4c_mk_pte_phys, BTFIXUPCALL_NORM); */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(mk_pte_io, sun4c_mk_pte_io, BTFIXUPCALL_NORM); */
-
-	/* TODO(sun4c): was BTFIXUPSET_INT(pte_modify_mask, _SUN4C_PAGE_CHG_MASK); */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(pmd_offset, sun4c_pmd_offset, BTFIXUPCALL_NORM); */
+	/* page directory helpers live in pgtable_32.h under CONFIG_SUN4C:
+	 * pmd_page/pmd_page_vaddr/pmd_bad/pmd_present/pmd_clear, and the folded
+	 * pgd level is always present.  pmd_set/pmd_populate are pgalloc's.
+	 */
 	/* TODO(sun4c): was BTFIXUPSET_CALL(pte_offset_kernel, sun4c_pte_offset_kernel, BTFIXUPCALL_NORM); */
 	/* TODO(sun4c): was BTFIXUPSET_CALL(free_pte_fast, sun4c_free_pte_fast, BTFIXUPCALL_NORM); */
 	/* TODO(sun4c): was BTFIXUPSET_CALL(pte_free, sun4c_pte_free, BTFIXUPCALL_NORM); */
@@ -2125,20 +2093,8 @@ void __init ld_mmu_sun4c(void)
 	/* TODO(sun4c): was BTFIXUPSET_CALL(free_pgd_fast, sun4c_free_pgd_fast, BTFIXUPCALL_NORM); */
 	/* TODO(sun4c): was BTFIXUPSET_CALL(get_pgd_fast, sun4c_get_pgd_fast, BTFIXUPCALL_NORM); */
 
-	/* TODO(sun4c): was BTFIXUPSET_HALF(pte_writei, _SUN4C_PAGE_WRITE); */
-	/* TODO(sun4c): was BTFIXUPSET_HALF(pte_dirtyi, _SUN4C_PAGE_MODIFIED); */
-	/* TODO(sun4c): was BTFIXUPSET_HALF(pte_youngi, _SUN4C_PAGE_ACCESSED); */
-	/* TODO(sun4c): was BTFIXUPSET_HALF(pte_filei, _SUN4C_PAGE_FILE); */
-	/* TODO(sun4c): was BTFIXUPSET_HALF(pte_wrprotecti, _SUN4C_PAGE_WRITE|_SUN4C_PAGE_SILENT_WRITE); */
-	/* TODO(sun4c): was BTFIXUPSET_HALF(pte_mkcleani, _SUN4C_PAGE_MODIFIED|_SUN4C_PAGE_SILENT_WRITE); */
-	/* TODO(sun4c): was BTFIXUPSET_HALF(pte_mkoldi, _SUN4C_PAGE_ACCESSED|_SUN4C_PAGE_SILENT_READ); */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(pte_mkwrite, sun4c_pte_mkwrite, BTFIXUPCALL_NORM); */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(pte_mkdirty, sun4c_pte_mkdirty, BTFIXUPCALL_NORM); */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(pte_mkyoung, sun4c_pte_mkyoung, BTFIXUPCALL_NORM); */
 	/* TODO(sun4c): was BTFIXUPSET_CALL(update_mmu_cache, sun4c_update_mmu_cache, BTFIXUPCALL_NORM); */
 
-	/* TODO(sun4c): was BTFIXUPSET_CALL(pte_to_pgoff, sun4c_pte_to_pgoff, BTFIXUPCALL_NORM); */
-	/* TODO(sun4c): was BTFIXUPSET_CALL(pgoff_to_pte, sun4c_pgoff_to_pte, BTFIXUPCALL_NORM); */
 
 	/* TODO(sun4c): was BTFIXUPSET_CALL(mmu_lockarea, sun4c_lockarea, BTFIXUPCALL_NORM); */
 	/* TODO(sun4c): was BTFIXUPSET_CALL(mmu_unlockarea, sun4c_unlockarea, BTFIXUPCALL_NORM); */

@@ -138,7 +138,14 @@ static inline unsigned long srmmu_swap(unsigned long *addr, unsigned long value)
 
 static inline void set_pte(pte_t *ptep, pte_t pteval)
 {
+#ifdef CONFIG_SUN4C
+	/* The sun4c MMU never snoops the page tables, so a plain store is
+	 * both sufficient and cheaper.  (3.4 used BTFIXUPCALL_STO1O0.)
+	 */
+	*ptep = pteval;
+#else
 	srmmu_swap((unsigned long *)ptep, pte_val(pteval));
+#endif
 }
 
 static inline int srmmu_device_memory(unsigned long x)
@@ -223,6 +230,157 @@ static inline pmd_t *pud_pgtable(pud_t pud)
 	}
 }
 
+#ifdef CONFIG_SUN4C
+/* A sun4c PTE has no "entry type" encoding: PRESENT and PRIV are plain
+ * software bits, and the MMU only looks at VALID/DIRTY/PRIV/NOCACHE plus
+ * the 16 bit PFN.  These helpers therefore use the _SUN4C_PAGE_* bits
+ * instead of the SRMMU ones, and the PFN sits unshifted in the low half.
+ */
+static inline int pte_present(pte_t pte)
+{
+	return ((pte_val(pte) & (_SUN4C_PAGE_PRESENT | _SUN4C_PAGE_PRIV)) != 0);
+}
+
+static inline int pte_none(pte_t pte)
+{
+	return !pte_val(pte);
+}
+
+static inline void __pte_clear(pte_t *ptep)
+{
+	set_pte(ptep, __pte(0));
+}
+
+static inline void pte_clear(struct mm_struct *mm, unsigned long addr, pte_t *ptep)
+{
+	__pte_clear(ptep);
+}
+
+static inline int pmd_bad(pmd_t pmd)
+{
+	return ((pmd_val(pmd) & ~PAGE_MASK) != PGD_TABLE);
+}
+
+static inline int pmd_present(pmd_t pmd)
+{
+	return ((pmd_val(pmd) & PGD_PRESENT) != 0);
+}
+
+static inline int pmd_none(pmd_t pmd)
+{
+	return !pmd_val(pmd);
+}
+
+static inline void pmd_clear(pmd_t *pmdp)
+{
+	set_pte((pte_t *)&pmd_val(*pmdp), __pte(0));
+}
+
+/* The sun4c has a single level of page tables above the PTE, so the PUD
+ * is the page directory itself and is always "present".
+ */
+static inline int pud_none(pud_t pud)
+{
+	return 0;
+}
+
+static inline int pud_bad(pud_t pud)
+{
+	return 0;
+}
+
+static inline int pud_present(pud_t pud)
+{
+	return 1;
+}
+
+static inline void pud_clear(pud_t *pudp)
+{
+}
+
+/*
+ * The following only work if pte_present() is true.
+ * Undefined behaviour if not..
+ */
+static inline int pte_write(pte_t pte)
+{
+	return pte_val(pte) & _SUN4C_PAGE_WRITE;
+}
+
+static inline int pte_dirty(pte_t pte)
+{
+	return pte_val(pte) & _SUN4C_PAGE_MODIFIED;
+}
+
+static inline int pte_young(pte_t pte)
+{
+	return pte_val(pte) & _SUN4C_PAGE_ACCESSED;
+}
+
+static inline pte_t pte_wrprotect(pte_t pte)
+{
+	return __pte(pte_val(pte) &
+		     ~(_SUN4C_PAGE_WRITE | _SUN4C_PAGE_SILENT_WRITE));
+}
+
+static inline pte_t pte_mkclean(pte_t pte)
+{
+	return __pte(pte_val(pte) &
+		     ~(_SUN4C_PAGE_MODIFIED | _SUN4C_PAGE_SILENT_WRITE));
+}
+
+static inline pte_t pte_mkold(pte_t pte)
+{
+	return __pte(pte_val(pte) &
+		     ~(_SUN4C_PAGE_ACCESSED | _SUN4C_PAGE_SILENT_READ));
+}
+
+/* Setting WRITE/DIRTY/READ also has to set the corresponding "silent"
+ * bit, otherwise the MMU would trap on the very next access.
+ */
+static inline pte_t pte_mkwrite_novma(pte_t pte)
+{
+	pte = __pte(pte_val(pte) | _SUN4C_PAGE_WRITE);
+	if (pte_val(pte) & _SUN4C_PAGE_MODIFIED)
+		pte = __pte(pte_val(pte) | _SUN4C_PAGE_SILENT_WRITE);
+	return pte;
+}
+
+static inline pte_t pte_mkdirty(pte_t pte)
+{
+	pte = __pte(pte_val(pte) | _SUN4C_PAGE_MODIFIED);
+	if (pte_val(pte) & _SUN4C_PAGE_WRITE)
+		pte = __pte(pte_val(pte) | _SUN4C_PAGE_SILENT_WRITE);
+	return pte;
+}
+
+static inline pte_t pte_mkyoung(pte_t pte)
+{
+	pte = __pte(pte_val(pte) | _SUN4C_PAGE_ACCESSED);
+	if (pte_val(pte) & _SUN4C_PAGE_READ)
+		pte = __pte(pte_val(pte) | _SUN4C_PAGE_SILENT_READ);
+	return pte;
+}
+
+#define PFN_PTE_SHIFT		0
+#define pfn_pte(pfn, prot)	mk_pte(pfn_to_page(pfn), prot)
+
+static inline unsigned long pte_pfn(pte_t pte)
+{
+	return pte_val(pte) & SUN4C_PFN_MASK;
+}
+
+#define pte_page(pte)	pfn_to_page(pte_pfn(pte))
+
+/*
+ * Conversion functions: convert a page and protection to a page entry,
+ * and a page entry and page directory to the page they refer to.
+ */
+static inline pte_t mk_pte(struct page *page, pgprot_t pgprot)
+{
+	return __pte(page_to_pfn(page) | pgprot_val(pgprot));
+}
+#else
 static inline int pte_present(pte_t pte)
 {
 	return ((pte_val(pte) & SRMMU_ET_MASK) == SRMMU_ET_PTE);
@@ -358,29 +516,50 @@ static inline pte_t mk_pte(struct page *page, pgprot_t pgprot)
 {
 	return __pte((page_to_pfn(page) << (PAGE_SHIFT-4)) | pgprot_val(pgprot));
 }
+#endif /* CONFIG_SUN4C */
 
 static inline pte_t mk_pte_phys(unsigned long page, pgprot_t pgprot)
 {
+#ifdef CONFIG_SUN4C
+	return __pte(((page) >> PAGE_SHIFT) | pgprot_val(pgprot));
+#else
 	return __pte(((page) >> 4) | pgprot_val(pgprot));
+#endif
 }
 
 static inline pte_t mk_pte_io(unsigned long page, pgprot_t pgprot, int space)
 {
+#ifdef CONFIG_SUN4C
+	/* sun4c IO mappings are just "not cached, privileged". */
+	return __pte(((page - PAGE_OFFSET) >> PAGE_SHIFT) |
+		     pgprot_val(pgprot));
+#else
 	return __pte(((page) >> 4) | (space << 28) | pgprot_val(pgprot));
+#endif
 }
 
 #define pgprot_noncached pgprot_noncached
 static inline pgprot_t pgprot_noncached(pgprot_t prot)
 {
+#ifdef CONFIG_SUN4C
+	pgprot_val(prot) |= pgprot_val(__pgprot(_SUN4C_PAGE_IO |
+					       _SUN4C_PAGE_NOCACHE));
+#else
 	pgprot_val(prot) &= ~pgprot_val(__pgprot(SRMMU_CACHE));
+#endif
 	return prot;
 }
 
 static pte_t pte_modify(pte_t pte, pgprot_t newprot) __attribute_const__;
 static inline pte_t pte_modify(pte_t pte, pgprot_t newprot)
 {
+#ifdef CONFIG_SUN4C
+	return __pte((pte_val(pte) & _SUN4C_PAGE_CHG_MASK) |
+		     pgprot_val(newprot));
+#else
 	return __pte((pte_val(pte) & SRMMU_CHG_MASK) |
 		pgprot_val(newprot));
+#endif
 }
 
 /* only used by the huge vmap code, should never be called */
@@ -413,39 +592,65 @@ void srmmu_unmapiorange(unsigned long virt_addr, unsigned int len);
  *   1 0 9 8 7 6 5 4 3 2 1 0 9 8 7 6 5 4 3 2 1 0 9 8 7 6 5 4 3 2 1 0
  *   <-------------- offset ---------------> < type -> E 0 0 0 0 0 0
  */
+#ifdef CONFIG_SUN4C
+/* sun4c packs the 19 bit swap offset above a 5 bit type. */
+static inline unsigned long __swp_type(swp_entry_t entry)
+{
+	return entry.val & SUN4C_SWP_TYPE_MASK;
+}
+#else
 static inline unsigned long __swp_type(swp_entry_t entry)
 {
 	return (entry.val >> SRMMU_SWP_TYPE_SHIFT) & SRMMU_SWP_TYPE_MASK;
 }
+#endif
 
 static inline unsigned long __swp_offset(swp_entry_t entry)
 {
+#ifdef CONFIG_SUN4C
+	return (entry.val >> SUN4C_SWP_OFF_SHIFT) & SUN4C_SWP_OFF_MASK;
+#else
 	return (entry.val >> SRMMU_SWP_OFF_SHIFT) & SRMMU_SWP_OFF_MASK;
+#endif
 }
 
 static inline swp_entry_t __swp_entry(unsigned long type, unsigned long offset)
 {
+#ifdef CONFIG_SUN4C
+	return (swp_entry_t) {
+		(offset & SUN4C_SWP_OFF_MASK) << SUN4C_SWP_OFF_SHIFT
+		| (type & SUN4C_SWP_TYPE_MASK) };
+#else
 	return (swp_entry_t) {
 		(type & SRMMU_SWP_TYPE_MASK) << SRMMU_SWP_TYPE_SHIFT
 		| (offset & SRMMU_SWP_OFF_MASK) << SRMMU_SWP_OFF_SHIFT };
+#endif
 }
 
 #define __pte_to_swp_entry(pte)		((swp_entry_t) { pte_val(pte) })
 #define __swp_entry_to_pte(x)		((pte_t) { (x).val })
 
+#ifdef CONFIG_SUN4C
+/* Bits 24..31 of a non-present PTE are free on the sun4c. */
+#define SUN4C_SWP_EXCLUSIVE	0x01000000UL
+#define __pte_swp_exclusive_bit	SUN4C_SWP_EXCLUSIVE
+#else
+#define __pte_swp_exclusive_bit	SRMMU_SWP_EXCLUSIVE
+#endif
+
 static inline int pte_swp_exclusive(pte_t pte)
 {
-	return pte_val(pte) & SRMMU_SWP_EXCLUSIVE;
+	return pte_val(pte) & __pte_swp_exclusive_bit;
 }
 
 static inline pte_t pte_swp_mkexclusive(pte_t pte)
 {
-	return __pte(pte_val(pte) | SRMMU_SWP_EXCLUSIVE);
+	return __pte(pte_val(pte) | __pte_swp_exclusive_bit);
 }
 
 static inline pte_t pte_swp_clear_exclusive(pte_t pte)
 {
-	return __pte(pte_val(pte) & ~SRMMU_SWP_EXCLUSIVE);
+	return __pte(pte_val(pte) & ~__pte_swp_exclusive_bit);
 }
 
 static inline unsigned long
