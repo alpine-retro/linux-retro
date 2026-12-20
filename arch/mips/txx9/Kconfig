@@ -1,4 +1,9 @@
 # SPDX-License-Identifier: GPL-2.0
+config MACH_TX39XX
+	bool
+	select MACH_TXX9
+	select SYS_HAS_CPU_TX39XX
+
 config MACH_TX49XX
 	bool
 	select BOOT_ELF32
@@ -19,6 +24,65 @@ config MACH_TXX9
 	select SYS_SUPPORTS_BIG_ENDIAN
 	select COMMON_CLK
 
+config TOSHIBA_JMR3927
+	bool "Toshiba JMR-TX3927 board"
+	depends on MACH_TX39XX
+	select SOC_TX3927
+
+config TX39XX_CSERIES
+	bool "Compaq C-Series 2010c/810 (TX3912)"
+	depends on MACH_TX39XX
+	select TX3912_HPC
+	help
+	  Compaq C-Series 2010c and 810 Windows CE handhelds (TX3912,
+	  640x480x256, 8/32MB).  Serial console, framebuffer and keyboard
+	  support; I/O base and LCD geometry from NetBSD hpcmips.
+
+config TX39XX_MOBILON
+	bool "Sharp Mobilon HC-4100/4500 (TX3912)"
+	depends on MACH_TX39XX
+	select TX3912_HPC
+	help
+	  Sharp Mobilon HC-4100 and HC-4500 Windows CE handhelds (TX3912,
+	  640x480, 16/32MB).  Serial console, framebuffer and keyboard
+	  support; I/O base and LCD geometry from NetBSD hpcmips.
+
+config TX39XX_TELIOS
+	bool "Sharp Telios HC-AJ1/AJ2 (TX3922)"
+	depends on MACH_TX39XX
+	select TX3922_HPC
+	help
+	  Sharp Telios HC-AJ1/AJ2 Windows CE handhelds (TX3922, 800x600,
+	  32MB).  Serial console only; framebuffer needs a different LCD
+	  controller and is deferred.
+
+config TX39XX_PENCENTRA
+	bool "Fujitsu PenCentra 200 (TX3922)"
+	depends on MACH_TX39XX
+	select TX3922_HPC
+	help
+	  Fujitsu PenCentra 200 Windows CE handheld (TX3922, 640x480,
+	  32MB).  Serial console only; the Plum PCMCIA/LCD controller is
+	  deferred.
+
+config TX3912_HPC
+	bool
+	select TX39XX_HPC_PDA
+	select SOC_TX3927
+
+config TX3922_HPC
+	bool
+	select TX39XX_HPC_PDA
+	select SOC_TX3927
+
+config TX39XX_HPC_PDA
+	bool
+	select CEVT_R4K
+	select CSRC_R4K
+	select IRQ_MIPS_CPU
+	select SYS_SUPPORTS_32BIT_KERNEL
+	select SYS_SUPPORTS_LITTLE_ENDIAN
+
 config TOSHIBA_RBTX4927
 	bool "Toshiba RBTX49[23]7 board"
 	depends on MACH_TX49XX
@@ -28,6 +92,14 @@ config TOSHIBA_RBTX4927
 	help
 	  This Toshiba board is based on the TX4927 processor. Say Y here to
 	  support this machine type
+
+config SOC_TX3927
+	bool
+	select CEVT_TXX9
+	imply HAS_TXX9_SERIAL
+	select HAVE_PCI
+	select IRQ_TXX9
+	select GPIO_TXX9
 
 config SOC_TX4927
 	bool

@@ -1480,6 +1480,17 @@ config FB_CASSIOPEIA
 	select FB_CFB_FILLRECT
 	select FB_CFB_COPYAREA
 	select FB_CFB_IMAGEBLIT
+
+config FB_TX3912
+	tristate "Toshiba TMPR3912/PR31700 LCD framebuffer"
+	depends on FB && (MACH_TX39XX || COMPILE_TEST)
+	select FB_CFB_FILLRECT
+	select FB_CFB_COPYAREA
+	select FB_CFB_IMAGEBLIT
+	help
+	  Framebuffer for the LCD controller in the Toshiba TMPR3912/05 and
+	  Philips PR31700, used by the Compaq C-Series and Sharp Mobilon
+	  Windows CE handhelds.  Geometry is supplied by the board file.
 	select FB_IOMEM_FOPS
 	help
 	  Framebuffer driver for the 2bpp greyscale LCD of the Casio

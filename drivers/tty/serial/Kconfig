@@ -903,6 +903,22 @@ config SERIAL_VR41XX_CONSOLE
 	  If you have a NEC VR4100 series processor and you want to use
 	  a console on a serial port, say Y.  Otherwise, say N.
 
+config SERIAL_TX3912
+	tristate "Toshiba TMPR3912/PR31700 on-chip UART support"
+	depends on MACH_TX39XX
+	select SERIAL_CORE
+	help
+	  Say Y here to enable the on-chip UART of the Toshiba TMPR3912/05
+	  and Philips PR31700, used by the Compaq C-Series, Sharp Mobilon
+	  and other Windows CE handhelds.  The console is polled at boot.
+
+config SERIAL_TX3912_CONSOLE
+	bool "Enable TX3912 UART console"
+	depends on SERIAL_TX3912=y
+	select SERIAL_CORE_CONSOLE
+	help
+	  Say Y here to use ttyTX as the console on a TX3912 handheld.
+
 config SERIAL_JSM
 	tristate "Digi International NEO and Classic PCI Support"
 	depends on PCI

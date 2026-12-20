@@ -407,6 +407,14 @@ config KEYBOARD_CASSIOPEIA
 	  come from the sh3-emu hardware documentation.  The default keymap
 	  is best-effort and can be overridden via platform data.
 
+config KEYBOARD_TX3912
+	tristate "TX3912 Windows CE matrix keyboard"
+	depends on MACH_TX39XX || COMPILE_TEST
+	help
+	  Matrix keyboard driver for the Compaq C-Series and Sharp Mobilon
+	  handhelds (TX3912), ported from the NetBSD hpcmips tc5165buf and
+	  hpckbd drivers.  The keymap and GPIO wiring are best-effort.
+
 config KEYBOARD_LM8323
 	tristate "LM8323 keypad chip"
 	depends on I2C
