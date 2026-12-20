@@ -27,3 +27,24 @@ load-$(CONFIG_VICTOR_MPC30X)	+= 0xffffffff80001000
 # ZAO Networks Capcella (VR4131)
 #
 load-$(CONFIG_ZAO_CAPCELLA)	+= 0xffffffff80000000
+
+#
+# Windows CE handhelds sharing the hpc-pda board file.  All load at
+# the standard KSEG0 offset; RAM size comes from the bootloader mem=.
+#
+load-$(CONFIG_VR41XX_EVEREX)		+= 0xffffffff80004000
+load-$(CONFIG_VR41XX_TAKAGI)		+= 0xffffffff80004000
+load-$(CONFIG_VR41XX_FUJITSU)		+= 0xffffffff80004000
+load-$(CONFIG_VR41XX_NEC_MCCS)		+= 0xffffffff80004000
+load-$(CONFIG_VR41XX_NEC_MCR3XX)	+= 0xffffffff80004000
+load-$(CONFIG_VR41XX_NEC_MCR4XX)	+= 0xffffffff80004000
+load-$(CONFIG_VR41XX_NEC_SIGMARION)	+= 0xffffffff80004000
+load-$(CONFIG_VR41XX_NEC_MCR7XX)	+= 0xffffffff80004000
+load-$(CONFIG_VR41XX_NEC_MOBILEPRO)	+= 0xffffffff80004000
+load-$(CONFIG_VR41XX_CASIO_PPET)	+= 0xffffffff80004000
+load-$(CONFIG_VR41XX_CASIO_EXXX)	+= 0xffffffff80004000
+load-$(CONFIG_VR41XX_CASIO_BE)		+= 0xffffffff80004000
+load-$(CONFIG_VR41XX_SHARP_TRIPAD)	+= 0xffffffff80004000
+load-$(CONFIG_VR41XX_VADEM_CLIO)	+= 0xffffffff80004000
+load-$(CONFIG_VR41XX_COMPAQ_AERO)	+= 0xffffffff80004000
+load-$(CONFIG_VR41XX_TROGON)		+= 0xffffffff80004000

@@ -62,7 +62,185 @@ config ZAO_CAPCELLA
 	select SYS_SUPPORTS_32BIT_KERNEL
 	select SYS_SUPPORTS_LITTLE_ENDIAN
 
+config VR41XX_EVEREX
+	bool "Everex FreeStyle A-10/A-15/A-20/540"
+	select VR41XX_HPC_PDA
+	help
+	  Everex FreeStyle A-10 (VR4102), A-15/A-20/540 (VR4111),
+	  320x240 screens, 4-16MB RAM.  Serial console and CF/IDE via
+	  0x14000000 I/O window; PCMCIA via VRC4171.
+	  Console is ttyVR0 at 19200 8N1; RAM comes from the
+	  bootloader mem= argument.
+
+
+config VR41XX_TAKAGI
+	bool "Takagi PT-M01/PT-C01"
+	select VR41XX_HPC_PDA
+	help
+	  Takagi PT-M01 and PT-C01 (VR4111, 320x240, 16MB).
+	  Serial console and CF/IDE via the 0x14000000 I/O window.
+	  Console is ttyVR0 at 19200 8N1; RAM comes from the
+	  bootloader mem= argument.
+
+
+config VR41XX_FUJITSU
+	bool "Fujitsu PenCentra 130 / INTERTOP CX300/CX310"
+	select VR41XX_HPC_PDA
+	help
+	  Fujitsu PenCentra 130 (VR4121) and INTERTOP CX300/CX310
+	  (VR4121, 640x480).  Serial console, CF/IDE and VRC4171
+	  PCMCIA via the 0x15000000 I/O window.
+	  Console is ttyVR0 at 19200 8N1; RAM comes from the
+	  bootloader mem= argument.
+
+
+config VR41XX_NEC_MCCS
+	bool "NEC MobileGear MC-CS11/CS12/CS13"
+	select VR41XX_HPC_PDA
+	help
+	  NEC MobileGear MC-CS11/CS12/CS13 (VR4102, 480x240 mono,
+	  4-16MB).  Serial console and CF/IDE.
+	  Console is ttyVR0 at 19200 8N1; RAM comes from the
+	  bootloader mem= argument.
+
+
+config VR41XX_NEC_MCR3XX
+	bool "NEC MobileGearII MC-R300/R320/R330 (incl. DoCoMo)"
+	select VR41XX_HPC_PDA
+	help
+	  NEC MobileGearII MC-R300/R320/R330 and the DoCoMo variant
+	  (VR4111/VR4121, 640x240).  Serial console and CF/IDE.
+	  Console is ttyVR0 at 19200 8N1; RAM comes from the
+	  bootloader mem= argument.
+
+
+config VR41XX_NEC_MCR4XX
+	bool "NEC MobileGearII MC-R430/R450/R500/R510/R520/R530"
+	select VR41XX_HPC_PDA
+	help
+	  NEC MobileGearII MC-R430/R450/R500/R510/R520/R530
+	  (VR4111/VR4121, 640x240).  Serial console and CF/IDE.
+	  Console is ttyVR0 at 19200 8N1; RAM comes from the
+	  bootloader mem= argument.
+
+
+config VR41XX_NEC_SIGMARION
+	bool "NEC sigmarion / sigmarionII"
+	select VR41XX_HPC_PDA
+	help
+	  NEC sigmarion (VR4121) and sigmarionII (VR4131), 640x240
+	  64K colour.  Serial console and CF/IDE.
+	  Console is ttyVR0 at 19200 8N1; RAM comes from the
+	  bootloader mem= argument.
+
+
+config VR41XX_NEC_MCR7XX
+	bool "NEC MobileGearII MC-R700/R730"
+	select VR41XX_HPC_PDA
+	help
+	  NEC MobileGearII MC-R700/R730 (VR4121, 800x600 64K).
+	  Serial console and CF/IDE.
+	  Console is ttyVR0 at 19200 8N1; RAM comes from the
+	  bootloader mem= argument.
+
+
+config VR41XX_NEC_MOBILEPRO
+	bool "NEC MobilePro 700/750C/770/780/790/800/880"
+	select VR41XX_HPC_PDA
+	help
+	  NEC MobilePro 700/750C (VR4111) and 770/780/790/800/880
+	  (VR4121, 640x240 or 800x600).  Serial console and CF/IDE.
+	  Console is ttyVR0 at 19200 8N1; RAM comes from the
+	  bootloader mem= argument.
+
+
+config VR41XX_CASIO_PPET
+	bool "Casio PocketPostPet"
+	select VR41XX_HPC_PDA
+	help
+	  Casio PocketPostPet (VR4121, 320x240, 4096 colours).
+	  Serial console and CF/IDE; PCMCIA controller undocumented.
+	  Console is ttyVR0 at 19200 8N1; RAM comes from the
+	  bootloader mem= argument.
+
+
+config VR41XX_CASIO_EXXX
+	bool "Casio Cassiopeia E-100/E-105/E-500"
+	select VR41XX_HPC_PDA
+	help
+	  Casio Cassiopeia E-100/E-105/E-500 (VR4121, 320x240
+	  64K).  Serial console and CF/IDE; the NM2004COM2K
+	  PCMCIA controller is undocumented.
+	  Console is ttyVR0 at 19200 8N1; RAM comes from the
+	  bootloader mem= argument.
+
+
+config VR41XX_CASIO_BE
+	bool "Casio Cassiopeia BE-300/BE-500"
+	select VR41XX_HPC_PDA
+	help
+	  Casio Cassiopeia BE-300/BE-500 (VR4131, 320x240 32K).
+	  Serial console and CF/IDE.
+	  Console is ttyVR0 at 19200 8N1; RAM comes from the
+	  bootloader mem= argument.
+
+
+config VR41XX_SHARP_TRIPAD
+	bool "Sharp Mobilon TriPad PV-6000"
+	select VR41XX_HPC_PDA
+	help
+	  Sharp Mobilon TriPad PV-6000 (VR4111, 640x480x256,
+	  16/32MB).  Serial console and CF/IDE.
+	  Console is ttyVR0 at 19200 8N1; RAM comes from the
+	  bootloader mem= argument.
+
+
+config VR41XX_VADEM_CLIO
+	bool "Vadem Clio C-1000/C-1050"
+	select VR41XX_HPC_PDA
+	help
+	  Vadem Clio C-1000 (VR4111) and C-1050 (VR4121),
+	  640x480.  Serial console and CF/IDE.
+	  Console is ttyVR0 at 19200 8N1; RAM comes from the
+	  bootloader mem= argument.
+
+
+config VR41XX_COMPAQ_AERO
+	bool "Compaq Aero 2100/1530, PRESARIO 213"
+	select VR41XX_HPC_PDA
+	help
+	  Compaq Aero 2100/1530 and PRESARIO 213 (VR4111,
+	  320x240).  Serial console and CF/IDE.
+	  Console is ttyVR0 at 19200 8N1; RAM comes from the
+	  bootloader mem= argument.
+
+
+config VR41XX_TROGON
+	bool "Trogon 2000 Plus/C2000/C2001/C2002"
+	select VR41XX_HPC_PDA
+	help
+	  Trogon 2000 Plus/C2000 (VR4102) and C2001/C2002
+	  (VR4111), 320x240 mono.  Serial console and CF/IDE.
+	  Console is ttyVR0 at 19200 8N1; RAM comes from the
+	  bootloader mem= argument.
+
+
 endchoice
+
+config VR41XX_HPC_PDA
+	bool
+	select CEVT_R4K
+	select CSRC_R4K
+	select DMA_NONCOHERENT
+	select IRQ_MIPS_CPU
+	select ISA
+	select GPIOLIB
+	select SYS_SUPPORTS_32BIT_KERNEL
+	select SYS_SUPPORTS_LITTLE_ENDIAN
+	help
+	  Common platform bits for the VR41xx-based Windows CE handhelds.
+	  Machine type is selected above; hardware details come from the
+	  NetBSD hpcmips port.  Serial console only for now.
 
 choice
 	prompt "Base board type"
