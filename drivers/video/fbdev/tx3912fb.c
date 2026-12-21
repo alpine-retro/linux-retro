@@ -15,22 +15,7 @@
 #include <linux/io.h>
 #include <linux/platform_data/tx3912fb.h>
 
-/* LCD controller registers (offsets from the MMIO window). */
-#define TX3912_VIDCTRL1		0x028
-#define TX3912_VIDCTRL3		0x030
-#define TX3912_VIDCTRL4		0x034
-
-#define VIDCTRL1_BITSEL_MASK	0x000000c0
-#define VIDCTRL1_2BIT_GRAY	0x00000040
-#define VIDCTRL1_4BIT_GRAY	0x00000080
-#define VIDCTRL1_8BIT_COLOR	0x000000c0
-#define VIDCTRL1_ENFREEZEFRAME	0x00000100
-#define VIDCTRL1_DFMODE		0x00000008
-#define VIDCTRL1_DISPON		0x00000002
-#define VIDCTRL1_ENVID		0x00000001
-
-#define TX3912_CLK_CTRL		0x1c0
-#define TX3912_CLK_CTRL_ENVIDCLK 0x00040000
+#include <asm/tx3912.h>
 
 struct tx3912fb_info {
 	struct fb_info *info;
@@ -62,48 +47,48 @@ static int tx3912fb_set_par(struct fb_info *info)
 	u32 ctrl1;
 
 	/* Disable the video logic. */
-	ctrl1 = readl(fb->regs + TX3912_VIDCTRL1);
-	writel(ctrl1 & ~(VIDCTRL1_ENVID | VIDCTRL1_DISPON),
-	       fb->regs + TX3912_VIDCTRL1);
+	ctrl1 = readl(fb->regs + TX3912_VIDEO_CTRL1);
+	writel(ctrl1 & ~(TX3912_VIDEO_CTRL1_ENVID | TX3912_VIDEO_CTRL1_DISPON),
+	       fb->regs + TX3912_VIDEO_CTRL1);
 
 	/* Set DMA start/end addresses (VRAM is physically contiguous). */
-	writel(info->fix.smem_start, fb->regs + TX3912_VIDCTRL3);
+	writel(info->fix.smem_start, fb->regs + TX3912_VIDEO_CTRL3);
 	writel(info->fix.smem_start + info->fix.smem_len + 1,
-	       fb->regs + TX3912_VIDCTRL4);
+	       fb->regs + TX3912_VIDEO_CTRL4);
 
 	/* Pixel depth. */
-	ctrl1 = readl(fb->regs + TX3912_VIDCTRL1);
-	ctrl1 &= ~VIDCTRL1_BITSEL_MASK;
+	ctrl1 = readl(fb->regs + TX3912_VIDEO_CTRL1);
+	ctrl1 &= ~TX3912_VIDEO_CTRL1_BITSEL_MASK;
 	switch (info->var.bits_per_pixel) {
 	case 1:
 		/* Monochrome: BITSEL cleared. */
 		info->fix.visual = FB_VISUAL_MONO10;
 		break;
 	case 2:
-		ctrl1 |= VIDCTRL1_2BIT_GRAY;
+		ctrl1 |= TX3912_VIDEO_CTRL1_BITSEL_2BIT_GRAY;
 		info->fix.visual = FB_VISUAL_PSEUDOCOLOR;
 		break;
 	case 4:
-		ctrl1 |= VIDCTRL1_4BIT_GRAY;
+		ctrl1 |= TX3912_VIDEO_CTRL1_BITSEL_4BIT_GRAY;
 		info->fix.visual = FB_VISUAL_PSEUDOCOLOR;
 		break;
 	case 8:
-		ctrl1 |= VIDCTRL1_8BIT_COLOR;
+		ctrl1 |= TX3912_VIDEO_CTRL1_BITSEL_8BIT_COLOR;
 		info->fix.visual = FB_VISUAL_PSEUDOCOLOR;
 		break;
 	default:
 		break;
 	}
-	writel(ctrl1, fb->regs + TX3912_VIDCTRL1);
+	writel(ctrl1, fb->regs + TX3912_VIDEO_CTRL1);
 
 	/* Enable the video clock and unfreeze the logic. */
 	writel(readl(fb->regs + TX3912_CLK_CTRL) | TX3912_CLK_CTRL_ENVIDCLK,
 	       fb->regs + TX3912_CLK_CTRL);
-	ctrl1 = readl(fb->regs + TX3912_VIDCTRL1);
-	ctrl1 &= ~(VIDCTRL1_ENFREEZEFRAME | VIDCTRL1_DFMODE);
-	writel(ctrl1, fb->regs + TX3912_VIDCTRL1);
-	writel(ctrl1 | VIDCTRL1_ENVID | VIDCTRL1_DISPON,
-	       fb->regs + TX3912_VIDCTRL1);
+	ctrl1 = readl(fb->regs + TX3912_VIDEO_CTRL1);
+	ctrl1 &= ~(TX3912_VIDEO_CTRL1_ENFREEZEFRAME | TX3912_VIDEO_CTRL1_DFMODE);
+	writel(ctrl1, fb->regs + TX3912_VIDEO_CTRL1);
+	writel(ctrl1 | TX3912_VIDEO_CTRL1_ENVID | TX3912_VIDEO_CTRL1_DISPON,
+	       fb->regs + TX3912_VIDEO_CTRL1);
 
 	info->fix.line_length = (info->var.xres_virtual *
 				 info->var.bits_per_pixel + 7) / 8;
