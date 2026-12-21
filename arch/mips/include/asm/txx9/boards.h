@@ -9,6 +9,9 @@ BOARD_VEC(rbtx4937_vec)
 #ifdef CONFIG_TX39XX_CSERIES
 BOARD_VEC(tx39xx_cseries_vec)
 #endif
+#ifdef CONFIG_TX39XX_C810
+BOARD_VEC(tx39xx_c810_vec)
+#endif
 #ifdef CONFIG_TX39XX_MOBILON
 BOARD_VEC(tx39xx_mobilon_vec)
 #endif

@@ -8,6 +8,7 @@ load-$(CONFIG_MACH_TX49XX)	+= 0xffffffff80100000
 
 # Windows CE handhelds (serial console / framebuffer / keyboard)
 load-$(CONFIG_TX39XX_CSERIES)	+= 0xffffffff80004000
+load-$(CONFIG_TX39XX_C810)	+= 0xffffffff80004000
 load-$(CONFIG_TX39XX_MOBILON)	+= 0xffffffff80004000
 load-$(CONFIG_TX39XX_TELIOS)	+= 0xffffffff80004000
 load-$(CONFIG_TX39XX_PENCENTRA)	+= 0xffffffff80004000

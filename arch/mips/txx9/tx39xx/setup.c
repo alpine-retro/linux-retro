@@ -21,40 +21,63 @@
 #include <asm/txx9/generic.h>
 #include <asm/txx9/tx3927.h>
 
+/*
+ * The TX3912 internal function registers (video at +0x28, UARTA at
+ * +0xb0) live in one MMIO window.  Resources below start at the window
+ * base and the drivers apply the register offsets; starting a resource
+ * at a register and then adding the offset again would access the
+ * wrong address.
+ */
+#define HPC_REG_BASE	0x0f000000
+#define HPC_REG_SIZE	0x00000100
+
 #if defined(CONFIG_TX39XX_CSERIES)
 #define HPC_IO_BASE	0x14000000
-#define HPC_SYSTEM	"Compaq C-Series 2010c/810"
+#define HPC_SYSTEM	"Compaq C-Series 2010c"
 #define HPC_FB_XRES	640
 #define HPC_FB_YRES	480
 #define HPC_FB_BPP	8
+#define HPC_CPU_CLK	75000000
+#elif defined(CONFIG_TX39XX_C810)
+#define HPC_IO_BASE	0x14000000
+#define HPC_SYSTEM	"Compaq C-Series 810"
+#define HPC_FB_XRES	640
+#define HPC_FB_YRES	480
+#define HPC_FB_BPP	1
+#define HPC_CPU_CLK	75000000
 #elif defined(CONFIG_TX39XX_MOBILON)
 #define HPC_IO_BASE	0x14000000
 #define HPC_SYSTEM	"Sharp Mobilon HC-4100/4500"
 #define HPC_FB_XRES	640
-#define HPC_FB_YRES	480
-#define HPC_FB_BPP	8
+#define HPC_FB_YRES	240
+#define HPC_FB_BPP	1
+#define HPC_CPU_CLK	74000000
 #elif defined(CONFIG_TX39XX_TELIOS)
 #define HPC_IO_BASE	0x15000000
 #define HPC_SYSTEM	"Sharp Telios HC-AJ1/AJ2"
 #define HPC_FB_XRES	800
 #define HPC_FB_YRES	600
-#define HPC_FB_BPP	16
+/* NetBSD lists 64K colours, but the TX3912 LCD controller only does
+ * 1/2/4/8bpp; use 8bpp as a best-effort value for this Tier-2 board. */
+#define HPC_FB_BPP	8
+#define HPC_CPU_CLK	129000000
 #elif defined(CONFIG_TX39XX_PENCENTRA)
 #define HPC_IO_BASE	0x15000000
 #define HPC_SYSTEM	"Fujitsu PenCentra 200"
 #define HPC_FB_XRES	640
 #define HPC_FB_YRES	480
 #define HPC_FB_BPP	8
+#define HPC_CPU_CLK	129000000
 #else
 #define HPC_IO_BASE	0x14000000
 #define HPC_SYSTEM	"TX39xx handheld"
 #define HPC_FB_XRES	640
 #define HPC_FB_YRES	480
 #define HPC_FB_BPP	8
+#define HPC_CPU_CLK	75000000
 #endif
 
 #define HPC_IO_SIZE	0x04000000
-#define HPC_UART_BASE	0x0f0000b0
 #define HPC_FB_BASE	0x08000000
 #define HPC_FB_SIZE	(HPC_FB_XRES * HPC_FB_YRES * HPC_FB_BPP / 8)
 
@@ -69,12 +92,8 @@ static void __init tx39xx_hpc_mem_setup(void)
 	ioport_resource.start = 0;
 	ioport_resource.end = HPC_IO_SIZE - 1;
 
-	/* TX3912 is a 40MHz R3000 core; TX3922 runs at 129MHz. */
-#if defined(CONFIG_TX39XX_TELIOS) || defined(CONFIG_TX39XX_PENCENTRA)
-	txx9_cpu_clock = 129000000;
-#else
-	txx9_cpu_clock = 40000000;
-#endif
+	/* Per-model clocks from the NetBSD hpcmips supported-machines table. */
+	txx9_cpu_clock = HPC_CPU_CLK;
 }
 
 static void __init tx39xx_hpc_irq_setup(void)
@@ -91,11 +110,11 @@ static void __init tx39xx_hpc_time_init(void)
 static void __init tx39xx_hpc_device_init(void)
 {
 	static struct resource serial_res[] = {
-		{ .start = HPC_UART_BASE, .end = HPC_UART_BASE + 0x2c,
+		{ .start = HPC_REG_BASE, .end = HPC_REG_BASE + HPC_REG_SIZE - 1,
 		  .flags = IORESOURCE_MEM },
 	};
 	static struct resource fb_res[] = {
-		{ .start = 0x0f000028, .end = 0x0f000028 + 0x38,
+		{ .start = HPC_REG_BASE, .end = HPC_REG_BASE + HPC_REG_SIZE - 1,
 		  .flags = IORESOURCE_MEM },
 		{ .start = HPC_FB_BASE, .end = HPC_FB_BASE + HPC_FB_SIZE - 1,
 		  .flags = IORESOURCE_MEM },
@@ -141,6 +160,9 @@ struct txx9_board_vec name __initdata = {			\
 
 #ifdef CONFIG_TX39XX_CSERIES
 TX39XX_BOARD_VEC(tx39xx_cseries_vec, HPC_SYSTEM);
+#endif
+#ifdef CONFIG_TX39XX_C810
+TX39XX_BOARD_VEC(tx39xx_c810_vec, HPC_SYSTEM);
 #endif
 #ifdef CONFIG_TX39XX_MOBILON
 TX39XX_BOARD_VEC(tx39xx_mobilon_vec, HPC_SYSTEM);

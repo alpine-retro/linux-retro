@@ -240,7 +240,9 @@ static int tx3912_probe(struct platform_device *pdev)
 		if (!port->membase)
 			return -ENOMEM;
 		port->iotype = UPIO_MEM32;
-		port->regshift = 2;
+		/* The historical header defines byte offsets (0xb0, 0xc4...),
+		 * so the serial core must not shift them. */
+		port->regshift = 0;
 		port->uartclk = TX3912_BAUD_BASE * 16;
 		port->fifosize = 16;
 		port->flags = UPF_BOOT_AUTOCONF;

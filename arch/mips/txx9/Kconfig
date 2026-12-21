@@ -30,13 +30,24 @@ config TOSHIBA_JMR3927
 	select SOC_TX3927
 
 config TX39XX_CSERIES
-	bool "Compaq C-Series 2010c/810 (TX3912)"
+	bool "Compaq C-Series 2010c (TX3912)"
 	depends on MACH_TX39XX
 	select TX3912_HPC
 	help
-	  Compaq C-Series 2010c and 810 Windows CE handhelds (TX3912,
-	  640x480x256, 8/32MB).  Serial console, framebuffer and keyboard
-	  support; I/O base and LCD geometry from NetBSD hpcmips.
+	  Compaq C-Series 2010c Windows CE handheld (TX3912, 640x480x256,
+	  8/32MB).  Unlike the 810 this model has an 8bpp colour LCD.
+	  Serial console, framebuffer and keyboard support; I/O base and
+	  LCD geometry from NetBSD hpcmips.
+
+config TX39XX_C810
+	bool "Compaq C-Series 810 (TX3912, 2bpp mono)"
+	depends on MACH_TX39XX
+	select TX3912_HPC
+	help
+	  Compaq C-Series 810 Windows CE handheld (TX3912, 640x480x4 mono,
+	  8/32MB).  Unlike the 2010c this model has a 2bpp monochrome LCD.
+	  Serial console, framebuffer and keyboard support; I/O base and
+	  LCD geometry from NetBSD hpcmips.
 
 config TX39XX_MOBILON
 	bool "Sharp Mobilon HC-4100/4500 (TX3912)"

@@ -75,14 +75,21 @@ static int tx3912fb_set_par(struct fb_info *info)
 	ctrl1 = readl(fb->regs + TX3912_VIDCTRL1);
 	ctrl1 &= ~VIDCTRL1_BITSEL_MASK;
 	switch (info->var.bits_per_pixel) {
+	case 1:
+		/* Monochrome: BITSEL cleared. */
+		info->fix.visual = FB_VISUAL_MONO10;
+		break;
 	case 2:
 		ctrl1 |= VIDCTRL1_2BIT_GRAY;
+		info->fix.visual = FB_VISUAL_PSEUDOCOLOR;
 		break;
 	case 4:
 		ctrl1 |= VIDCTRL1_4BIT_GRAY;
+		info->fix.visual = FB_VISUAL_PSEUDOCOLOR;
 		break;
 	case 8:
 		ctrl1 |= VIDCTRL1_8BIT_COLOR;
+		info->fix.visual = FB_VISUAL_PSEUDOCOLOR;
 		break;
 	default:
 		break;
@@ -108,8 +115,8 @@ static int tx3912fb_check_var(struct fb_var_screeninfo *var,
 {
 	struct tx3912fb_info *fb = info->par;
 
-	if (var->bits_per_pixel != 2 && var->bits_per_pixel != 4 &&
-	    var->bits_per_pixel != 8)
+	if (var->bits_per_pixel != 1 && var->bits_per_pixel != 2 &&
+	    var->bits_per_pixel != 4 && var->bits_per_pixel != 8)
 		return -EINVAL;
 	if (var->xres > fb->pdata->xres || var->yres > fb->pdata->yres)
 		return -EINVAL;
